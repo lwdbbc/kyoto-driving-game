@@ -1,0 +1,153 @@
+'use strict';
+// 下山沿原地图左侧车道返回。只输出方向和目标速度，车辆仍走原有轮距、制动及碰撞模型。
+const homeRoute = [];
+function wp(x, s, limit) {
+  homeRoute.push([x, s, limit]);
+}
+for (let s = 262; s < 266.7; s += 0.4) wp(-934, s, 2.54);
+for (let a = 0; a < PI / 2; a += 0.0625) wp(-928 - 6 * cos(a), 266.7 + 6 * sin(a), 2.54);
+for (let d = 928; d >= 7; d -= 0.5) {
+  let s = d >= 168 ? hillS(d) + 0.7 : centerS(d) + 0.7 + 1.3 * (1 - ease((d - 130) / 38));
+  wp(-d, s, d > 905 ? 2.58 : d > 130 ? min(4.89, hillSpeed(d)) : d > 38 ? 7 : 3.72);
+}
+for (let a = 0; a < PI / 2; a += 0.05) wp(-6.65 + 8.65 * sin(a), 225.35 + 8.65 * cos(a), 3.52);
+for (let s = 225.35; s > 12.98; s -= 0.35)
+  wp(2 - 8.12 * ease((29 - s) / 13), s, s > 202 ? 3.56 : s > 52 ? 8.66 : s > 32 ? 5.3 : 2.35);
+wp(-6.12, 13, 0);
+wp(-6.12, 10, 0);
+function activateHome(p) {
+  if (trip.leg !== 1) return flash('请先在山顶倒车入位并完成驻车');
+  if (p.gear !== 1 || p.hand || !p.engine) return flash('启动后按 B 松手刹，P 切换 D 挡');
+  if (p.home) {
+    p.home = false;
+    return flash('返程已切换手动驾驶');
+  }
+  let best = Infinity;
+  for (let i = 0; i < homeRoute.length; i++) {
+    let [x, s] = homeRoute[i],
+      dd = Math.hypot(p.x - x, p.s - s);
+    if (dd < best) {
+      best = dd;
+      p.hi = i;
+    }
+  }
+  if (best > 4) return flash('请先手动驶回返程车道');
+  p.home = true;
+  p.entry = '';
+  p.guided = false;
+  flash('返程引导 · 按住 W，下山返回鸭川');
+}
+function homeDrive(p, c, manual) {
+  if (manual || p.gear < 0) {
+    p.home = false;
+    return;
+  }
+  let dist = Infinity,
+    top = p.hi;
+  for (let j = max(0, p.hi - 3); j < min(homeRoute.length, p.hi + 13); j++) {
+    let [x, s] = homeRoute[j],
+      g = Math.hypot(p.x - x, p.s - s);
+    if (g < dist) {
+      dist = g;
+      top = j;
+    }
+  }
+  p.hi = top;
+  let next = top,
+    look = 0;
+  while (next < homeRoute.length - 1 && look < max(3.06, p.v * 0.73)) {
+    let a = homeRoute[next],
+      b = homeRoute[++next];
+    look += Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+  let [x, s, goal] = homeRoute[next];
+  if (next === homeRoute.length - 1) goal = min(2.3, max(0, p.s - 13) * 1.15);
+  let time = signalState.time;
+  if (p.x > -34 && p.x < -15.25 && !p.commitCross) {
+    if (time >= 4 && time <= 13.8 && p.x > -20) p.commitCross = true;
+    if (!p.commitCross) {
+      let gap = -p.x - 18.27;
+      goal = min(goal, sqrt(max(0, gap) * 2.45), max(0, gap) * 1.4);
+      if (gap < 0.14) goal = 0;
+    }
+  }
+  if (p.x > -5 && p.s < 238 && p.s > 218) {
+    for (let { person } of walkers) {
+      let h = person.root.position,
+        ds = p.s + h.z;
+      if (ds > 0 && abs(h.x - 2) < 2.45) goal = min(goal, max(0, ds - 4.9) * 0.81);
+    }
+  }
+  if (top > homeRoute.length - 95 && p.s < 13.15) goal = 0;
+  let dx = p.x - x,
+    ds = s - p.s;
+  let angle = angleDiff(Math.atan2(dx, ds), p.a);
+  let ask = pedal(p, { goal, steer: Math.atan((5.94 * sin(angle)) / max(1.9, Math.hypot(dx, ds))) });
+  c.steer = ask.steer;
+  c.gas = min(+!!keys.KeyW, ask.gas);
+  c.brake = max(+!!keys.KeyS, ask.brake);
+}
+function passingS(p) {
+  return p.oncoming ?? 172 - ((p.time * 8.62) % 202);
+}
+function trafficPosition(p, dt) {
+  let pos = passingS(p),
+    dist = pos - p.s;
+  let target = 8.62;
+  if (dist > 0 && abs(p.x - 2.15) < 2.2) target = min(target, max(0, dist - 7) * 0.81);
+  if (pos > 247 && signalState.phase !== 0) target = min(target, max(0, pos - 249) * 0.95);
+  p.passSpeed = toward(p.passSpeed ?? 8.62, target, dt * 4.6);
+  p.oncoming = pos - p.passSpeed * dt;
+  if (p.oncoming < -30) p.oncoming = trip.leg === 1 ? 305 : 172;
+}
+function logStep(p, dt) {
+  let b = namedPlace(p);
+  if (!trip.route.length || b !== trip.route.at(-1).name)
+    trip.route.push({ name: b, at: trip.time, km: trip.km });
+  let last = trip.track.at(-1);
+  if (!last || Math.hypot(last[0] - p.x, last[1] - p.s) > 4.2)
+    trip.track.push([+p.x.toFixed(2), +p.s.toFixed(2)]);
+  if (trip.latch === 'peak' && p.stopTime >= 3 && trip.leg === 0) {
+    trip.leg = 1;
+    trip.log.push({ what: '东山眺望台 · 倒车入位', t: trip.time });
+  }
+  if (trip.leg === 1 && trip.latch === 'river' && p.stopTime >= 3 && !trip.ended) {
+    trip.leg = 2;
+    p.home = false;
+    trip.log.push({ what: '返回鸭川 · 行程完成', t: trip.time });
+    if (trip.mode === 'challenge') result('已安全返回鸭川');
+  }
+}
+function grades(t) {
+  let count = t.visited.length,
+    initial = PRICES.start[t.mode] || 0,
+    spent = t.ledger.reduce((n, v) => n + v.amount, 0);
+  return {
+    count,
+    spent,
+    civil: Math.max(
+      0,
+      100 -
+        t.infractions.reduce(
+          (n, row) =>
+            n +
+            ({
+              red: 20,
+              parking: 10,
+              crosswalk: 18,
+              impound: 35,
+              wrong: 15,
+              priority: 20,
+              pedestrianHit: 25,
+              cyclistHit: 22,
+              horn: 10,
+              fast: 8,
+              hit: 12,
+            }[row.code] || 0),
+          0,
+        ),
+    ),
+    progress: Math.round((count * 100) / sights.length),
+    efficiency: initial ? Math.round(((count * 1000) / Math.max(1, spent)) * 100) / 100 : null,
+  };
+}

@@ -1,0 +1,432 @@
+'use strict';
+// 地图与转向共用道路采样点。里程沿弯曲路面累积，纵向坡度也计入。
+function turnWindow(p) {
+  return (
+    !p.turn &&
+    p.x < 0 &&
+    p.x > -4.8 &&
+    (p.s > 199 || (p.s > 180 && p.clock >= 22)) &&
+    p.s < 224.65 &&
+    signalState.phase === 0 &&
+    p.gear === 1 &&
+    !p.home
+  );
+}
+function routeSamples(back) {
+  const points = [];
+  function push(x, s) {
+    const last = points.at(-1);
+    const m = last ? last.m + Math.hypot(x - last.x, s - last.s, gradeY(-x) - gradeY(-last.x)) : 0;
+    points.push({ x, s, m });
+  }
+  if (back) {
+    for (const [x, s] of homeRoute) {
+      push(x, s);
+      if (s <= 13.01 && points.length > 500) {
+        points.pop();
+        push(-6.12, 13);
+        break;
+      }
+    }
+  } else {
+    for (let i = 0; i < 223.35 + PI * 3.325; i += 0.5) {
+      let q = pose(i);
+      push(q.x, q.s);
+    }
+    push(-8.65, 230);
+    for (let d = 9; d <= LOT + 22; d++) push(-d, lineS(d));
+  }
+  const trace = { points, length: points.at(-1).m };
+  trace.turn = projectTrace(trace, back ? -6.65 : -2, back ? 234 : 223.35).m;
+  trace.lot = projectTrace(trace, -LOT, LOT_S).m;
+  trace.stations = places.map((b) => ({
+    b,
+    m: projectTrace(
+      trace,
+      b.id === 'river' ? (back ? -6.12 : -2) : b.id === 'peak' ? -LOT : b.x,
+      b.id === 'river' ? 13 : b.id === 'peak' ? LOT_S : lineS(b.d),
+    ).m,
+  }));
+  // 每段平滑 S 弯在中点换向，按真实路径里程提前报告方向，避开切线采样噪声。
+  trace.curves = [];
+  function mile(d) {
+    return projectTrace(trace, -d, back ? hillS(d) + 0.7 : lineS(d)).m;
+  }
+  for (let i = 1; i < bends.length; i++) {
+    const [d0, s0] = bends[i - 1],
+      [d1, s1] = bends[i];
+    if (s0 === s1) continue;
+    const a = mile(d0),
+      b = mile(d1),
+      mid = mile((d0 + d1) / 2);
+    const left = s0 > s1 !== back;
+    trace.curves.push(
+      { at: min(a, b), end: mid, left, compound: true },
+      { at: mid, end: max(a, b), left: !left },
+    );
+  }
+  trace.curves.sort((a, b) => a.at - b.at);
+  return trace;
+}
+function projectTrace(trace, x, s) {
+  const pts = trace.points;
+  let nearest = 0,
+    err = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const v = pts[i],
+      dx = v.x - x,
+      ds = v.s - s,
+      r = dx * dx + ds * ds;
+    if (r < err) {
+      err = r;
+      nearest = i;
+    }
+  }
+  let result,
+    dist = Infinity;
+  for (let i = max(0, nearest - 1); i < min(pts.length - 1, nearest + 1); i++) {
+    const a = pts[i],
+      b = pts[i + 1],
+      dx = b.x - a.x,
+      ds = b.s - a.s;
+    let t = sat(((x - a.x) * dx + (s - a.s) * ds) / (dx * dx + ds * ds || 1));
+    let off = Math.hypot(x - a.x - dx * t, s - a.s - ds * t);
+    if (off < dist) {
+      result = { m: mix(a.m, b.m, t), index: i, off, heading: Math.atan2(-dx, ds) };
+      dist = off;
+    }
+  }
+  return result;
+}
+const outboundTrace = routeSamples(false),
+  inboundTrace = routeSamples(true);
+const metres = (n) => (n < 9.95 ? max(0, n).toFixed(1) + ' m' : Math.round(n) + ' m');
+function navFrame(p) {
+  const back = trip.leg === 1 || !!p.home,
+    trace = back ? inboundTrace : outboundTrace;
+  const pos = projectTrace(trace, p.x, p.s);
+  return { ...pos, back, trace, left: trace.length - pos.m, turn: trace.turn - pos.m };
+}
+function windingCue(frame, p) {
+  const { trace, m } = frame;
+  // 驾驶座距前保险杠、视线盲区加上约一秒预告。只在相连的反向弯道提前切换。
+  const c = trace.curves.find((o) => m < o.end - (o.compound ? 6 : 1.25));
+  if (!c || c.at - m > 22) return null;
+  const side = c.left ? '左' : '右',
+    gap = c.at - m;
+  return {
+    icon: c.left ? 'bendL' : 'bendR',
+    text: (gap > 3.5 ? Math.round(gap) + ' m 后' : gap > 0 ? '前方接' : '沿路') + side + '弯',
+  };
+}
+function navParking(p, b, make) {
+  const bay = inBay(p, b),
+    standing = abs(p.v) <= 0.04,
+    peak = b.id === 'peak',
+    gas = b.id === 'gas',
+    rate = unlimited() ? '免费' : gas ? '¥' + PRICES.litre + '/L' : '¥' + b.rate + ' / 次';
+  const show = (text, sub, key = '', icon = 'park') => make(icon, text, sub, key, b.name);
+  if (p.leaving && p.entry) return show('驶回主路', '按住 W 前进 · A / D 接管', 'W', 'straight');
+  if (peak && !p.reverseOK) {
+    const { u, v, inside, dev, sensor } = parkStatus(p);
+    if (p.gear === 0 && p.hand) return show('准备倒车', '按 B 松开手刹', 'B');
+    if (p.gear === 0) return show('恢复行驶', '按 P 切回前进挡', 'P');
+    if (p.gear < 0) {
+      if (inside && p.reverseDistance > 0.6) return show('车身已入位', '按 S 刹停后挂 P 挡', 'S', 'stop');
+      if (!p.parkAssist && u > 24.3 && abs(v) < 1.05)
+        return show('直退至黄色框', '对齐后按 S 停稳', 'W', 'reverse');
+      if (!p.parkAssist && nearStage(p) && u > 21 && abs(v) < 1.05 && assisted)
+        return show(
+          '重新接入倒车辅助',
+          standing ? '按 R 回 D 挡，再按 R' : '按 S 在黄框内停稳',
+          standing ? 'R' : 'S',
+          'reverse',
+        );
+      if (p.parkAssist)
+        return show(
+          '缓慢倒车',
+          sensor < 1.35 ? '距边缘 ' + max(0, sensor).toFixed(2) + ' m · 注意制动' : '按住 W · 辅助转向中',
+          'W',
+          'reverse',
+        );
+      if (u > 19.9 && abs(v) < 0.9)
+        return show('先直线倒车', '按住 W · 接近虚线弯道再左打', 'W', 'reverse');
+      return show(
+        abs(dev) > 0.22 ? '向左倒入车位' : '对齐金色车位',
+        abs(dev) > 0.22 ? '轻点 A · 沿虚线倒车' : '松开方向键 · S 刹停',
+        abs(dev) > 0.22 ? 'A' : 'S',
+        'reverse',
+      );
+    }
+    if (nearStage(p))
+      return standing
+        ? show('切换倒挡', '按 R · 之后按住 W 倒车', 'R', 'reverse')
+        : show('已到起倒点', '按 S 将车停在黄色框内', 'S', 'stop');
+    if (u > 24.3)
+      return show(
+        '已驶过黄色框',
+        standing ? '按 R 切倒挡，倒回黄框' : '按 S 停稳后再换倒挡',
+        standing ? 'R' : 'S',
+        'reverse',
+      );
+    if (u >= 20.49) return show('对齐黄色框', '按 C 查看车身方向和标线', 'C');
+    return show('驶向黄色起倒框', '沿虚线前进 · 距框中心 ' + metres(Math.hypot(22 - u, v)), 'W');
+  }
+  if (!bay) {
+    const d = Math.hypot(p.x - b.x, p.s - b.s);
+    if (p.entry)
+      return show('驶入' + (gas ? '加油位' : '停车位'), '按住 W · 距车位中心 ' + metres(d), 'W');
+    if (p.gear === 0) return show('车身尚未入位', '按 P 回到 D 挡调整位置', 'P');
+    return show('对齐黄色车位', '距中心 ' + metres(d) + ' · 按 C 看车身', 'C');
+  }
+  if (!standing)
+    return p.entry || p.home
+      ? show('即将停稳', '松开油门 · 等待挂 P 挡提示')
+      : show('车身已在线内', '按 S 完全停稳', 'S', 'stop');
+  if (p.gear !== 0) {
+    if (p.gear === 1 && !p.hand && (trip.latch === b.id || (gas && trip.active?.pump)))
+      return show(
+        peak ? '返回鸭川' : '驶离车位',
+        peak ? '按 T 接入返程，再按住 W' : '按 G 引导出场，再按住 W',
+        peak ? 'T' : 'G',
+      );
+    return show('挂入驻车挡', '按 P 驻车 · ' + rate, 'P');
+  }
+  if (gas) {
+    if (!p.engine && trip.active?.filled) return show('加油完成', '按 I 重新启动发动机', 'I');
+    if (p.engine && trip.active?.pump)
+      return p.hand
+        ? show('发动机已启动', '按 B 松手刹', 'B')
+        : show('准备出发', '按 P 回 D 挡，再按 G 出场', 'P');
+    if (p.engine) return show('关闭发动机', '按 I 熄火后加油', 'I');
+    return show('选择加油量', '按 H 加油 · 按 I 启动', 'H');
+  }
+  if (trip.latch === b.id) {
+    const photos =
+      (typeof localSet === 'function' && localSet(b.id).length) ||
+      (typeof albums !== 'undefined' && albums[b.id]?.length);
+    if (!p.engine) return show('发动机已关闭', '按 I 启动发动机', 'I');
+    if (p.hand)
+      return show(
+        photos ? '已停稳 · 可下车赏景' : '已驻车 · 照片待添加',
+        photos ? '点「下车」或按 O 看实景 · B 松手刹出发' : '按 B 松手刹准备出发',
+        'B',
+        'done',
+      );
+    return show(
+      '手刹已松开',
+      peak ? '按 P 回 D 挡，再按 T 返程' : '按 P 回 D 挡，再按 G 出场',
+      'P',
+      'done',
+    );
+  }
+  if (!p.hand) return show('开启驻车制动', '按 B 拉手刹 · 保持 3 秒', 'B');
+  return show('保持停稳 ' + Math.ceil(3 - p.stopTime) + ' 秒', 'P 挡 · 手刹已开启', '', 'done');
+}
+function navigate(p) {
+  const f = navFrame(p),
+    d = -p.x,
+    speed = abs(p.v),
+    stopped = speed <= 0.04;
+  let lot = inLot(p),
+    bay = bayAt(p),
+    selected = spotBy(p.entry),
+    local = selected || bay || lot;
+  const place =
+    local?.name ||
+    (d >= 130
+      ? sectionName(d)
+      : d > 11
+        ? '东岸商店街'
+        : p.s > 152
+          ? '东岸街口'
+          : p.s > 26
+            ? '鸭川大桥'
+            : '鸭川河畔');
+  function make(icon, head, detail, key = '', area = place) {
+    return { icon, head, detail, key, area, frame: f };
+  }
+  if (p.finish || trip.ended)
+    return make(
+      'done',
+      p.finish ? '已倒车入位' : '行程结束',
+      p.finish ? '东山眺望台' : '按 J 查看成绩单',
+    );
+  if (trip.fuel <= 0 && bay?.id !== 'gas') return make('stop', '燃油已耗尽', '按 H 申请送油救援', 'H');
+  if (trip.leg === 2 && bay?.id === 'river') return make('done', '已返回鸭川', '按 J 查看本次旅行', 'J');
+  if (p.hand && p.gear !== 0 && bay && (bay.id !== 'peak' || p.reverseOK) && stopped)
+    return make('park', '已拉手刹', '按 P 挂入驻车挡', 'P');
+  if (p.hand && p.gear !== 0) return make('park', '手刹已拉起', '按 B 松开手刹', 'B');
+  if (!p.engine && bay?.id !== 'gas')
+    return make(
+      'park',
+      '发动机已关闭',
+      p.gear === 0 ? '按 I 点火' : '先按 P 驻车',
+      p.gear === 0 ? 'I' : 'P',
+    );
+  if (
+    local &&
+    (!f.back ||
+      (local.id === 'river' && (bay || !p.home)) ||
+      (local.id === 'peak' && p.reverseOK && !p.home) ||
+      (local.id !== 'peak' && !p.home && lot))
+  )
+    return navParking(p, local, make);
+  if (p.hand) return make('park', '手刹已拉起', '按 B 松开手刹', 'B');
+  if (p.gear === 0) return make('park', '当前为 P 挡', '按 P 切回前进挡', 'P');
+  if (p.gear < 0) return make('reverse', '正在倒车', 'W 缓慢后退 · 停稳后 R 回 D 挡', 'W');
+  if (
+    !p.home &&
+    !p.entry &&
+    !local &&
+    !auto &&
+    speed > 0.4 &&
+    abs(angleDiff(p.a, f.heading)) > 1.7 &&
+    f.off < 5
+  )
+    return make('stop', '行驶方向与路线相反', '按 S 减速 · 在安全位置调正方向', 'S');
+  if (f.back) {
+    if (!p.home && f.off > 4) return make('straight', '回到返程车道', '靠左对齐路线后再按 T');
+    if (d >= LOT - 4)
+      return make(
+        'right',
+        '向右驶出停车场',
+        p.home ? '按住 W · 返程引导中' : '按 T 接入返程引导',
+        p.home ? 'W' : 'T',
+        '东山眺望台',
+      );
+    if (d > 15.25 && d < 34 && !p.commitCross) {
+      const t = signalState.time,
+        green = t >= 4 && t < 18;
+      if (!green || (p.home && t > 13.8))
+        return make(
+          'stop',
+          !green ? (t >= 18 && t < 20 ? '黄灯减速' : '红灯停车') : '等下一轮绿灯',
+          stopped ? '待绿灯右转 · 注意行人' : '按 S 减速 · 前方右转',
+          stopped ? '' : 'S',
+        );
+    }
+    if (d < 37 && p.s > 218) {
+      const walkersNear =
+        typeof walkers !== 'undefined' &&
+        walkers.some(
+          ({ person }) =>
+            abs(person.root.position.x - 2) < 2.5 &&
+            -person.root.position.z < p.s &&
+            p.s + person.root.position.z < 16,
+        );
+      if (walkersNear && d < 7) return make('stop', '停车让行', '等行人通过斑马线', 'S');
+      if (d < 4 && p.s < 226) return make('straight', '向鸭川大桥直行', '观察行人 · 靠左通行', 'W');
+      return make(
+        'right',
+        f.turn > 8 ? metres(f.turn) + ' 后右转' : '向右转弯',
+        p.home
+          ? '按住 W · 返程引导中'
+          : f.turn > 8
+            ? '慢行至路口 · 留意信号灯'
+            : '轻按 D 右转 · 注意行人',
+        p.home ? 'W' : f.turn > 8 ? '' : 'D',
+      );
+    }
+    if (p.s <= 36 && d < 13)
+      return make('park', '驶入鸭川停车区', '注意对向车 · 距车位 ' + metres(f.left), p.home ? 'W' : '');
+    if (d < 12 && p.s <= 218)
+      return make(
+        'straight',
+        '直行过桥',
+        '距鸭川车位 ' + metres(f.left) + (p.home ? '' : ' · T 返程'),
+        p.home ? 'W' : 'T',
+      );
+    const bend = windingCue(f, p);
+    return make(
+      bend?.icon || 'straight',
+      bend?.text || '沿路下山',
+      f.turn < 125 ? '前方 ' + metres(f.turn) + ' 右转' : '距鸭川车位 ' + metres(f.left),
+      p.home ? 'W' : 'T',
+    );
+  }
+  if (p.s < -7 && p.x > -16) {
+    return make(
+      'stop',
+      '前方道路不通 · 请掉头',
+      '已到起点尽头，请掉头向北沿鸭川大桥行驶',
+      stopped ? 'R' : 'S',
+    );
+  }
+  if (p.x > 8 && abs(p.s - 232) < 12) {
+    return make(
+      'stop',
+      '前方道路不通 · 请掉头',
+      '东侧路段未开放，请掉头直行向西进入东山路线',
+      stopped ? 'R' : 'S',
+    );
+  }
+  if (!p.turn || d < 11) {
+    if (p.x > 6 || p.s > 235 || (p.s > 228 && d < 3 && p.a < 0.28))
+      return make(
+        'stop',
+        '前方道路不通 · 请掉头',
+        stopped ? '已错过左转口 · 请掉头或倒车返回路口向西' : '前方已封路 · 按 S 停稳后掉头返回',
+        stopped ? 'R' : 'S',
+      );
+    if (p.s >= 216.95 && p.s < 224 && signalState.phase !== 0 && d < 5)
+      return make('stop', '注意斑马线', '按 S 停稳 · 等行人通过', 'S');
+    if (p.s > 163 && p.s < 216.95 && signalState.phase !== 0) {
+      const wait = signalState.walk ? '保持停车' : '请在停止线前等候';
+      const gap = ai.s - p.s - 4.95,
+        front = abs(ai.x - p.x) < 2.45 && gap > -1 && gap < 20 && ai.v < speed + 0.45;
+      const line = max(0, 216.95 - p.s);
+      return make(
+        'stop',
+        signalState.phase === 1 ? '黄灯减速' : signalState.walk ? '红灯 · 让行人先过' : '红灯停车',
+        stopped
+          ? wait + ' · 绿灯后左转'
+          : front
+            ? '按 S 刹车 · 前车相距 ' + metres(max(0, gap))
+            : '按 S 减速 · 距停车线 ' + metres(line),
+        stopped ? '' : 'S',
+      );
+    }
+    if (p.guided || (p.turn && d <= 11))
+      return make(
+        'left',
+        p.s < 220 ? '左转辅助已接入' : '正在左转',
+        p.guided ? '按住 W · D 接管转向' : '松开转向键 · 沿左侧车道前进',
+        'W',
+      );
+    if (assisted && turnWindow(p)) return make('left', '绿灯 · 左转', '轻按 A 接入左转，再按住 W', 'A');
+    if (stopped && p.s < 217.5 && p.s > 160)
+      return make('straight', '直行至路口', '按 W 前进 · ' + metres(f.turn) + ' 后左转', 'W');
+    if (p.s > 217.5 && p.s < 235)
+      return make(
+        'left',
+        p.s < 221 ? '准备左转' : '向左转弯',
+        p.s < 221 ? '松开油门 · 低速入弯' : '轻按 A 左转 · 靠左通行',
+        p.s < 221 ? '' : 'A',
+      );
+    if (p.s < 22)
+      return make(
+        'straight',
+        '沿河驶上桥面',
+        p.go && speed > 0.4 ? '沿河直行 · 靠左行驶' : '按住 W 起步 · 靠左行驶',
+        'W',
+      );
+    return make(
+      'straight',
+      metres(f.turn) + ' 后左转',
+      f.turn < 57 ? '前方路口 · 松油门减速' : '沿桥直行 · 靠左通行',
+      f.turn < 57 ? '' : 'W',
+    );
+  }
+  if (d >= LOT - 6) return navParking(p, spotBy('peak'), make);
+  if (d < 130) return make('straight', '沿商店街直行', metres(130 - d) + ' 后进入东山街巷', 'W');
+  if (f.trace.lot - f.m <= 70)
+    return make('park', '前方山景停车场', '距入口 ' + metres(f.trace.lot - f.m) + ' · 请减速');
+  const bend = windingCue(f, p);
+  return make(
+    bend?.icon || 'straight',
+    bend?.text || '沿街慢行',
+    '距山景停车场 ' + metres(f.trace.lot - f.m),
+    assisted ? 'W' : '',
+  );
+}

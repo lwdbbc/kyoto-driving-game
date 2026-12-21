@@ -1,0 +1,2274 @@
+[hidden] {
+  display: none !important;
+}
+dialog {
+  max-height: 94vh;
+  overflow: auto;
+}
+#panel {
+  width: min(540px, 94vw);
+  padding: 22px 28px;
+}
+#panel .rows > div {
+  margin: 7px 0;
+}
+#panel h1 {
+  margin: 6px 0 12px;
+}
+#panel .choose {
+  margin: 12px 0;
+  padding-top: 12px;
+}
+#menuExtra p,
+.book p {
+  margin: 9px 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #49635b;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tools button,
+.book button,
+.tools select,
+.tools input,
+.book input {
+  background: #e4ebe7;
+  color: #23413a;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 0;
+  font: inherit;
+}
+.tools button:hover,
+.book button:hover {
+  background: #ccdcd1;
+}
+.tools .prim,
+.book .prim {
+  background: #17514b;
+  color: #fff;
+}
+.tools select {
+  padding-right: 20px;
+  max-width: 100%;
+}
+.book {
+  width: min(930px, 94vw);
+  padding: 30px 34px;
+}
+.close {
+  float: right;
+  margin-top: -18px;
+}
+.book h1 {
+  font-size: 29px;
+}
+#pictures {
+  max-height: 46vh;
+  overflow: auto;
+  margin: 18px 0;
+}
+#pictures article {
+  display: grid;
+  gap: 10px;
+  align-items: center;
+  grid-template-columns: 124px 1fr 85px auto;
+  padding: 12px 0;
+  border-top: 1px solid #16493a33;
+}
+#pictures img {
+  width: 124px;
+  height: 76px;
+  object-fit: contain;
+  background: #17322d;
+  border-radius: 5px;
+}
+#pictures input {
+  display: block;
+  width: 100%;
+  margin: 3px 0;
+  background: white;
+  border: 1px solid #1736312b;
+  padding: 8px;
+  font-size: 14px;
+}
+#pictures .se {
+  width: 59px;
+  display: inline-block;
+}
+#pictures .tools {
+  font-size: 14px;
+}
+#pictures button {
+  padding: 9px;
+}
+.foot {
+  border-top: 1px solid #17433028;
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.empty {
+  background: #e9ede7;
+  padding: 44px 10px;
+  text-align: center;
+  line-height: 2;
+  font-size: 21px;
+  border-radius: 11px;
+}
+#tour {
+  border: 0;
+  padding: 0;
+  background: #101715;
+  color: white;
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+  max-width: none;
+  border-radius: 0;
+  opacity: 0;
+  transition: opacity 0.48s;
+  overflow: hidden;
+  margin: auto;
+  box-shadow: none;
+}
+#tour::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+#tour.show {
+  opacity: 1;
+}
+#photoStage,
+#photoStage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.64s;
+}
+#photoStage,
+#photoStage .on {
+  opacity: 1;
+}
+#caption,
+#tourKeys {
+  position: absolute;
+  z-index: 2;
+  background: #0b211fbd;
+  padding: 14px 19px;
+  border-radius: 12px;
+  backdrop-filter: blur(7px);
+}
+#caption {
+  top: 4%;
+  left: 3%;
+  max-width: 62%;
+  line-height: 1.65;
+  pointer-events: none;
+}
+#caption strong {
+  font-size: 21px;
+}
+#tourKeys {
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 96%;
+}
+#tourKeys button {
+  color: #fff;
+  background: #ffffff21;
+}
+#tourKeys button:hover {
+  background: #ffffff42;
+}
+#meter {
+  position: fixed;
+  bottom: 3%;
+  left: 2.2%;
+  background: #0c2928e6;
+  border: 1px solid #e8f1e233;
+  border-radius: 12px;
+  padding: 10px 15px;
+  font-size: 15px;
+  color: #fff5df;
+  line-height: 1.55;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+#meter em {
+  font-style: normal;
+  display: inline-grid;
+  place-items: center;
+  background: #fff;
+  color: #213a37;
+  border: 3px solid #dc6050;
+  border-radius: 50%;
+  width: 33px;
+  height: 33px;
+  margin-right: 8px;
+  font-weight: 700;
+}
+#meter small {
+  display: block;
+  color: #c7d9cf;
+  font: 14px sans-serif;
+  letter-spacing: 0.01em;
+}
+#meter strong {
+  color: #ffdd95;
+}
+#notice {
+  pointer-events: none;
+  max-width: 62vw;
+  text-align: center;
+  z-index: 4;
+}
+#parkMap {
+  top: max(14%, 86px);
+}
+@media (max-width: 900px) {
+  #pictures article {
+    grid-template-columns: 90px 1fr 82px;
+  }
+  #pictures img {
+    width: 90px;
+  }
+  #pictures .tools {
+    grid-column: 2 / -1;
+  }
+  #meter {
+    font-size: 14px;
+    padding: 6px 11px;
+  }
+  #meter small {
+    font-size: 12px;
+  }
+  #tourKeys {
+    font-size: 13px;
+    padding: 9px;
+    gap: 5px;
+  }
+  .book {
+    padding: 20px;
+  }
+}
+
+#journal {
+  width: min(900px, 94vw);
+}
+#logContent {
+  max-height: 53vh;
+  overflow: auto;
+  margin-top: 16px;
+}
+#logContent canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 49vh;
+  margin: auto;
+  border-radius: 10px;
+}
+#logContent table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 15px;
+}
+#logContent th,
+#logContent td {
+  border-bottom: 1px solid #1a4d4625;
+  padding: 11px 8px;
+}
+#logContent th {
+  background: #e4ebe7;
+  position: sticky;
+  top: 0;
+}
+.placeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #18392d24;
+  padding: 11px 2px;
+}
+.placeRow p {
+  margin: 4px 0;
+}
+#saveStatus {
+  font-size: 13px;
+}
+#restoreLine {
+  margin-bottom: 9px;
+}
+button:disabled {
+  opacity: 0.55;
+}
+#arrived {
+  position: fixed;
+  bottom: 14%;
+  right: 2%;
+  background: #102d29e6;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #ffffff30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#arrived button {
+  padding: 9px 13px;
+  background: #efdcb8;
+  color: #183a2a;
+  border-radius: 7px;
+}
+#arriveText {
+  font-size: 14px;
+}
+@media (max-width: 840px) {
+  #arrived {
+    bottom: 18%;
+    flex-wrap: wrap;
+    max-width: 96vw;
+  }
+}
+
+#start[inert] {
+  visibility: hidden;
+}
+#meter {
+  left: 1.5%;
+  bottom: 1.8%;
+  padding: 8px 13px;
+}
+.tools button:focus-visible,
+dialog button:focus-visible {
+  outline: 2px solid #c1813d;
+  outline-offset: 2px;
+}
+#panel #menuExtra p {
+  margin-bottom: 7px;
+}
+#panel .tools select {
+  padding-right: 24px;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #27453c 50%),
+    linear-gradient(135deg, #27453c 50%, transparent 50%);
+  background-position:
+    calc(100% - 13px) 50%,
+    calc(100% - 8px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+#meter small {
+  margin-top: 5px;
+}
+
+/* 让竖幅的留白也参与淡化，避免露出横幅上一张的边缘。 */
+#photoStage img {
+  background: #101715;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  color: #fff8e4;
+  background: #143f39;
+  padding: 18px 23px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+}
+.figures small {
+  font-size: 14px;
+  color: #e7dabb;
+}
+.figures strong {
+  display: block;
+  font-size: clamp(19px, 2.15vw, 29px);
+  margin-top: 6px;
+}
+.journal-line {
+  font-size: 16px;
+  margin: 16px 0 10px;
+  line-height: 1.5;
+}
+.stamps {
+  font-size: 15px;
+  color: #884b29;
+  line-height: 1.75;
+}
+@media (max-height: 660px) {
+  #journal {
+    padding: 20px 26px;
+  }
+  #journal h1 {
+    margin: 8px 0 13px;
+  }
+  #journal .close {
+    margin-top: -6px;
+  }
+  #journal .foot {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  #logContent {
+    max-height: 40vh;
+  }
+}
+@media (max-width: 640px) {
+  .figures {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* 行车信息靠边排列，主导航和可选停靠分层显示。 */
+:root {
+  --edge: clamp(14px, 2vw, 34px);
+  --sea: #102e2df5;
+  --key: #ffe2a5;
+  --rim: 1px solid #fbf6dc40;
+}
+header {
+  top: var(--edge);
+  left: var(--edge);
+  right: var(--edge);
+  z-index: 2;
+}
+#guidance {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+#guide {
+  transform: none;
+  background: linear-gradient(105deg, #0c413bf7, #112f2efa);
+  box-shadow: 0 3px 13px #00170d36;
+  gap: 15px;
+  padding: 13px 20px 14px 17px;
+  min-width: 300px;
+  border-radius: 14px;
+}
+#guide svg {
+  width: 41px;
+  height: 44px;
+  color: #c7f5db;
+  flex-shrink: 0;
+}
+#guide[data-icon='stop'] {
+  background: linear-gradient(105deg, #7e352afa, #522923f7);
+}
+#guide[data-icon='stop'] svg {
+  color: #ffe0c6;
+}
+#guide[data-icon='park'] svg,
+#guide[data-icon='reverse'] svg {
+  color: var(--key);
+}
+#sectionName {
+  font-size: 14px;
+  color: #dedecb;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+#cue {
+  font-size: clamp(22px, 1.7vw, 28px);
+  line-height: 1.42;
+  color: #fff;
+  letter-spacing: 0.015em;
+}
+#road {
+  font-size: 16px;
+  color: #f5f8ef;
+  letter-spacing: 0.01em;
+  margin-top: 1px;
+}
+#sideStop {
+  display: flex;
+  align-items: center;
+  padding: 8px 14px 8px 10px;
+  pointer-events: auto;
+  color: #1a382d;
+  font-weight: 600;
+  font-size: 15px;
+  background: #ffedc9fa;
+  box-shadow: 0 3px 12px #18232036;
+  border-radius: 10px;
+  gap: 4px;
+  text-align: left;
+}
+#sideStop kbd {
+  background: #17443b;
+  color: #fff;
+  box-shadow: 0 2px #6c8479;
+}
+nav {
+  gap: 5px;
+  padding: 5px;
+  background: var(--sea);
+  border: var(--rim);
+  border-radius: 14px;
+  box-shadow: 0 4px 15px #002c3026;
+}
+nav button {
+  width: auto;
+  height: 39px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+nav button:hover,
+#quickKeys button:hover,
+#driverBar button:hover {
+  background: #ffffff21;
+}
+nav svg {
+  width: 21px;
+  height: 21px;
+  color: #dbeddd;
+}
+#driverBar,
+#quickKeys {
+  position: fixed;
+  display: flex;
+  right: var(--edge);
+  bottom: var(--edge);
+  border: var(--rim);
+  border-radius: 14px;
+  padding: 6px;
+  gap: 4px;
+  z-index: 3;
+  background: var(--sea);
+  box-shadow: 0 6px 14px #071e1640;
+  pointer-events: auto;
+  touch-action: none;
+}
+#driverBar button,
+#quickKeys button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  color: #f8f5e9;
+  padding: 8px 9px;
+  border-radius: 8px;
+  font-size: 15px;
+  line-height: 1.2;
+  background: transparent;
+  white-space: nowrap;
+  touch-action: none;
+}
+#driverBar kbd,
+#quickKeys kbd {
+  display: inline-grid;
+  place-items: center;
+  font: bold 16px Arial;
+  color: #163d38;
+  background: #eaf0e6;
+  width: 27px;
+  height: 27px;
+  box-shadow: 0 2px #99b3a8;
+  border-radius: 5px;
+  margin: 0 0 2px;
+}
+#driverBar #allKeys kbd,
+#quickKeys kbd {
+  background: #284943;
+  color: #fffde7;
+  border: 1px solid #9fbab3;
+  box-shadow: 0 2px #061b19;
+}
+#driverBar #nextAction {
+  min-width: 104px;
+  background: #284943;
+}
+#driverBar .suggested,
+#driverBar #nextAction.suggested {
+  background: #76522555;
+  border-color: #ffce76;
+  color: var(--key);
+}
+#driverBar .suggested kbd {
+  background: var(--key);
+  box-shadow: 0 2px #bc9050;
+}
+#driverBar .braking {
+  background: #8b3d2c;
+  border-color: #fca98c;
+  color: #fff;
+}
+#driverBar button.pressed,
+#quickKeys button.pressed {
+  background: #d7f5e2;
+  color: #0e4036;
+}
+#driverBar button.pressed kbd {
+  transform: translateY(2px);
+  box-shadow: none;
+  background: #176454;
+  color: white;
+}
+#quickKeys {
+  bottom: calc(var(--edge) + 68px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(120px, 1fr));
+  padding: 10px;
+  z-index: 5;
+  gap: 5px;
+}
+#quickKeys button {
+  justify-content: flex-start;
+  background: #ffffff0c;
+}
+#quickKeys button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#start {
+  padding: 80px var(--edge) var(--edge);
+  align-items: flex-end;
+}
+#start .keys {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(var(--edge) + 68px);
+  border: var(--rim);
+  background: var(--sea);
+  padding: 6px 7px;
+  gap: 6px;
+  font-size: 15px;
+}
+#help {
+  padding: 8px 12px;
+  border: none;
+  color: #fff;
+}
+#demo {
+  background: #ffe5b5;
+}
+#meter {
+  left: var(--edge);
+  bottom: var(--edge);
+  border: var(--rim);
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 8px 14px;
+  background: var(--sea);
+  height: 61px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+#meter .speed {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#meter .speed em {
+  font-size: 15px;
+  margin: 0;
+  width: 36px;
+  height: 36px;
+}
+#meter b {
+  font: 600 29px/1 Arial;
+  min-width: 31px;
+  text-align: right;
+}
+#meter .speed span {
+  font-size: 13px;
+  color: #d3e5dc;
+}
+#meter .speed strong {
+  font-size: 17px;
+}
+#meter .wallet {
+  padding-left: 13px;
+  line-height: 1.45;
+  border-left: var(--rim);
+  font-size: 14px;
+}
+#meter small {
+  font-size: 14px;
+}
+.drivingWarn {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  padding: 9px 14px;
+  background: #873c2bf5;
+  color: #fff4de;
+  border-radius: 9px;
+  font-size: 16px;
+}
+#notice {
+  top: calc(var(--edge, 14px) + 124px);
+  bottom: auto !important;
+  height: fit-content;
+  width: max-content;
+  max-width: 55vw;
+  pointer-events: none;
+  background: var(--sea);
+  font-size: 15px;
+  padding: 9px 16px;
+}
+body.weather-rain #glassfilm {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(210, 228, 240, 0) 56%, rgba(152, 178, 196, 0.22) 100%),
+    linear-gradient(175deg, rgba(220, 236, 248, 0.09), transparent 28%, transparent 78%, rgba(160, 185, 202, 0.08) 100%);
+}
+#arrived {
+  bottom: calc(var(--edge) + 77px);
+  right: var(--edge);
+  z-index: 3;
+  background: var(--sea);
+}
+body:has(#arrived:not([hidden])) #notice {
+  top: calc(var(--edge, 14px) + 124px);
+}
+#parkMap {
+  top: calc(var(--edge) + 62px);
+  right: var(--edge);
+  width: clamp(205px, 21vw, 335px);
+}
+#roadBook {
+  width: min(800px, 95vw);
+}
+#roadBook h1 {
+  margin: 8px 0 18px;
+}
+#roadNow {
+  background: #163e38;
+  padding: 12px 16px;
+  color: #fff9e5;
+  border-radius: 10px;
+  font-size: 16px;
+}
+#roadList {
+  max-height: 49vh;
+  overflow: auto;
+  position: relative;
+  margin: 13px 0;
+}
+.waypoint {
+  display: grid;
+  grid-template-columns: 15px 1fr 1.3fr 88px;
+  position: relative;
+  gap: 10px;
+  align-items: center;
+  padding: 13px 14px;
+  font-size: 16px;
+}
+.waypoint i {
+  width: 12px;
+  height: 12px;
+  border: 3px solid #247363;
+  border-radius: 50%;
+  z-index: 1;
+  background: #fffaf1;
+}
+.waypoint:before {
+  content: '';
+  position: absolute;
+  width: 2px;
+  background: #a9c1b7;
+  left: 19px;
+  top: 0;
+  bottom: 0;
+}
+.waypoint:first-child:before {
+  top: 50%;
+}
+.waypoint:last-child:before {
+  bottom: 50%;
+}
+.waypoint span {
+  font-size: 15px;
+  color: #50665e;
+}
+.waypoint strong {
+  text-align: right;
+  color: #225b51;
+  font-variant-numeric: tabular-nums;
+}
+.waypoint.upcoming {
+  background: #dfece3;
+  border-radius: 9px;
+}
+.waypoint.upcoming i {
+  border-color: #ad4e2d;
+  background: #ad4e2d;
+}
+.waypoint.passed {
+  opacity: 0.7;
+}
+@media (max-width: 1040px) {
+  #driverBar button {
+    padding: 7px 6px;
+    font-size: 14px;
+    gap: 5px;
+  }
+  #driverBar #nextAction {
+    min-width: 87px;
+  }
+  #meter {
+    gap: 8px;
+    padding: 7px 9px;
+    height: 59px;
+  }
+  #meter .wallet {
+    padding-left: 8px;
+  }
+  #meter .speed {
+    gap: 5px;
+  }
+  #meter b {
+    font-size: 25px;
+  }
+  #guide {
+    padding: 10px 14px;
+    gap: 10px;
+    min-width: 270px;
+  }
+  #guide svg {
+    width: 33px;
+  }
+  #cue {
+    font-size: 21px;
+  }
+  #road,
+  #sideStop {
+    font-size: 15px;
+  }
+  nav button {
+    padding: 0 7px;
+    gap: 5px;
+  }
+}
+@media (max-width: 900px) {
+  #driverBar button {
+    flex-direction: column;
+    gap: 4px;
+    min-width: 45px;
+    padding: 4px 6px;
+  }
+  #driverBar #nextAction {
+    min-width: 68px;
+  }
+  #driverBar kbd {
+    width: 24px;
+    height: 24px;
+    font-size: 15px;
+  }
+  #meter {
+    height: 74px;
+  }
+  #notice,
+  #start .keys,
+  #quickKeys,
+  #arrived {
+    bottom: calc(var(--edge) + 82px);
+  }
+  nav button {
+    flex-direction: column;
+    font-size: 14px;
+    gap: 2px;
+    height: 46px;
+  }
+  nav {
+    gap: 1px;
+  }
+  nav svg {
+    width: 18px;
+    height: 18px;
+  }
+  #driverBar {
+    gap: 1px;
+  }
+  #notice {
+    max-width: 72vw;
+  }
+}
+@media (max-width: 737px) {
+  :root {
+    --edge: 9px;
+  }
+  #meter {
+    padding: 5px 8px;
+    display: grid;
+    gap: 3px;
+    height: auto;
+  }
+  #meter .wallet {
+    padding: 0;
+    border: none;
+  }
+  #meter small {
+    display: none;
+  }
+  #guide {
+    min-width: 200px;
+    padding: 7px 11px;
+  }
+  #guide svg {
+    width: 26px;
+  }
+  #cue {
+    font-size: 18px;
+  }
+  #sectionName {
+    font-size: 13px;
+  }
+  #road,
+  #sideStop {
+    font-size: 14px;
+  }
+  nav button {
+    padding: 0 6px;
+  }
+  .waypoint {
+    grid-template-columns: 13px 1fr 80px;
+  }
+  .waypoint span {
+    grid-column: 2;
+  }
+  .waypoint strong {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+@media (max-width: 540px) {
+  nav button span {
+    display: none;
+  }
+  nav button {
+    height: 30px;
+    width: 30px;
+  }
+  nav {
+    padding: 2px;
+  }
+  #driverBar button {
+    min-width: 38px;
+    padding: 4px;
+  }
+  #meter {
+    bottom: calc(var(--edge) + 83px);
+  }
+  #start .logo {
+    position: absolute;
+    bottom: calc(var(--edge) + 92px);
+  }
+  #quickKeys {
+    grid-template-columns: repeat(2, 1fr);
+    max-height: 65vh;
+    overflow: auto;
+  }
+  #start .keys {
+    font-size: 14px;
+  }
+  #guidance {
+    max-width: 58vw;
+  }
+  #parkMap {
+    top: 26%;
+    width: 175px;
+  }
+  #arrived {
+    bottom: 160px;
+  }
+}
+
+#roadList {
+  max-height: min(57vh, 540px);
+}
+.waypoint {
+  padding-block: 10px;
+}
+#nextAction:disabled {
+  opacity: 0.95;
+}
+
+#pictures article {
+  grid-template-columns: 124px minmax(170px, 1fr) 78px minmax(204px, 260px);
+}
+#pictures [data-to] {
+  flex: 1 1 100%;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid #18463635;
+  background: white;
+  color: #173c34;
+  font-size: 14px;
+}
+#pictures .tools {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#pictures .tools button {
+  flex: 1 0 auto;
+  padding: 7px;
+}
+@media (max-width: 840px) {
+  #pictures article {
+    grid-template-columns: 100px 1fr 79px;
+  }
+  #pictures article .tools {
+    grid-column: 1/-1;
+  }
+  #pictures img {
+    width: 100%;
+  }
+}
+#mobileDrive{display:none}
+@media (orientation:landscape) and (any-pointer:coarse){
+ body, #view, #mobileDrive, #mobileDrive *{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ dialog.book,dialog.book *{touch-action:pan-y}
+ :root{--edge:10px;--L:max(12px,env(safe-area-inset-left));--R:max(12px,env(safe-area-inset-right));--B:max(9px,env(safe-area-inset-bottom));--size:clamp(122px,37vh,178px)}
+ header{left:var(--L);right:var(--R)}
+ #mobileDrive:not([hidden]){display:block;position:fixed;inset:0;pointer-events:none;z-index:3}
+ #rimPad,#pedalPair{position:absolute;bottom:var(--B);pointer-events:auto}
+ #rimPad{left:var(--L);width:calc(var(--size)*1.28);height:var(--size);display:grid;place-items:center}
+ #rim{width:var(--size);height:var(--size);box-sizing:border-box;border:9px solid #e8e7d8a6;box-shadow:0 0 0 2px #15323099,inset 0 0 0 2px #15323099;background:#1024214d;border-radius:50%;position:relative;pointer-events:none}
+ #rim:before,#rim:after,#rim i,#rim b{content:'';background:#ebeddeac;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+ #rim:before{width:100%;height:10%}#rim:after{height:50%;top:75%;width:11%}
+ #rim i{width:35%;height:35%;background:#193b38ed;border:2px solid ivory;border-radius:50%;z-index:1}
+ #rim b{top:-4px;width:7px;height:15px;background:#ffc470}
+ .down #rim{border-color:#ffe1a1}
+ #pedalPair{right:var(--R);display:flex;align-items:end;gap:14px}
+ #pedalPair button{width:73px;height:clamp(72px,21vh,110px);border:2px solid #ffffff8c;border-radius:17px;color:white;background:#843f35a8;font-size:17px;font-weight:bold;text-shadow:0 1px 3px black}
+ #pedalPair #footGas{background:#19564dc4;height:clamp(88px,26vh,132px)}
+ #pedalPair button.down{box-shadow:inset 0 0 0 4px #ffe7a8;background:#b75137}
+ #driverBar{right:var(--R);bottom:calc(var(--B) + clamp(88px,26vh,132px) + 9px);padding:3px}
+ #driverBar button{flex-direction:row;min-width:44px;font-size:14px;height:40px}
+ #driverBar button:nth-child(-n+4),#driverBar button kbd{display:none}
+ #driverBar.turnReady button:nth-child(3){display:flex}
+ #driverBar.turnReady button:nth-child(3) span{font-size:0}
+ #driverBar.turnReady button:nth-child(3) span:after{content:'辅助左转';font-size:14px}
+ #quickKeys{right:var(--R);bottom:calc(var(--B) + 10px);max-height:75vh;overflow:auto;touch-action:pan-y}
+ #meter{left:50%;transform:translateX(-50%);bottom:var(--B);display:grid;height:auto;padding:4px 9px;gap:1px}
+ #meter .wallet{border:none;padding:0;font-size:13px}#meter small{display:none}
+ #start .keys,#arrived{left:50%;right:auto;transform:translateX(-50%);bottom:var(--B);width:max-content}
+ #arrived{bottom:calc(var(--B) + 65px);max-width:44vw;flex-wrap:wrap}
+ #start .logo{display:none}
+ #notice{top:calc(var(--T,10px) + 74px);bottom:auto;max-width:46vw;font-size:13px}
+ #parkMap{right:var(--R);top:68px;width:min(175px,32vh)}
+ #guide{padding:6px 10px;min-width:210px}#cue{font-size:17px}#road,#sectionName,#sideStop{font-size:13px}
+ #sideStop{padding:4px 8px}
+}
+#unstick{position:fixed;top:29%;left:50%;transform:translateX(-50%);z-index:6;border:1px solid ivory;border-radius:14px;background:#154339ef;color:white;padding:12px 20px;touch-action:manipulation}
+@media (orientation:landscape) and (any-pointer:coarse){
+ #rimPad{width:38vw;height:49vh;justify-items:start;align-items:end;touch-action:none}
+ #rim{width:var(--size);height:var(--size);margin-left:8px;border-color:#fff6dbcc;background:conic-gradient(from -16deg,#ffc34fd9 32deg,#122b2d60 32deg)}
+ #rim b{width:15px;height:24px;background:#ffbd37;border:2px solid #674811;border-radius:5px}
+ #rim i:after{content:'▲';position:absolute;inset:0;display:grid;place-items:center;color:#ffd679;font-size:21px}
+}
+
+/* 停车点「下车」按钮与满屏横幅照片 */
+#getOut{position:fixed;left:50%;top:calc(var(--edge, 14px) + 76px);transform:translateX(-50%);z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:112px;min-height:58px;padding:8px 22px;border:2px solid #fff4dc;border-radius:999px;background:#c8552b;color:#fff;font-weight:700;box-shadow:0 6px 20px #0006;cursor:pointer;touch-action:manipulation;animation:getOutPulse 1.8s ease-in-out infinite}
+#getOut span{font-size:22px;letter-spacing:4px;line-height:1.1}
+#getOut small{font-size:12px;font-weight:500;opacity:.92;letter-spacing:1px}
+@keyframes getOutPulse{50%{box-shadow:0 6px 20px #0006,0 0 0 8px #c8552b44}}
+@media (max-width:900px),(pointer:coarse){#getOut{top:calc(var(--edge, 10px) + 70px);min-width:104px;min-height:54px}}
+
+/* 看照片时彻底隐藏底层所有驾驶 UI、顶部栏、触控按键与暗角滤镜 */
+body.album-open header,
+body.album-open #driverBar,
+body.album-open #quickKeys,
+body.album-open #mobileDrive,
+body.album-open #meter,
+body.album-open #sideStop,
+body.album-open #unstick,
+body.album-open #forceLandscapeExit,
+body.album-open #glassfilm,
+body.album-open #notice,
+body.album-open #arrived,
+body.album-open #start,
+body.album-open #wheelHorn,
+body.album-open #violationBanner {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+html, body {
+  overscroll-behavior: none;
+  overscroll-behavior-x: none;
+}
+#getOutAlbum{position:fixed;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px);margin:0;padding:0;border:0;border-radius:0;background:#0a100f;color:#f5f1e6;display:none;overflow:hidden;z-index:60;touch-action:none;overscroll-behavior:none}
+#getOutAlbum[open],#getOutAlbum:not([hidden]){display:block}
+#getOutAlbum[hidden]{display:none !important}
+.getout .go-viewer{position:absolute;inset:0;display:block;background:#0a100f;touch-action:none}
+.getout .go-viewer[hidden],.getout .go-empty[hidden]{display:none}
+.getout .go-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0a100f;overflow:hidden}
+.getout .go-stage img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;background:#0a100f;opacity:1;transition:opacity .28s ease}
+.getout .go-stage img.loading{opacity:.78}
+.getout .go-busy{position:absolute;padding:8px 16px;border-radius:999px;background:#0d2522cc;border:1px solid #fff3;color:#f5ebd4;font-size:13px;letter-spacing:.08em}
+.getout .go-topbar{position:absolute;top:max(14px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));right:136px;z-index:4;display:flex;align-items:center;justify-content:flex-start;gap:12px;pointer-events:none;transition:transform .35s ease,opacity .35s ease}
+.getout .go-stamp{padding:7px 13px;border-radius:999px;background:#0e2a26bf;border:1px solid #ffe4a84d;color:#ffe6b3;font-size:13px;font-weight:600;letter-spacing:.06em;backdrop-filter:blur(8px);box-shadow:0 3px 12px #0004}
+/* 「回到车上」常驻右上角：沉浸隐藏期降为柔和半透明小胶囊，随时一键可退 */
+.getout .go-back{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));z-index:6;pointer-events:auto;padding:8px 15px;border:1px solid #ffffff4a;border-radius:999px;background:#133830db;color:#fff;font-size:14px;font-weight:600;box-shadow:0 3px 14px #0005;cursor:pointer;touch-action:manipulation;backdrop-filter:blur(8px);transition:opacity .3s ease,background .2s ease}
+.getout .go-overlay{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));z-index:3;padding:0 16px;background:none;pointer-events:none;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;transition:transform .35s ease,opacity .35s ease}
+.getout .go-meta-pill{padding:8px 16px;border-radius:14px;background:#0c221eb8;border:1px solid #ffffff24;backdrop-filter:blur(8px);max-width:min(760px,92%)}
+.getout .go-spot{margin:0 0 2px;font-size:12px;letter-spacing:.14em;color:#f3d8a0;opacity:.95}
+.getout .go-caption{margin:0;font-size:16px;line-height:1.45;text-shadow:0 1px 4px #0008}
+.getout .go-caption .go-info{display:inline-block;margin-left:10px;font-size:13px;color:#e4efe8;opacity:.92}
+.getout .go-controls{pointer-events:auto;display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;background:#0d2522c4;border:1px solid #ffffff2b;backdrop-filter:blur(8px)}
+.getout .go-controls > button{padding:6px 12px;border-radius:999px;background:#ffffff1a;color:#fff7e3;font-size:13px;font-weight:600;white-space:nowrap}
+.getout .go-controls > button:hover{background:#ffffff33}
+.getout .go-dots{display:flex;align-items:center;gap:6px;padding:0 4px}
+.getout .go-dot{width:8px;height:8px;padding:0;border-radius:999px;background:#ffffff54;transition:width .2s,background .2s}
+.getout .go-dot.active{width:22px;background:#ffd98a}
+.getout .go-page{margin:0;font-size:12px;opacity:.85;letter-spacing:.06em;text-shadow:0 1px 4px #000a}
+/* 沉浸模式：自动收缩顶栏与底部控制栏，仅保留右上角柔和半透明「✕ 回到车上」可一键退出 */
+#getOutAlbum.chrome-hidden .go-topbar{transform:translateY(-130%);opacity:0;pointer-events:none}
+#getOutAlbum.chrome-hidden .go-overlay{transform:translateY(130%);opacity:0;pointer-events:none}
+#getOutAlbum.chrome-hidden .go-controls{pointer-events:none}
+#getOutAlbum.chrome-hidden .go-back{opacity:.52;background:#0e262199}
+#getOutAlbum.chrome-hidden .go-back:hover,#getOutAlbum.chrome-hidden .go-back:active{opacity:1;background:#17443be6}
+.getout .go-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:40px 24px;text-align:center;font-size:17px;line-height:1.9;color:#f5f1e6;background:#10201c}
+.getout .go-empty code{background:#1d3a32;padding:1px 6px;border-radius:4px}
+
+/* 竖屏工具栏快捷横屏按钮（仅竖屏且未强横时出现） */
+#portraitLandBtn{display:none;background:#c8552be0;border:1px solid #ffe4a888;color:#fff8e6}
+@media (orientation:portrait){
+  html:not(.force-landscape) #portraitLandBtn{display:flex}
+}
+html.force-landscape #portraitLandBtn{display:none !important}
+
+/* 手机竖屏开始页：显著「横屏游玩」按钮（必须显式开启 pointer-events:auto，否则会被 #start 吞掉点击） */
+#forceLandscape{
+  display:none;
+  pointer-events:auto !important;
+  position:relative;
+  z-index:12;
+  margin:0 0 10px;
+  min-width:min(92vw,420px);
+  min-height:58px;
+  padding:14px 22px;
+  border:2px solid #ffe7a8;
+  border-radius:16px;
+  background:linear-gradient(135deg,#c8552b,#a73d2a);
+  color:#fff;
+  font-size:20px;
+  font-weight:800;
+  letter-spacing:2px;
+  box-shadow:0 8px 28px #0007,0 0 0 6px #c8552b33;
+  cursor:pointer;
+  touch-action:manipulation;
+  animation:forceLandPulse 1.6s ease-in-out infinite;
+}
+#forceLandscape small{display:block;margin-top:4px;font-size:13px;font-weight:500;opacity:.95;letter-spacing:1px}
+@keyframes forceLandPulse{50%{transform:scale(1.03);box-shadow:0 8px 28px #0007,0 0 0 10px #c8552b44}}
+#forceLandscapeExit{
+  display:none;
+  pointer-events:auto !important;
+  position:fixed;
+  top:calc(var(--edge, 10px) + 56px);
+  left:var(--L, 14px);
+  bottom:auto;
+  z-index:25;
+  padding:4px 10px;
+  border:1px solid #ffffff44;
+  border-radius:999px;
+  background:#10242199;
+  color:#e8f2ec;
+  font-size:11px;
+  font-weight:600;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+#forceLandscapeExit.armed {
+  background:#a63826ee;
+  border-color:#ffd59a;
+  color:#fff;
+}
+@media (orientation:portrait) and (any-pointer:coarse), (orientation:portrait) and (max-width:760px){
+  #start{flex-direction:column;align-items:stretch;gap:12px;padding:18px 14px max(18px,env(safe-area-inset-bottom))}
+  #start .logo{margin-bottom:4px}
+  #forceLandscape{display:block}
+  #start .keys{position:static;justify-content:center;flex-wrap:wrap}
+}
+html.force-landscape #forceLandscape{display:none !important}
+html.force-landscape #forceLandscapeExit{display:block}
+
+/* 强制横屏：设备仍竖持时，整页旋转为横版逻辑视口 */
+html.force-landscape,
+html.force-landscape body{
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:#0a1210;
+  touch-action:none;
+  overscroll-behavior:none;
+}
+html.force-landscape body{
+  position:fixed;
+  top:-3px;
+  left:var(--fl-left, 100vw);
+  width:var(--fl-w, 100dvh);
+  height:var(--fl-h, 100dvw);
+  transform:rotate(90deg);
+  transform-origin:top left;
+}
+/* 强制横屏下所有顶层弹窗（曲单/菜单/难度/日志）同步旋转为横版，绝不跳回竖屏或露两侧白边 */
+html.force-landscape dialog[open]{
+  position:fixed;
+  inset:0;
+  margin:auto;
+  transform:rotate(90deg);
+  max-width:calc(var(--fl-w, 100dvh) - 24px);
+  max-height:calc(var(--fl-h, 100dvw) - 20px);
+}
+html.force-landscape dialog::backdrop{
+  background:#07110fe0;
+}
+html.force-landscape #view{
+  width:100% !important;
+  height:100% !important;
+}
+
+/* flattened force-landscape HUD (比例基于旋转后的逻辑高度 100dvw，避免控件过大遮挡) */
+html.force-landscape body,
+html.force-landscape #view,
+html.force-landscape #mobileDrive,
+html.force-landscape #mobileDrive *{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html.force-landscape dialog.book,
+html.force-landscape dialog.book *{touch-action:pan-y}
+html.force-landscape{
+  --edge:10px;
+  --L:14px;
+  --R:14px;
+  --B:10px;
+  --size:clamp(112px,31vw,152px);
+}
+html.force-landscape header{left:var(--L);right:var(--R)}
+html.force-landscape #mobileDrive:not([hidden]){display:block !important;position:fixed;inset:0;pointer-events:none;z-index:3}
+html.force-landscape #rimPad,
+html.force-landscape #pedalPair{position:absolute;bottom:var(--B);pointer-events:auto}
+html.force-landscape #rimPad{left:var(--L);width:calc(var(--size)*1.25);height:calc(var(--size)*1.12);display:grid;justify-items:start;align-items:end;touch-action:none}
+html.force-landscape #rim{width:var(--size);height:var(--size);margin-left:6px;box-sizing:border-box;border:9px solid #fff6dbcc;box-shadow:0 0 0 2px #15323099,inset 0 0 0 2px #15323099;background:conic-gradient(from -16deg,#ffc34fd9 32deg,#122b2d60 32deg);border-radius:50%;position:relative;pointer-events:none}
+html.force-landscape #rim:before,
+html.force-landscape #rim:after,
+html.force-landscape #rim i,
+html.force-landscape #rim b{content:'';background:#ebeddeac;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+html.force-landscape #rim:before{width:100%;height:10%}
+html.force-landscape #rim:after{height:50%;top:75%;width:11%}
+html.force-landscape #rim i{width:35%;height:35%;background:#193b38ed;border:2px solid ivory;border-radius:50%;z-index:1}
+html.force-landscape #rim i:after{content:'▲';position:absolute;inset:0;display:grid;place-items:center;color:#ffd679;font-size:20px}
+html.force-landscape #rim b{top:-4px;width:14px;height:22px;background:#ffbd37;border:2px solid #674811;border-radius:5px}
+html.force-landscape .down #rim{border-color:#ffe1a1}
+html.force-landscape #pedalPair{right:var(--R);display:flex;align-items:end;gap:12px}
+html.force-landscape #pedalPair button{width:68px;height:clamp(66px,20vw,96px);border:2px solid #ffffff8c;border-radius:16px;color:white;background:#843f35a8;font-size:16px;font-weight:bold;text-shadow:0 1px 3px black}
+html.force-landscape #pedalPair #footGas{background:#19564dc4;height:clamp(80px,24vw,116px)}
+html.force-landscape #pedalPair button.down{box-shadow:inset 0 0 0 4px #ffe7a8;background:#b75137}
+html.force-landscape #driverBar{right:var(--R);bottom:calc(var(--B) + clamp(80px,24vw,116px) + 9px);padding:3px}
+html.force-landscape #driverBar button{flex-direction:row;min-width:44px;font-size:14px;height:38px}
+html.force-landscape #driverBar button:nth-child(-n+4),
+html.force-landscape #driverBar button kbd{display:none}
+html.force-landscape #driverBar.turnReady button:nth-child(3){display:flex}
+html.force-landscape #driverBar.turnReady button:nth-child(3) span{font-size:0}
+html.force-landscape #driverBar.turnReady button:nth-child(3) span:after{content:'辅助左转';font-size:14px}
+html.force-landscape #quickKeys{right:var(--R);bottom:calc(var(--B) + 10px);max-height:75%;overflow:auto;touch-action:pan-y}
+html.force-landscape #meter{left:50%;transform:translateX(-50%);bottom:var(--B);display:grid;height:auto;padding:4px 9px;gap:1px}
+html.force-landscape #meter .wallet{border:none;padding:0;font-size:13px}
+html.force-landscape #meter small{display:inline;margin-left:6px;font-size:12px}
+html.force-landscape #start .keys,
+html.force-landscape #arrived{left:50%;right:auto;transform:translateX(-50%);bottom:var(--B);width:max-content}
+html.force-landscape #arrived{bottom:calc(var(--B) + 65px);max-width:46%;flex-wrap:wrap}
+html.force-landscape #start .logo{display:none}
+html.force-landscape #notice{top:calc(var(--T,10px) + 74px);bottom:auto;max-width:48%;font-size:13px}
+html.force-landscape #parkMap{right:var(--R);top:66px;width:min(170px,30%)}
+html.force-landscape #guide{padding:6px 10px;min-width:200px}
+html.force-landscape #cue{font-size:16px}
+html.force-landscape #road,
+html.force-landscape #sectionName,
+html.force-landscape #sideStop{font-size:12px}
+html.force-landscape #sideStop{padding:4px 8px}
+
+/* 竖屏且未强制横屏时，下车后的横幅照片旋转铺满竖屏，顶栏与操作栏跟随旋转保持自然方向 */
+@media (orientation: portrait) {
+  html:not(.force-landscape) #getOutAlbum .go-viewer {
+    position: absolute;
+    top: -1px;
+    left: var(--fl-left, 100vw);
+    right: auto;
+    bottom: auto;
+    width: var(--fl-w, 100dvh);
+    height: var(--fl-h, 100dvw);
+    transform: rotate(90deg);
+    transform-origin: top left;
+  }
+}
+
+/* 顶部工具区：辅助驾驶快捷按钮 + 8 处景点实景打卡提示条 */
+.top-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.top-tools > * {
+  pointer-events: auto;
+}
+#assistBtn {
+  border: 1px solid #ffffff26;
+  background: #ffffff0e;
+  color: #cddbd4;
+}
+#assistBtn.on {
+  background: #1b6557e6;
+  border-color: #9be8ca88;
+  color: #fff9e5;
+}
+#assistBtn.on svg {
+  color: #ffe29d;
+}
+#atmosBtn[data-atmos='sunset'] {
+  background: #874725cc;
+  border-color: #ffca8a78;
+  color: #fff2dc;
+}
+#atmosBtn[data-atmos='sunset'] svg {
+  color: #ffcf82;
+}
+#atmosBtn[data-atmos='dusk'] {
+  background: #23335cd9;
+  border-color: #9cb8ff66;
+  color: #e6efff;
+}
+#atmosBtn[data-atmos='dusk'] svg {
+  color: #ffd88a;
+}
+#spotBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 13px;
+  border-radius: 12px;
+  background: #0d2a28eb;
+  border: 1px solid #ffe4a842;
+  color: #fff6e0;
+  font-size: 13px;
+  box-shadow: 0 4px 14px #04151238;
+  max-width: min(440px, 52vw);
+  text-align: left;
+  cursor: pointer;
+}
+#spotBar:hover {
+  background: #15403cf2;
+}
+#spotBar.all-done {
+  border-color: #9be8ca8c;
+  background: #12443af2;
+}
+.spot-count {
+  font-weight: 700;
+  color: #ffd988;
+  white-space: nowrap;
+}
+.spot-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.spot-dots i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff36;
+  border: 1px solid #ffffff45;
+}
+.spot-dots i.done {
+  background: #ffd37a;
+  border-color: #fff1cc;
+}
+.spot-dots i.next {
+  background: #8ff0cc;
+  border-color: #e9fff5;
+  box-shadow: 0 0 0 3px #8ff0cc38;
+}
+.spot-next {
+  color: #e2efe7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 开局页难度入口 + 难度选择弹窗 */
+#difficultyBtn {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #1a4d44d9;
+  border: 1px solid #ffe4a852;
+  color: #ffefc8;
+  font-weight: 600;
+}
+#difficultyDialog {
+  width: min(680px, 94vw);
+}
+.diff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0 8px;
+}
+.diff-card {
+  text-align: left;
+  padding: 15px 16px;
+  border-radius: 13px;
+  background: #edf1ea;
+  border: 2px solid transparent;
+  color: #1c3a33;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color .18s, background .18s, transform .15s;
+}
+.diff-card:hover {
+  background: #e1ebe4;
+  filter: none;
+}
+.diff-card.selected {
+  background: #dff0e8;
+  border-color: #175c50;
+  box-shadow: 0 6px 18px #0d3a321f;
+}
+.diff-card.locked {
+  background: #f2f1eb;
+  border: 2px dashed #9fb1a8;
+  color: #556a62;
+  opacity: .88;
+}
+.diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.diff-head strong {
+  font-size: 18px;
+}
+.diff-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #17514b1c;
+  color: #17514b;
+}
+.diff-card.selected .diff-badge {
+  background: #17514b;
+  color: #fff;
+}
+.diff-card.locked .diff-badge {
+  background: #8a735324;
+  color: #7c5e35;
+}
+.diff-desc {
+  margin: 0 !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+  color: #365249 !important;
+}
+.diff-meta {
+  font-size: 12px;
+  color: #5c756c;
+  padding-top: 4px;
+  border-top: 1px solid #1841381a;
+}
+@media (max-width: 737px) {
+  #meter small {
+    display: inline;
+    margin-left: 6px;
+    font-size: 12px;
+  }
+  #spotBar {
+    padding: 5px 9px;
+    gap: 6px;
+    font-size: 12px;
+    max-width: 48vw;
+  }
+  .spot-dots {
+    display: none;
+  }
+  .diff-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 540px) {
+  #assistBtn {
+    width: auto;
+    padding: 0 7px;
+  }
+  #assistBtn span {
+    display: inline;
+    font-size: 11px;
+  }
+  #spotBar {
+    max-width: 54vw;
+  }
+}
+@media (orientation: landscape) and (any-pointer: coarse), (max-height: 520px) {
+  #spotBar {
+    padding: 4px 10px;
+    font-size: 12px;
+    max-width: 42vw;
+  }
+  .spot-dots i {
+    width: 6px;
+    height: 6px;
+  }
+}
+html.force-landscape #spotBar {
+  padding: 4px 10px;
+  font-size: 12px;
+  max-width: 42vw;
+}
+html.force-landscape .spot-dots i {
+  width: 6px;
+  height: 6px;
+}
+
+/* 3D 方向盘中央喇叭交互圆钮（自动贴合车内方向盘中心） */
+#wheelHorn {
+  position: fixed;
+  z-index: 4;
+  width: 66px;
+  height: 66px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid #ffe4a866;
+  background: radial-gradient(circle, #173f3955 0%, #173f3922 65%, transparent 100%);
+  color: #fff6dc;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  display: grid;
+  place-items: center;
+  text-shadow: 0 1px 4px #000b;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+#wheelHorn:hover {
+  border-color: #ffd982cc;
+  background: radial-gradient(circle, #1d574c88 0%, #173f3944 70%, transparent 100%);
+}
+#wheelHorn.honking {
+  animation: hornPulse 0.36s ease-out;
+}
+@keyframes hornPulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.9);
+    box-shadow: 0 0 0 0 #ffcf6e99;
+    border-color: #ffe299;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.06);
+    box-shadow: 0 0 0 18px #ffcf6e00;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    box-shadow: 0 0 0 0 #ffcf6e00;
+  }
+}
+
+/* 所有交通违章 / 碰撞赔付 / 禁鸣处罚的醒目动画横幅 */
+#violationBanner {
+  position: fixed;
+  top: calc(var(--edge, 14px) + 74px);
+  left: 50%;
+  transform: translate(-50%, -18px) scale(0.94);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: min(360px, 86vw);
+  max-width: min(520px, 92vw);
+  padding: 11px 18px 14px;
+  border-radius: 14px;
+  border: 2px solid #ffb38a;
+  background: linear-gradient(110deg, #8f2a1ef5, #5e1d18f5);
+  color: #fff6e8;
+  box-shadow: 0 10px 30px #2b080577, 0 0 0 4px #ff7b5233;
+  pointer-events: none;
+  opacity: 0;
+  overflow: hidden;
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+#violationBanner[data-kind='horn'] {
+  background: linear-gradient(110deg, #8b4d16f5, #5b3012f5);
+  border-color: #ffd57a;
+}
+#violationBanner.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+  animation: vbShake 0.42s ease-out;
+}
+@keyframes vbShake {
+  0% { transform: translate(-50%, -14px) scale(0.92); }
+  28% { transform: translate(calc(-50% - 7px), 0) scale(1.03); }
+  52% { transform: translate(calc(-50% + 6px), 0) scale(1.01); }
+  74% { transform: translate(calc(-50% - 3px), 0) scale(1); }
+  100% { transform: translate(-50%, 0) scale(1); }
+}
+.vb-badge {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #fff2d6;
+  color: #7d2015;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.vb-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vb-body strong {
+  font-size: 18px;
+  line-height: 1.25;
+  color: #fff;
+}
+.vb-body span {
+  font-size: 13px;
+  color: #ffe3cc;
+}
+.vb-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3.5px;
+  width: 100%;
+  background: #ffd98a;
+  transform-origin: left center;
+}
+.vb-bar.run {
+  animation: vbDrain 3.4s linear forwards;
+}
+@keyframes vbDrain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+html.force-landscape #violationBanner {
+  top: calc(var(--edge, 10px) + 58px);
+  padding: 8px 13px 11px;
+  gap: 8px;
+}
+html.force-landscape #violationBanner .vb-body strong { font-size: 15px; }
+html.force-landscape #violationBanner .vb-body span { font-size: 12px; }
+@media (max-width: 737px) {
+  #violationBanner {
+    top: calc(var(--edge, 10px) + 60px);
+    padding: 8px 13px 11px;
+    gap: 8px;
+  }
+  .vb-body strong { font-size: 15px; }
+  .vb-body span { font-size: 12px; }
+}
+
+/* 醒目高亮的视角切换按钮（帮助初学者一眼找到车外/车内视角切换） */
+nav button#camera.cam-prominent {
+  background: linear-gradient(145deg, #d8832c, #a45314) !important;
+  border: 1.8px solid #ffe4a6 !important;
+  color: #fffdf5 !important;
+  min-width: 58px;
+  padding-inline: 10px;
+  box-shadow: 0 3px 14px #c7762466, inset 0 1px 0 #fff2cf66 !important;
+  font-weight: 700;
+}
+nav button#camera.cam-prominent span {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+nav button#camera.cam-prominent:hover {
+  filter: brightness(1.12);
+}
+nav button#nextTrackBtn {
+  background: #1c5a50dd;
+  border: 1px solid #9be3cf77;
+  color: #fff9e6;
+}
+nav button#nextTrackBtn svg {
+  color: #ffe09b;
+}
+
+/* 京都行车曲单选曲弹窗 */
+#musicDialog {
+  width: min(460px, 92vw);
+  padding: 22px 24px 20px;
+  border-radius: 18px;
+  background: #f8f5ec;
+  color: #193832;
+}
+.music-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.music-head h2 {
+  margin: 4px 0 0;
+  font: 700 24px/1.2 'Noto Serif CJK SC', serif;
+  letter-spacing: 0.06em;
+  color: #163a34;
+}
+.music-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #e3e8df;
+  color: #1c3b35;
+  font-size: 16px;
+  font-weight: 700;
+}
+.music-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: #17443d;
+  color: #fff6df;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.music-now-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.music-now button {
+  flex-shrink: 0;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: #e7b55c;
+  color: #21302c;
+  font-weight: 700;
+  font-size: 13px;
+}
+.music-now button#musicPauseBtn {
+  background: #2b655b;
+  color: #fff8e6;
+}
+.music-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 44vh;
+  overflow: auto;
+  padding-right: 2px;
+}
+.music-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ebe7dc;
+  color: #1c3a34;
+  font-size: 15px;
+}
+.music-row:hover {
+  background: #dde7df;
+}
+.music-row.active {
+  background: #1a544a;
+  color: #fffaf0;
+  font-weight: 700;
+  box-shadow: 0 3px 10px #14443b33;
+}
+.mr-idx {
+  font-family: Arial, sans-serif;
+  font-weight: 700;
+  text-align: center;
+  opacity: 0.85;
+}
+.mr-tag {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #1b4a421a;
+  color: #27534b;
+}
+.music-row.active .mr-tag {
+  background: #ffde9e33;
+  color: #ffe3a8;
+}
+.mr-dur {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+.music-tip {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #536a63;
+}
+html.force-landscape #musicDialog {
+  max-height: 86%;
+  padding: 14px 18px;
+}
+html.force-landscape .music-list {
+  max-height: 44%;
+}
+/* 东山给油所加油等待期艺术画廊醒目提示卡 */
+.fuel-art-notice {
+  margin-top: 12px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff4d6, #fde8be);
+  border: 2px solid #d48c28;
+  color: #4f2c0b;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 4px 14px #b8731828;
+}
+.fuel-art-notice strong {
+  font-size: 16px;
+  color: #8f2d14;
+}
+.fuel-art-notice span {
+  font-size: 13px;
+  color: #5c4022;
+}
+/* 违停 30 秒倒计时条与京都府警察现场扣车结局面板 */
+#impoundBanner {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  min-width: min(290px, 72vw);
+  max-width: min(380px, 78vw);
+  padding: 6px 14px 5px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(96, 26, 20, 0.88), rgba(46, 14, 16, 0.9));
+  border: 1.5px solid rgba(255, 186, 102, 0.68);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  color: #fff6e8;
+  backdrop-filter: blur(4px);
+}
+#impoundBanner[data-stage='police'] {
+  background: linear-gradient(135deg, rgba(124, 18, 24, 0.88), rgba(22, 32, 68, 0.9));
+  border-color: #ff6b6b;
+  animation: policePulse 0.65s infinite alternate;
+}
+@keyframes policePulse {
+  from {
+    box-shadow: 0 0 14px rgba(255, 58, 58, 0.55);
+  }
+  to {
+    box-shadow: 0 0 18px rgba(64, 148, 255, 0.62);
+  }
+}
+.ib-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ib-row strong {
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+  color: #ffe7a8;
+  white-space: nowrap;
+}
+.ib-row span {
+  font-size: 11.5px;
+  color: #f6dfd4;
+  white-space: nowrap;
+}
+.ib-track {
+  margin-top: 4px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.ib-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #ffbe4f, #ff4b3e);
+  transition: width 0.25s linear;
+}
+#meter .dep-warn {
+  color: #ff9c6e;
+  font-weight: 700;
+}
+#impoundModal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 16;
+  width: min(640px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.im-card {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 20px 16px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(16, 22, 34, 0.96), rgba(32, 16, 22, 0.97));
+  border: 1.5px solid rgba(255, 118, 102, 0.72);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+  color: #fff7ec;
+  backdrop-filter: blur(10px);
+}
+.im-lightbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  display: flex;
+}
+.im-lightbar span {
+  flex: 1;
+}
+.im-lightbar span:first-child {
+  background: linear-gradient(90deg, #ff343e, #ff7056);
+  animation: imFlashA 0.55s infinite alternate;
+}
+.im-lightbar span:last-child {
+  background: linear-gradient(90deg, #2b82ff, #6bb0ff);
+  animation: imFlashB 0.55s infinite alternate;
+}
+@keyframes imFlashA {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.25;
+  }
+}
+@keyframes imFlashB {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.im-head {
+  margin-top: 2px;
+}
+.im-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: linear-gradient(90deg, #b8242a, #24488a);
+  color: #fff;
+  letter-spacing: 0.04em;
+}
+.im-card h2 {
+  margin: 8px 0 10px;
+  font-size: clamp(18px, 2.2vw, 23px);
+  color: #ffe39e;
+  letter-spacing: 0.03em;
+}
+.im-visual {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.im-photo-wrap {
+  position: relative;
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 224, 168, 0.32);
+  background: #0f1624;
+  aspect-ratio: 16 / 9;
+}
+.im-scene-art,
+#impoundSnapImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.im-cam-hud {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 7px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  font-family: ui-monospace, Consolas, monospace;
+  color: #f3f7ff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+.im-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(16, 20, 30, 0.72);
+  font-weight: 700;
+}
+.im-rec i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff3b45;
+  display: inline-block;
+}
+.im-stamp {
+  position: absolute;
+  right: 9px;
+  bottom: 8px;
+  padding: 3px 9px;
+  border: 2px solid #ff4b4b;
+  border-radius: 5px;
+  color: #ff6969;
+  background: rgba(24, 8, 10, 0.72);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  transform: rotate(-10deg);
+}
+.im-detention-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: linear-gradient(160deg, rgba(138, 28, 34, 0.34), rgba(20, 32, 56, 0.56));
+  border: 1px solid rgba(255, 198, 120, 0.36);
+}
+.im-det-icon {
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+}
+.im-det-copy strong {
+  display: block;
+  font-size: 18px;
+  color: #ffd77a;
+  letter-spacing: 0.04em;
+}
+.im-det-copy span {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #f0dfd5;
+}
+.im-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: #f2ebe2;
+}
+.im-grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.im-kpi {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.im-kpi span {
+  display: block;
+  font-size: 11px;
+  color: #cbbfb2;
+}
+.im-kpi strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: #ffe2a4;
+}
+.im-kpi.warn {
+  background: rgba(196, 48, 38, 0.25);
+  border-color: rgba(255, 122, 102, 0.55);
+}
+.im-kpi.warn strong {
+  color: #ff9a7a;
+}
+.im-actions {
+  margin-top: 13px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.im-actions button {
+  padding: 9px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff6e8;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.im-actions button.prim {
+  background: linear-gradient(135deg, #e59a38, #c44a2a);
+  color: #fffdf5;
+  border-color: #ffd388;
+}
+@media (max-width: 540px) {
+  .im-visual {
+    grid-template-columns: 1fr;
+  }
+  .im-detention-box {
+    flex-direction: row;
+    text-align: left;
+    justify-content: flex-start;
+  }
+}
+/* 手机版 / 横屏窄高视口：把追逐条、违章条、飘字全部压缩为贴顶超薄胶囊，绝不遮挡前方路况视野 */
+@media (max-height: 560px), (max-width: 900px) {
+  #impoundBanner {
+    top: 44px;
+    min-width: 0;
+    width: fit-content;
+    max-width: 56vw;
+    padding: 4px 11px 3px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(96, 22, 18, 0.82), rgba(44, 14, 18, 0.84));
+  }
+  #impoundBanner[data-stage='police'] {
+    background: linear-gradient(135deg, rgba(124, 18, 24, 0.84), rgba(20, 30, 66, 0.86));
+  }
+  #impoundBanner .ib-row strong {
+    font-size: 11.5px;
+  }
+  #impoundBanner .ib-row span {
+    display: none;
+  }
+  #impoundBanner .ib-track {
+    margin-top: 3px;
+    height: 2px;
+  }
+  #violationBanner {
+    top: 44px !important;
+    padding: 5px 10px !important;
+    max-width: 56vw !important;
+    border-radius: 10px !important;
+  }
+  #violationBanner .vb-badge {
+    font-size: 10.5px !important;
+    padding: 2px 6px !important;
+  }
+  #violationBanner .vb-body strong {
+    font-size: 12px !important;
+  }
+  #violationBanner .vb-body span {
+    font-size: 10.5px !important;
+  }
+  #notice {
+    top: 46px !important;
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+    max-width: 54vw !important;
+  }
+}
+html.force-landscape #impoundBanner {
+  top: 40px;
+  min-width: 0;
+  width: fit-content;
+  max-width: 52%;
+  padding: 3px 10px 3px;
+  border-radius: 999px;
+}
+html.force-landscape #impoundBanner .ib-row strong {
+  font-size: 11.5px;
+}
+html.force-landscape #impoundBanner .ib-row span {
+  display: none;
+}
+html.force-landscape #impoundBanner .ib-track {
+  margin-top: 2px;
+  height: 2px;
+}
+html.force-landscape #violationBanner {
+  top: 40px !important;
+  padding: 4px 10px !important;
+  max-width: 52% !important;
+}
+html.force-landscape #notice {
+  top: 42px !important;
+  padding: 4px 10px !important;
+  font-size: 11.5px !important;
+  max-width: 50% !important;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 48%, transparent 62%, rgba(8, 16, 26, 0.22) 100%);
+}
+html.force-landscape #impoundModal {
+  width: min(560px, 88%);
+  max-height: 88%;
+}
+html.force-landscape .im-card {
+  padding: 10px 14px;
+}
+html.force-landscape .im-card h2 {
+  font-size: 16px;
+  margin: 5px 0 7px;
+}
+html.force-landscape .im-det-icon {
+  width: 38px;
+  height: 38px;
+}

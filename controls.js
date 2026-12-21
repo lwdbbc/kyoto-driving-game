@@ -1,0 +1,498 @@
+'use strict';
+const guidanceSymbols = {
+  straight: 'M20 36V5M7 18L20 5L33 18',
+  left: 'M32 36V23Q32 14 23 14H6M15 5L6 14L15 23',
+  right: 'M8 36V23Q8 14 17 14H34M25 5L34 14L25 23',
+  bendL: 'M30 36V29Q30 16 10 6M10 19V6H23',
+  bendR: 'M10 36V29Q10 16 30 6M17 6H30V19',
+  park: 'M11 36V5H22C37 5 37 23 22 23H11',
+  reverse: 'M20 4V35M7 22L20 35L33 22',
+  done: 'M5 22L15 32L35 9',
+  stop: 'M13 4H27L36 13V27L27 36H13L4 27V13ZM12 20H28',
+};
+const extraActions = {
+  Q: '左转灯',
+  E: '右转灯',
+  R: '换挡',
+  P: '驻车',
+  B: '手刹',
+  I: '熄火',
+  G: '停车引导',
+  H: '加油',
+  T: '返程引导',
+  L: '重看照片',
+  J: '旅行日志',
+  F: '视线回正',
+};
+function keyHTML(k, name, id = '') {
+  return (
+    '<button type="button" ' +
+    (id ? 'id="' + id + '" ' : '') +
+    'data-code="' +
+    k +
+    '"><kbd>' +
+    k +
+    '</kbd><span>' +
+    name +
+    '</span></button>'
+  );
+}
+el('driverBar').innerHTML =
+  [
+    ['W', '加速'],
+    ['S', '刹车'],
+    ['A', '左转'],
+    ['D', '右转'],
+  ]
+    .map(([k, t]) => keyHTML(k, t))
+    .join('') +
+  keyHTML('R', '倒挡', 'nextAction') +
+  keyHTML('K', '更多', 'allKeys');
+el('quickKeys').innerHTML = Object.entries(extraActions)
+  .map(([k, t]) => keyHTML(k, t))
+  .join('');
+el('allKeys').setAttribute('aria-controls', 'quickKeys');
+const heldButtons = new Map();
+function releaseDriveKeys() {
+  for (let code of heldButtons.values()) keys['Key' + code] = false;
+  heldButtons.clear();
+}
+function openKeys(open) {
+  el('quickKeys').hidden = !open;
+  el('allKeys').setAttribute('aria-expanded', String(open));
+  el('allKeys').lastElementChild.textContent = open ? '收起' : '更多';
+}
+function shortcutKey(k) {
+  if (k !== 'KeyN' && k !== 'KeyK') return false;
+  if (k === 'KeyN' && el('roadBook').open) {
+    el('roadBook').close();
+    return true;
+  }
+  if (showingTour || paused || trip.ended || document.querySelector('dialog[open]')) return true;
+  if (k === 'KeyK') openKeys(el('quickKeys').hidden);
+  else openRoadBook();
+  return true;
+}
+function tapDrive(k) {
+  if (showingTour || paused || trip.ended || document.querySelector('dialog[open]')) return;
+  if (k !== 'K') openKeys(false);
+  if (k === 'K') return openKeys(el('quickKeys').hidden);
+  if (keys['Key' + k]) return;
+  KyotoControls.press('Key' + k);
+  KyotoControls.press('Key' + k, false);
+}
+function bindDriveButton(b) {
+  const continuous = () => ['W', 'S', 'A', 'D'].includes(b.dataset.code);
+  b.addEventListener('pointerdown', (e) => {
+    if (!continuous() || e.button !== 0 || paused || trip.ended || showingTour) return;
+    let k = b.dataset.code;
+    if (keys['Key' + k]) return;
+    b.setPointerCapture(e.pointerId);
+    heldButtons.set(e.pointerId, k);
+    openKeys(false);
+    KyotoControls.press('Key' + k);
+  });
+  const up = (e) => {
+    let k = heldButtons.get(e.pointerId);
+    if (k) {
+      heldButtons.delete(e.pointerId);
+      KyotoControls.press('Key' + k, false);
+    }
+  };
+  for (const evt of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(evt, up);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('click', (e) => {
+    if (!continuous()) tapDrive(b.dataset.code);
+    else if (e.detail === 0) {
+      const code = 'Key' + b.dataset.code;
+      KyotoControls.press(code);
+      setTimeout(() => KyotoControls.press(code, false), 180);
+    }
+  });
+}
+document.querySelectorAll('[data-code]').forEach(bindDriveButton);
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !el('quickKeys').hidden && !paused && !showingTour) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    openKeys(false);
+  }
+});
+addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#quickKeys,#allKeys')) openKeys(false);
+});
+function changeText(node, t) {
+  if (node.textContent !== t) node.textContent = t;
+}
+function keyLabel(k, p) {
+  switch (k) {
+    case 'B':
+      return p.hand ? '松手刹' : '拉手刹';
+    case 'P':
+      return p.gear === 0 ? '挂 D 挡' : '挂 P 挡';
+    case 'R':
+      return p.gear < 0 ? '前进挡' : '倒车挡';
+    case 'I':
+      return p.engine ? '熄火' : '点火';
+    case 'G':
+      return p.entry && !p.parked ? '取消引导' : p.parked ? '出场' : '停车引导';
+    case 'T':
+      return p.home ? '取消返程' : '返程';
+    case 'H':
+      return trip.fuel <= 0 && !inBay(p, spotBy('gas')) ? '救援' : '加油';
+    default:
+      return extraActions[k] || k;
+  }
+}
+function showGuidance(p, nav) {
+  const { area, head, detail, frame, icon } = nav;
+  const spot = nearStop(p),
+    ready = trip.mode !== 'demo' && canEnter(p, spot) && !trip.ended;
+  const key = auto ? '' : nav.key;
+  let tag = auto
+    ? '示范驾驶'
+    : p.entry
+      ? '车位引导'
+      : frame.back
+        ? p.home
+          ? '返程引导'
+          : '返程'
+        : p.guided
+          ? '左转辅助'
+          : assisted
+            ? '驾驶辅助'
+            : '手动驾驶';
+  const label = area + '  /  ' + tag;
+  const sub = auto ? '自动行驶 · 按 W 接管' : detail;
+  const hash = [label, icon, head, sub].join('/');
+  if (hash !== lastHUD) {
+    changeText(el('sectionName'), label);
+    changeText(el('cue'), head);
+    changeText(el('road'), sub);
+    el('guide').dataset.icon = icon;
+    el('turnicon').setAttribute('d', guidanceSymbols[icon] || guidanceSymbols.straight);
+    lastHUD = hash;
+  }
+  let side = el('sideStop');
+  side.hidden = !ready;
+  if (ready) {
+    let dist = frame.trace.stations.find((row) => row.b === spot).m - frame.m;
+    let rate = unlimited() ? '免费' : spot.id === 'gas' ? '¥' + PRICES.litre + '/L' : '¥' + spot.rate;
+    let photoHint =
+      spot.id === 'gas'
+        ? typeof kyotoPhotos !== 'undefined' && kyotoPhotos.gas && kyotoPhotos.gas.length
+          ? ' · 📷实景相册'
+          : ''
+        : trip.visited.includes(spot.id)
+          ? ' · ✓已赏景'
+          : ' · 📷实景相册';
+    changeText(
+      side.lastElementChild,
+      (spot.id === 'gas' ? '驶入 ' : '停车 · ') + spot.name + photoHint + ' · ' + metres(dist) + ' · ' + rate,
+    );
+    side.title = '按 G 引导驶入，停稳拉手刹 3 秒后可下车看景点实景照片';
+    if (typeof preloadSpotPhotos === 'function') preloadSpotPhotos(spot.id);
+  }
+  updateSpotBar(p, frame);
+  const bar = el('driverBar'),
+    quick = el('quickKeys');
+  bar.hidden = !!(p.finish || trip.ended);
+  if (bar.hidden || paused) openKeys(false);
+  let next = el('nextAction');
+  const action = 'PBIHGTLJ'.includes(key) && key ? key : p.gear === 0 ? 'P' : p.hand ? 'B' : 'R';
+  const waiting =
+    p.hand && p.gear === 0 && p.stopTime > 0 && p.stopTime < 3 && nav.icon === 'done' && !key;
+  next.disabled = waiting;
+  next.dataset.code = action;
+  changeText(next.firstElementChild, waiting ? String(Math.ceil(3 - p.stopTime)) : action);
+  changeText(next.lastElementChild, waiting ? '秒停稳' : keyLabel(action, p));
+  changeText(bar.children[0].lastElementChild, p.gear === -1 ? '倒车' : '加速');
+  for (let b of bar.children) {
+    const k = b.dataset.code;
+    b.classList.toggle('pressed', !!keys['Key' + k] || (k === 'K' && !quick.hidden));
+    b.classList.toggle('suggested', key === k);
+    b.classList.toggle('braking', k === 'S' && key === k);
+  }
+  if (!quick.hidden) {
+    for (let b of quick.children) {
+      let k = b.dataset.code;
+      changeText(b.lastElementChild, keyLabel(k, p));
+      b.classList.toggle(
+        'pressed',
+        (k === 'Q' && p.indicator === 1) ||
+          (k === 'E' && p.indicator === -1) ||
+          (k === 'B' && p.hand) ||
+          (k === 'P' && p.gear === 0),
+      );
+      b.disabled =
+        (k === 'T' && trip.leg !== 1) ||
+        (k === 'G' && !p.entry && !p.parked && !ready) ||
+        (k === 'L' && p.stopTime < 3);
+    }
+  }
+  changeText(el('sound').lastElementChild, muted ? '静音' : '声音');
+  changeText(el('camera').lastElementChild, external ? '切车内' : '切车外');
+  el('camera').classList.toggle('cam-ext', external);
+  el('camera').setAttribute('title', external ? '当前：车外视角 · 点击切换车内驾驶视角 (C)' : '当前：车内视角 · 点击切换车外全景视角 (C)');
+}
+let lastSpotBarKey = '';
+function updateSpotBar(p, frame) {
+  const bar = el('spotBar');
+  if (!bar) return;
+  const hide = trip.mode === 'demo' || p.finish || trip.ended || !el('parkMap').hidden;
+  bar.hidden = hide;
+  if (hide) return;
+  const visitedCount = trip.visited.length;
+  const total = sights.length;
+  const here = bayAt(p) || inLot(p);
+  const upcoming = frame.back
+    ? null
+    : frame.trace.stations
+        .filter((row) => row.b.id !== 'gas' && row.m >= frame.m - 12)
+        .sort((a, b) => a.m - b.m)
+        .find((row) => !trip.visited.includes(row.b.id)) ||
+      frame.trace.stations
+        .filter((row) => row.b.id !== 'gas' && row.m >= frame.m - 12)
+        .sort((a, b) => a.m - b.m)[0];
+  let nextText = '';
+  if (!p.go) {
+    nextText = '沿途 8 处景点 · 停稳下车看实景';
+  } else if (visitedCount >= total) {
+    nextText = '京都 8 景已集齐 · 随时可重温';
+  } else if (here && here.id !== 'gas') {
+    nextText =
+      p.stopTime >= 3 && p.hand && p.gear === 0
+        ? here.name + ' · 点「下车」看实景'
+        : here.name + ' · 挂 P 拉手刹 3 秒赏景';
+  } else if (upcoming) {
+    const dist = Math.max(0, upcoming.m - frame.m);
+    const seen = trip.visited.includes(upcoming.b.id);
+    nextText =
+      '下一景点 ' +
+      upcoming.b.name +
+      ' · ' +
+      metres(dist) +
+      (seen ? '（已赏景）' : '（停车看实景）');
+  } else {
+    nextText = '返程途中 · 已打卡 ' + visitedCount + '/' + total + ' 处实景';
+  }
+  const dotsKey = sights
+    .map((s) => (trip.visited.includes(s.id) ? '1' : upcoming?.b.id === s.id || here?.id === s.id ? '2' : '0'))
+    .join('');
+  const key = visitedCount + '|' + dotsKey + '|' + nextText;
+  if (key === lastSpotBarKey) return;
+  lastSpotBarKey = key;
+  bar.classList.toggle('all-done', visitedCount >= total);
+  changeText(el('spotCount'), visitedCount >= total ? '✓ 8/8 景' : '实景 ' + visitedCount + '/' + total);
+  el('spotDots').innerHTML = sights
+    .map((s) => {
+      const done = trip.visited.includes(s.id);
+      const cur = !done && (upcoming?.b.id === s.id || here?.id === s.id);
+      return '<i class="' + (done ? 'done' : cur ? 'next' : '') + '" title="' + s.name + '"></i>';
+    })
+    .join('');
+  changeText(el('spotNext'), nextText);
+}
+el('spotBar')?.addEventListener('click', openRoadBook);
+function travelHUD(p, nav) {
+  const m = el('meter');
+  m.hidden = !p.go || trip.mode === 'demo';
+  if (m.hidden) return;
+  const limit = speedLimit(p),
+    v = Math.round(abs(p.v) * 3.6),
+    f = trip.flags;
+  const status =
+    trip.fuel <= 0
+      ? '燃油耗尽 · H 救援'
+      : f.parkingLock && f.anchor
+        ? '违停已处理，请驶离'
+        : f.anchor && f.parking >= 2
+          ? '禁止停车 · ' + Math.ceil(PRICES.grace + 2 - f.parking) + ' 秒内驶离'
+          : v > limit + 4
+            ? '超出限速 · 请减速'
+            : f.warnWrong
+              ? '请靠左行驶'
+              : trip.fuel < PRICES.tank * 0.1
+                ? '油量不足 10% · 请尽快加油'
+                : trip.fuel < PRICES.tank * 0.2
+                  ? '油量不足 20%'
+                  : '';
+  const gear =
+    (p.gear === 0 ? 'P' : p.gear > 0 ? 'D' : 'R') + (p.hand ? ' 手刹' : '') + (!p.engine ? ' 熄火' : '');
+  const dep = trip.depositDeducted || 0;
+  const walletTxt = unlimited()
+    ? '¥ ∞'
+    : trip.amount > 0
+      ? '¥ ' + trip.amount.toLocaleString()
+      : dep > 0
+        ? '<span class="dep-warn">扣保证金 −¥' + dep.toLocaleString() + '</span>'
+        : '¥ 0';
+  const html =
+    '<div class="speed"><em title="道路限速">' +
+    limit +
+    '</em><b>' +
+    v +
+    '</b><span>km/h</span><strong>' +
+    gear +
+    '</strong></div><div class="wallet">' +
+    walletTxt +
+    '　油 ' +
+    Math.ceil((100 * trip.fuel) / PRICES.tank) +
+    '%<small>' +
+    trip.km.toFixed(2) +
+    ' km　' +
+    trip.visited.length +
+    '/' +
+    sights.length +
+    ' 景</small></div>' +
+    (status ? '<div class="drivingWarn">' + status + '</div>' : '');
+  if (m.dataset.v !== html) {
+    m.innerHTML = html;
+    m.dataset.v = html;
+  }
+}
+addSection(
+  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><div id="roadList"></div><p>路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
+);
+function openRoadBook() {
+  if (paused || showingTour || trip.ended || el('roadBook').open) return;
+  openKeys(false);
+  const p = state,
+    nav = navigate(p),
+    f = nav.frame,
+    back = f.back;
+  el('roadBook').querySelector('p').textContent = back
+    ? '沿左侧车道下山。东岸街口右转后过桥，在鸭川黄色车位停稳。'
+    : '距离沿主路计算，按 G 选择沿途停车点，按住 W 驶入。山顶需倒车入位。';
+  el('roadTitle').textContent = back ? '东山眺望台 至 鸭川' : '鸭川 至 东山眺望台';
+  el('roadNow').textContent = nav.area + '　·　' + nav.head + '　' + (auto ? '示范驾驶' : nav.detail);
+  const points = f.trace.stations
+    .filter((z) => !back || z.b.id === 'river' || z.b.id === 'peak')
+    .map(({ b, m }) => ({
+      b,
+      m,
+      name: b.name,
+      note:
+        b.kind +
+        '　' +
+        (unlimited() ? '免费' : b.id === 'gas' ? '¥' + PRICES.litre + '/L' : '¥' + b.rate + '/次'),
+    }));
+  points.push({
+    m: f.trace.turn,
+    name: '东岸街口',
+    note: back ? '看灯右转 · 返回鸭川' : '绿灯左转 · 进入商店街',
+  });
+  if (back)
+    points.push({
+      m: f.trace.stations.find((o) => o.b.id === 'gion').m,
+      name: '东山街巷',
+      note: '沿原路下山 · 靠左通行',
+    });
+  points.sort((a, b) => a.m - b.m);
+  const current = inLot(p) || bayAt(p);
+  let next = -1;
+  el('roadList').innerHTML = points
+    .map(({ b, m, name, note }, i) => {
+      const here = b && current?.id === b.id,
+        passed = m < f.m - 2,
+        seen = b && trip.stops.includes(b.id);
+      if (next === -1 && (!passed || here)) next = i;
+      const isSight = b && b.id !== 'gas';
+      const photoVisited = isSight && trip.visited.includes(b.id);
+      const photoTag = isSight ? (photoVisited ? ' · ✓已赏景' : ' · 📷5张实景') : '';
+      const tag = here ? '当前所在' : photoVisited ? '已赏景' : passed ? (seen ? '已停靠' : '已驶过') : metres(m - f.m);
+      return (
+        '<div class="waypoint ' +
+        (here || next === i ? 'upcoming' : passed ? 'passed' : '') +
+        '"><i></i><b>' +
+        name +
+        '</b><span>' +
+        note +
+        photoTag +
+        '</span><strong>' +
+        tag +
+        '</strong></div>'
+      );
+    })
+    .join('');
+  subDialog(el('roadBook'));
+  const list = el('roadList');
+  list.scrollTop = max(0, (list.children[next]?.offsetTop || 0) - 88);
+}
+el('itinerary').onclick = openRoadBook;
+el('roadBack').onclick = () => el('roadBook').close();
+
+// Separate pointer ownership allows simultaneous steering and pedal input.
+addSection(`<div id="mobileDrive">
+  <div id="rimPad" aria-label="左右滑动转向"><div id="rim"><i></i><b></b></div></div>
+  <div id="pedalPair"><button id="footBrake">刹车</button><button id="footGas">油门</button></div>
+</div>`);
+const phonePointers=new Map();
+function releasePhone(id){
+  const item=phonePointers.get(id);
+  if(!item)return;
+  phonePointers.delete(id);
+  item.node.classList.remove('down');
+  touchDrive[item.kind]=false;
+  if(item.kind==='wheel')touchDrive.axis=0;
+  else keys[item.code]=false;
+}
+function clearPhone(){
+  for(const id of [...phonePointers.keys()])releasePhone(id);
+}
+addSection('<button id="unstick" hidden>车辆脱困</button>');
+el('unstick').onclick=()=>{
+ if(!recoverCar(state))return flash('附近道路被占用，请稍后重试');
+ clearPhone();releaseDriveKeys();keys={};
+ el('unstick').hidden=true;
+ flash('已脱困 · 请缓慢起步');
+};
+function syncTouchWheel(p){
+  el('unstick').hidden=!p.stuckReady||trip.ended||p.finish;
+  if(!p.go||p.finish||trip.ended)clearPhone();
+  el('mobileDrive').hidden=!!(p.finish||trip.ended);
+  el('rim').style.transform='rotate('+(-p.steer*120/.619)+'deg)';
+  el('driverBar').classList.toggle('turnReady',!p.guided&&assisted&&turnWindow(p));
+}
+for(const [name,kind,code] of [['rimPad','wheel',''],['footGas','gas','KeyW'],['footBrake','brake','KeyS']]){
+ const node=el(name);
+ node.oncontextmenu=e=>e.preventDefault();
+ node.onpointerdown=e=>{
+  if(e.button!==0||paused||showingTour||trip.ended||touchDrive[kind])return;
+  e.preventDefault();
+  openKeys(false);
+  node.setPointerCapture(e.pointerId);
+  {
+    const pt=typeof mapPointerEvent==='function'?mapPointerEvent(e):{x:e.clientX,y:e.clientY};
+    phonePointers.set(e.pointerId,{node,kind,code,x:pt.x,y:pt.y});
+  }
+  touchDrive[kind]=true;
+  node.classList.add('down');
+  if(code)KyotoControls.press(code);
+  else {start();if(auto){auto=false;trip.mode='free'}}
+ };
+ node.onpointermove=e=>{
+  const h=phonePointers.get(e.pointerId);
+  if(!h)return;
+  const r=node.getBoundingClientRect();
+  const pt=typeof mapPointerEvent==='function'?mapPointerEvent(e):{x:e.clientX,y:e.clientY};
+  if(kind==='wheel'){
+    const spanSrc=typeof kyotoLogicalSize==='function'?kyotoLogicalSize().w:innerWidth;
+    const distance=h.x-pt.x, span=sat(spanSrc*.095,60,100);
+    // mobileAxis already removes the first 5% of its input.
+    touchDrive.axis=abs(distance)<=4?0:Math.sign(distance)*(.05+.95*sat((abs(distance)-4)/(span-4)));
+    return;
+  }
+  // getBoundingClientRect 已是屏幕坐标；强制横屏时用映射后的点与旋转后的控件矩形比较。
+  if(pt.x<r.left||pt.x>r.right||pt.y<r.top||pt.y>r.bottom){
+    // 当 body 旋转后，rect 也是屏幕坐标，改用屏幕 client 判断更稳妥。
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return releasePhone(e.pointerId);
+  }
+
+ };
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(event,e=>releasePhone(e.pointerId));
+}
+for(const ev of ['blur','pagehide','orientationchange'])addEventListener(ev,clearPhone);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPhone()});
+document.addEventListener('gesturestart',e=>{if(!e.target.closest('dialog'))e.preventDefault()},{passive:false});
+new MutationObserver(()=>{if(document.querySelector('dialog[open]'))clearPhone()}).observe(document.body,{attributes:true,attributeFilter:['open'],subtree:true});

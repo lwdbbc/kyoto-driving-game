@@ -1,0 +1,1067 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+let assisted = true,
+  high = !!context,
+  external = true,
+  paused = false,
+  auto = false,
+  keys = {},
+  yaw = 0,
+  pitch = 0,
+  drag,
+  frames = 0,
+  noticeUntil = 0,
+  state,
+  ai,
+  lastHUD = '',
+  lastDash = '';
+const recording = location.hash === '#capture';
+let baseFov = 60;
+function resize() {
+  const sz = typeof kyotoLogicalSize === 'function' ? kyotoLogicalSize() : { w: innerWidth, h: innerHeight };
+  let aspect = sz.w / sz.h;
+  driverCam.aspect = aspect;
+  baseFov = sat((2 * Math.atan(1.051 / aspect) * 180) / PI, 57, 79);
+  driverCam.fov = baseFov;
+  driverCam.updateProjectionMatrix();
+  if (context) setupSunlight(high);
+  renderer.setPixelRatio(high ? min(devicePixelRatio, 1.85) : min(devicePixelRatio, 0.85));
+  renderer.setSize(sz.w, sz.h, false);
+  $('high').classList.toggle('active', high);
+  $('eco').classList.toggle('active', !high);
+  frames = 0;
+}
+function flash(str, sec = 1.85) {
+  $('notice').textContent = str;
+  noticeUntil = state.time + sec;
+}
+function positionCar(car, x, s, a) {
+  car.root.position.set(x, gradeY(-x) + garageDepth(-x, s) + 0.005, -s);
+  car.root.rotation.set(
+    incline(-x) * sin(a) + garagePitch(-x, s) * cos(a),
+    a,
+    -incline(-x) * cos(a) + garagePitch(-x, s) * sin(a),
+    'YXZ',
+  );
+}
+function reset(run = false, begin = 0) {
+  state = {
+    x: -3.87,
+    s: 0,
+    a: 0,
+    v: 0,
+    time: 0,
+    gear: 1,
+    steer: 0,
+    gas: 0,
+    brake: 0,
+    indicator: 0,
+    turnStart: null,
+    errors: 0,
+    cool: 0,
+    go: run,
+    finish: false,
+    guided: false,
+    depart: 0,
+    red: false,
+    turn: false,
+    clock: -1,
+    wait: 0,
+    reverseDistance: 0,
+    hold: 0,
+    parkAssist: false,
+  };
+  ai = { d: 14, v: 0, x: -2, s: 14, a: 0, stopped: false, departing: false, gone: false };
+  window._arrestSnapshotUrl = '';
+  window._captureArrestSnap = false;
+  if (begin) {
+    let d = begin === 1 ? 134 : begin === 3 ? 463 : LOT + 22;
+    Object.assign(state, { x: -d, s: lineS(d), a: bearing(d), turn: true, clock: 35, go: true });
+    Object.assign(ai, { x: 9999, s: 9999, a: 0, d: 9999, v: 0, stopped: true, departing: true, gone: true });
+  }
+  beginJourney(state, run, begin);
+  external = true;
+  auto = run;
+  keys = {};
+  lastHUD = lastDash = '';
+  yaw = pitch = 0;
+  noticeUntil = 0;
+  frames = 0;
+  $('finish').hidden = true;
+  if (typeof resetImpoundScene === 'function') resetImpoundScene();
+  if (typeof hideImpoundUI === 'function') hideImpoundUI();
+  $('start').style.opacity = state.go ? 0 : 1;
+  $('start').inert = state.go;
+  $('parkMap').hidden = true;
+  $('help').disabled = state.go;
+  $('demo').disabled = state.go;
+  if ($('difficultyBtn')) $('difficultyBtn').disabled = state.go;
+  if (begin === 3) {
+    yaw = -1.17;
+    state.viewGarden = true;
+    flash('青枫庭院 · 按 F 回正，按 W 出发', 2.8);
+  }
+  if (begin === 2) flash('已停在起倒点 · 按 R 换挡');
+  if (run) {
+    if (typeof startJapaneseBgm === 'function') startJapaneseBgm(true, false);
+    flash('示范驾驶　·　按 W、A、S、D 接管', 3);
+  }
+  syncModels(0);
+  setTraffic(0, -1);
+}
+function syncModels(dt) {
+  let p = state;
+  positionCar(player, p.x, p.s, p.a);
+  if (!ai.gone) positionCar(lead, ai.x, ai.s, ai.a);
+  positionCar(opposite, 2.15, passingS(p), PI);
+  moveCar(
+    player,
+    p.v,
+    p.steer,
+    p.brake > 0.1 || p.finish,
+    sin(((p.time + 0.001) * PI) / 0.39) > 0 ? p.indicator : 0,
+    dt,
+  );
+  if (!ai.gone) {
+    moveCar(lead, ai.v, 0, ai.stopped, 0, dt);
+  }
+  moveCar(opposite, p.passSpeed ?? 8.62, 0, p.passSpeed < 6, 0, dt);
+  wheel.rotation.z = p.steer * 2.68;
+  player.shell.rotation.x = -(p.brake * 0.014 - p.gas * 0.007) * min(1, abs(p.v) / 2);
+  player.shell.rotation.z = (-p.steer * 0.028 * abs(p.v)) / 6;
+}
+function driveAI(dt) {
+  let p = state;
+  if (p.clock < 0 && max(ai.gone ? 0 : ai.d, p.s) > 180) p.clock = 0;
+  if (p.clock >= 0) p.clock += dt;
+  setTraffic(p.time, p.clock);
+  if (ai.gone) {
+    lead.root.visible = false;
+    return;
+  }
+  // 前方白车过了鸭川大桥红绿灯后沿开放主路快速驶离并永久消失（不穿北侧断头路障），后续不再出现
+  if (ai.departing || ai.d >= 223) {
+    ai.departing = true;
+    ai.stopped = false;
+    ai.v = toward(ai.v, 16.8, dt * 5.2);
+    ai.d += ai.v * dt;
+    Object.assign(ai, pose(ai.d));
+    const farAway = Math.hypot(ai.x - p.x, ai.s - p.s) > 95;
+    if (ai.x < -124 || farAway) {
+      ai.gone = true;
+      ai.v = 0;
+      ai.x = 9999;
+      ai.s = 9999;
+      ai.d = 9999;
+      lead.root.visible = false;
+    } else {
+      lead.root.visible = true;
+    }
+    return;
+  }
+  let gap = Infinity;
+  if (ai.d < 219 && signalState.phase !== 0) gap = 216.5 - ai.d;
+  for (let { person } of walkers) {
+    let h = person.root.position;
+    if (abs(h.x - ai.x) < 1.71 && -h.z > ai.s && ai.d < 224) gap = min(gap, -h.z - ai.s - 3.9);
+  }
+  let ahead = -(p.x - ai.x) * sin(ai.a) + (p.s - ai.s) * cos(ai.a),
+    lat = (p.x - ai.x) * cos(ai.a) + (p.s - ai.s) * sin(ai.a);
+  if (ahead > 0 && abs(lat) < 2.15 && ahead < 31) gap = min(gap, ahead - 6.9);
+  let target = min(
+    ai.d < 179 ? max(0, (p.s + 24 - ai.d) * 0.97) : Infinity,
+    ai.d < 204 ? 9.2 : 7.8,
+    sqrt(max(0, gap) * 3.65),
+    max(0, gap) * 1.24,
+  );
+  if (gap < 0.19) target = 0;
+  ai.stopped = target < ai.v - 0.08 || target < 0.21;
+  ai.v = toward(ai.v, target, dt * (ai.v > target ? max(3, (ai.v * ai.v) / (2 * max(0.16, gap))) : 1.86));
+  ai.d += ai.v * dt;
+  Object.assign(ai, pose(ai.d));
+  lead.root.visible = true;
+}
+function followCurve(p, d) {
+  let q = pose(d + max(3.32, p.v * 0.72)),
+    turn = Math.atan2(p.x - q.x, q.s - p.s) - p.a;
+  return Math.atan((5.94 * sin(turn)) / max(3, Math.hypot(q.s - p.s, q.x - p.x)));
+}
+function pilot(dt) {
+  if (state.x <= -129.5) return hillPilot(state, dt);
+  let p = state,
+    d = roadPos(p.x, p.s),
+    steer = followCurve(p, d);
+  let gap = ai.d - d - 10.8,
+    goal = min(
+      d < 191 ? 10.74 : d < 202 ? 8.37 : d < 239 ? 4.32 : 8.35,
+      ai.v + gap * 0.49,
+      p.x < -98 ? 5.04 : 10.8,
+    );
+  if (d < 220 && signalState.phase > 0) goal = min(goal, sqrt(max(0, 215 - d) * 3.69));
+  if (gap < 0.62 && ai.v < 0.2) goal = 0;
+  let gas = sat((goal - p.v) * 0.96 + 0.127),
+    brake = sat((p.v - goal) * 0.57);
+  if (goal <= 0.05) {
+    gas = 0;
+    brake = 0.55;
+  }
+  if (d > 197 && d < 231) p.indicator = 1;
+  else p.indicator = 0;
+  return { gas, brake, steer };
+}
+function error(msg) {
+  if (state.cool <= 0) {
+    state.cool = 2.2;
+    state.errors++;
+    flash(msg);
+    if (ac && !recording) tone(117, 0.22, 0.14, ac.currentTime, 'triangle');
+  }
+}
+function roadFits(p){
+  let inRoad = (x, s) =>
+    roadExtension(-x, s) ||
+    (x <= -129.9 && laneClear(-x, s)) ||
+    (s >= -15 && s < 264 && abs(x) < 4.74) ||
+    (s > 227.3 && s < 236.7 && x >= -130 && x <= 45) ||
+    (abs(x) < 8 && abs(s - 232) < 8 && Math.hypot(8 - abs(x), 8 - abs(s - 232)) > 3.13) ||
+    (s < 27 && s >= -15 && x < 0 && x > -14.8);
+  // 全路线启用完整前后保险杠包围盒校验，彻底杜绝桥栏、商铺墙、停车场墙与断头路障穿模
+  for (let a of [-2.42, 0, 2.42])
+    for (let b of [-0.95, 0.95]) {
+      let x = p.x + b * cos(p.a) - a * sin(p.a),
+        s = p.s + a * cos(p.a) + b * sin(p.a);
+      if (
+        !inRoad(x, s) ||
+        (x < -8.39 && x > -13.52 && abs(s - 4.73) < 1.08) ||
+        (abs(x + 8.84) < 0.54 && abs(s - 15.5) < 0.49)
+      )
+        return false;
+    }
+  return true;
+}
+function vacant(q,p){
+ if(!roadFits(q))return false;
+ for(const c of [ai,{x:2.17,s:p.unit??106},{x:2.15,s:passingS(p)}])
+   if(Math.hypot(c.x-q.x,c.s-q.s)<6.2)return false;
+ const people=walkers.map(w=>w.person);
+ if(typeof lotWalkers!=='undefined')people.push(...lotWalkers,...beatOfficers.map(o=>o.m));
+ return !people.some(({root:r})=>Math.hypot(r.position.x-q.x,r.position.z+q.s)<4);
+}
+function checkBlocked(p,prev,dt){
+ if(auto)return;
+ const moved=Math.hypot(p.x-prev.x,p.s-prev.s);
+ const trying=keys.KeyW&&!keys.KeyS&&p.gear&&p.engine&&!p.hand&&p.gas>.1;
+ const wait=abs(p.x)<6&&p.s>163&&p.s<219&&signalState.phase!==0||
+   p.x>-40&&p.x<-14&&p.s>227&&p.s<237&&(signalState.time<4||signalState.time>=18);
+ if(!trying||wait||!p.contact||moved>dt*.1)p.blockTime=0;
+ else p.blockTime=(p.blockTime||0)+dt;
+ if(p.blockTime>3)p.stuckReady=true;
+ if(moved>dt*.25||p.hand||!p.gear||wait)p.stuckReady=false;
+ if(p.contact||p.parkAssist)return;
+ // On departure from the mountain, retain a safe fallback before reaching the road.
+ if(trip.leg===1&&p.reverseOK&&p.home&&vacant(p,p)&&p.safeRoad?.at(-1)?.leg!==1){
+   (p.safeRoad??=[]).push({x:p.x,s:p.s,a:0,turn:true,leg:1});
+ }
+ if(inLot(p)||p.entry)return;
+ const history=p.safeRoad??=[];
+ const last=history.at(-1);
+ if(last&&last.leg===trip.leg&&Math.hypot(last.x-p.x,last.s-p.s)<1.4)return;
+ const f=navFrame(p);
+ if(f.off>2.3||abs(angleDiff(p.a,f.heading))>.48)return;
+ const q={x:p.x,s:p.s,a:f.heading,leg:trip.leg,turn:p.turn};
+ if(!vacant(q,p))return;
+ for(const side of [-1,1])if(!roadFits({...q,x:q.x+side*.36*cos(q.a),s:q.s+side*.36*sin(q.a)}))return;
+ history.push(q);if(history.length>60)history.shift();
+}
+function recoverCar(p){
+ if(!p.stuckReady||trip.ended)return false;
+ const history=p.safeRoad||[];
+ const i=history.findLastIndex(q=>q.leg===trip.leg&&vacant(q,p));
+ let q=history[i];
+ if(!q){
+   // Older saves and immediate parking at the start can lack prior samples.
+   if(history.some(h=>h.leg===trip.leg))return false;
+   const frame=navFrame(p);
+   for(let j=frame.index;j>=0&&frame.m-frame.trace.points[j].m<16;j--){
+     const point=frame.trace.points[j];
+     const test={x:point.x,s:point.s,a:projectTrace(frame.trace,point.x,point.s).heading,turn:p.turn};
+     if(vacant(test,p)){q=test;break}
+   }
+   if(!q)return false;
+ }else history.length=i+1;
+ Object.assign(p,{x:q.x,s:q.s,a:q.a,turn:q.turn,v:0,steer:0,gas:0,brake:0,gear:1,
+   contact:false,blockTime:0,stuckReady:false,returning:false,cool:0,guided:false,
+   parkAssist:false,reverseDistance:0,reverseOK:false,hold:0,commitCross:false});
+ if(p.home){p.home=false;activateHome(p)}
+ if(p.entry&&p.leaving){p.entry='';p.leaving=false}
+ return true;
+}
+// Project travel onto the closest clear tangent, without increasing distance.
+function slideRoad(p,prev){
+ const dx=p.x-prev.x,ds=p.s-prev.s;
+ const len=Math.hypot(dx,ds),desired=p.a;
+ p.x=prev.x;p.s=prev.s;p.a=prev.a;
+ if(!roadFits(prev)){
+   for(const radius of [.012,.035,.075])for(let i=0;i<16;i++){
+    const q={x:prev.x+radius*sin(i*PI/8),s:prev.s+radius*cos(i*PI/8),a:prev.a};
+    if(roadFits(q)){Object.assign(p,q);p.v=0;return}
+   }
+ }
+ if(len>0){
+  const angle=Math.atan2(dx,ds);
+  for(const a of [desired,prev.a]){
+   let best=0,q;
+   for(const theta of [0,PI/2,...Array.from({length:24},(_,i)=>angle+(i%2?1:-1)*Math.ceil(i/2)*PI/36)]){
+    const u=sin(theta),v=cos(theta),along=dx*u+ds*v;
+    if(abs(along)<=max(best,len*.46))continue;
+    const candidate={x:prev.x+along*u,s:prev.s+along*v,a};
+    if(roadFits(candidate)){best=abs(along);q=candidate}
+   }
+   if(q){Object.assign(p,q);p.v*=Math.exp(-.45*len*(1-best/len));return}
+  }
+ }
+ p.v=0;
+}
+function constraints(p, prev) {
+  p.contact=false;
+  if (typeof lotWalkers !== 'undefined') {
+    for (let m of lotWalkers) if (m.root.parent.visible && checkPerson(p, m.root.position, prev, 'pedestrian')) return;
+    for (let { m } of beatOfficers) if (m.root.visible && checkPerson(p, m.root.position, prev, 'pedestrian')) return;
+  }
+  if (typeof bikeList !== 'undefined') {
+    for (let b of bikeList) if (b.root.visible && checkPerson(p, b.root.position, prev, 'bike')) return;
+  }
+  if(!roadFits(p)){
+    p.contact=true;
+    if(trip.flags.hitLock)trip.flags.touch=trip.time;
+    if(abs(p.v)>1.3&&!trip.flags.hitLock){
+      incident('hit',abs(p.v));
+      error('碰到路沿，请回正或倒车');
+    }
+    slideRoad(p,prev);
+  }
+  const allCars = [ai, { x: 2.17, s: p.unit ?? 106, a: PI }, { x: 2.15, s: passingS(p), a: PI }];
+  if (
+    typeof impoundScene !== 'undefined' &&
+    impoundScene.active &&
+    typeof impoundCar !== 'undefined' &&
+    impoundCar.root.visible &&
+    impoundScene.phase !== 'evaded'
+  ) {
+    allCars.push({ x: impoundScene.x, s: impoundScene.s, a: impoundScene.a, isPolice: true });
+  }
+  if (typeof extraTraffic !== 'undefined') {
+    for (let c of extraTraffic) if (c.mesh.root.visible) allCars.push(c);
+  }
+  for (let car of allCars) {
+    let x = car.x - p.x,
+      s = car.s - p.s,
+      along = s * cos(p.a) - x * sin(p.a),
+      side = x * cos(p.a) + s * sin(p.a);
+    let hitL = (car.mesh?.halfL ? car.mesh.halfL + 2.45 : 4.91) - abs(sin(car.a - p.a)) * 1.42;
+    let hitW = car.mesh?.halfW ? car.mesh.halfW + 0.92 : 1.88;
+    if (abs(along) < hitL && abs(side) < hitW && along * p.v >= 0) {
+      p.x = prev.x;
+      p.s = prev.s;
+      p.a=prev.a;
+      p.contact=true;
+      if (abs(p.v) > 0.73) {
+        incident('hit', abs(p.v));
+        error('距离过近，注意留出车距');
+      }
+      p.v = car === ai ? min(p.v, ai.v * 0.81) : 0;
+    }
+  }
+  for (let { person } of walkers) if (checkPerson(p, person.root.position, prev)) break;
+  if (prev.s < 216.95 && p.s >= 216.95 && signalState.phase === 2 && abs(p.x) < 5) {
+    error('红灯越过停止线');
+    incident('red');
+    p.red = true;
+  }
+  if (p.s >= 221 && p.s < 238 && p.x < -8) p.turn = true;
+}
+function engageTurn(p) {
+  if (!assisted || p.guided || !turnWindow(p) || p.hand || !p.engine) return;
+  p.guided = true;
+  if (p.indicator !== 1) turnLamp(1);
+  flash('左转辅助已接入 · D 取消', 1.3);
+}
+// Analog touch axis, positive to the left. Single rate limiter on the actual rack.
+const touchDrive={axis:0, wheel:false, gas:false, brake:false};
+function mobileAxis(raw,v){
+  const t=sat((abs(raw)-.05)/.95);
+  return Math.sign(raw)*pow(t,1.6+.35*sat(abs(v)/13));
+}
+function rack(angle,target,dt){
+  const opposite=angle*target<0;
+  if(opposite)target=0;
+  const returning=abs(target)<abs(angle);
+  const diff=target-angle;
+  const rate=returning?1.38:.83;
+  // Round the last few degrees without delaying initial input.
+  const next=toward(angle,target,dt*min(rate,.038+abs(diff)*17));
+  return abs(next-target)<.00012?target:next;
+}
+function step(dt) {
+  let p = state;
+  if (paused || !p.go || p.finish || trip.ended || (typeof showingTour !== 'undefined' && showingTour))
+    return;
+  p.time += dt;
+  p.cool -= dt;
+  driveAI(dt);
+  mobilePatrol(p, dt);
+  trafficPosition(p, dt);
+  if (typeof updateExtraTraffic === 'function') updateExtraTraffic(p, dt);
+  let limit = 0.619 / (1 + 0.0132 * p.v * p.v),
+    analog = mobileAxis(touchDrive.axis,p.v),
+    manual = analog || (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),
+    control = auto ? pilot(dt) : { gas: +!!keys.KeyW, brake: +!!keys.KeyS, steer: manual * limit };
+  if(analog){
+    p.guided=false;
+    p.returning=true;
+  }
+  const steeringByHand=!!analog||!!p.returning;
+  // 转向辅助仅在玩家主动确认左转时请求。踏板始终由玩家控制。
+  if (!auto && !p.home && assisted && p.gear > 0 && p.x > -129.5) {
+    if (manual < 0 || p.x < -12 || p.s >= 234) p.guided = false;
+    else if (!steeringByHand && manual > 0) engageTurn(p);
+    if (p.guided) {
+      control.steer = followCurve(p, roadPos(p.x, p.s));
+      if (p.v > 4.55) {
+        control.gas = 0;
+        control.brake = max(control.brake, sat((p.v - 4.55) * 0.38));
+      }
+    }
+    // 控制跟车时过高的相对速度，留出手动制动的距离。
+    let gap = ai.d - roadPos(p.x, p.s);
+    if (
+      gap > 0 &&
+      gap < 25 &&
+      abs(p.x - ai.x) < 2.5 &&
+      p.v > ai.v + max(0, (gap - 9) * 0.38) &&
+      !p.turn
+    ) {
+      control.gas = 0;
+      if (gap < 13 && p.v > ai.v + 1.4) control.brake = max(control.brake, 0.33);
+    }
+  }
+  if (p.gear < 0 || !assisted || p.x <= -129.5) p.guided = false;
+  if (!auto && manual && p.parkAssist) {
+    p.parkAssist = false;
+    flash('已接管倒车方向');
+  }
+  if (!auto && assisted && !p.home && !p.entry && p.x <= -129.5 && (!inLot(p) || p.x <= -LOT + 1)) {
+    const d = -p.x,
+      active =
+        p.gear > 0 &&
+        d < LOT + 22.75 &&
+        abs(angleDiff(p.a, bearing(d))) < 0.91 &&
+        abs(p.s - lineS(d)) < roadSpan(d);
+    const plan = p.parkAssist ? reverseControl(p) : active ? forwardControl(p) : null;
+    if (plan) {
+      if (!manual && !steeringByHand) control.steer = plan.steer;
+      const aid = pedal(p, plan);
+      control.gas = min(control.gas, aid.gas);
+      control.brake = max(control.brake, aid.brake);
+    }
+  }
+  if (!auto && !p.home && assisted && p.x < -15 && p.x > -136 && p.gear > 0) {
+    const dist = p.x - ai.x,
+      gapSpeed = ai.v + max(0, dist - 10) * 0.39;
+    const safe = min(
+      -p.x < 72 ? 9.6 : 5.05 + 4.55 * (1 - ease((-p.x - 72) / 28)),
+      dist > 0 && dist < 32 ? gapSpeed : 15,
+    );
+    if (p.v > safe) {
+      control.gas = 0;
+      control.brake = max(control.brake, sat((p.v - safe) * 0.47));
+    }
+  }
+  if (!auto && p.entry) stopSteer(p, control, manual);
+  if (!auto && p.home) homeDrive(p, control, manual);
+  if (p.hand || !p.engine || p.gear === 0 || (p.reverseOK && p.gear < 0 && assisted) || trip.flags?.trapped) {
+    control.gas = 0;
+    control.brake = 1;
+    p.gas = 0;
+  }
+  if(!auto && keys.KeyS) {
+    control.gas=0;
+    p.gas=0;
+  }
+  const gentle=touchDrive.gas && !auto && !p.entry && !p.home && !p.parkAssist;
+  p.gas=toward(p.gas,control.gas,dt*(gentle&&control.gas>p.gas?(p.gear<0?1.05:1.27):3.6));
+  p.brake = toward(p.brake, control.brake, dt * (control.brake ? (touchDrive.brake && !auto ? 1.32 : 1.73) : 4.9));
+  let prev = { x: p.x, s: p.s, a: p.a, v: p.v },
+    v = abs(p.v);
+  let accel =
+    p.gas * (p.gear > 0 ? 3.16 : 1.61) * (1 - v / (p.gear > 0 ? 16.2 : 4.2)) -
+    (0.27 + 0.003 * v * v) -
+    p.brake * (2.37 + 5.66 * p.brake);
+  p.v = p.gear * max(0, v + accel * dt);
+  if (abs(p.v) < 0.025 && !control.gas) p.v = 0;
+  // 无按键时只修正小幅偏航。入弯需玩家按键。
+  let dest = control.steer;
+  if (!auto && !p.home && !p.entry && !inLot(p) && !manual && !p.guided && p.v > 0 && p.x > -129.5) {
+    if (p.s < 218 && abs(p.a) < 0.238 && abs(p.x + 2) < 2.23)
+      dest = sat((p.x + 2) * 0.071 - p.a * 0.77, -0.115, 0.115);
+    if (p.x < -12 && abs(p.a - PI / 2) < 0.32)
+      dest = sat((p.s - 230) * 0.081 - (p.a - PI / 2) * 0.83, -0.139, 0.139);
+  }
+  if (p.guided) dest = control.steer;
+  if(steeringByHand&&!auto){
+    p.steer=rack(p.steer,analog*limit,dt);
+    if(!analog&&!p.steer)p.returning=false;
+  }else p.steer = toward(p.steer, sat(dest, -limit, limit), dt * (manual ? 1.08 : 1.72));
+  let da = (p.v / 2.97) * Math.tan(p.steer) * dt;
+  p.x -= p.v * sin(p.a + da * 0.5) * dt;
+  p.s += p.v * cos(p.a + da * 0.5) * dt;
+  p.a += da;
+  constraints(p, prev);
+  checkBlocked(p,prev,dt);
+  checkParking(p, dt);
+  journeyStep(p, dt, prev);
+  if (
+    !auto &&
+    !p.parkAssist &&
+    p.indicator !== 0 &&
+    abs(p.a - p.turnStart) > 1.16 &&
+    abs(p.steer) < 0.105
+  )
+    p.indicator = 0;
+  syncModels(dt);
+}
+function turnLamp(sign) {
+  state.indicator = state.indicator === sign ? 0 : sign;
+  state.turnStart = state.a;
+  lastClick = -1;
+}
+function updateHUD() {
+  let p = state,
+    s = p.s;
+  updateParkMap(p);
+  syncTouchWheel(p);
+  const nav = navigate(p);
+  showGuidance(p, nav);
+  let tick = sin(((p.time + 0.001) * PI) / 0.39) > 0 ? p.indicator : 0;
+  let sig = [
+    p.x < -129 ? Math.round(-p.x * (p.x < -LOT + 1 ? 15 : 1)) : 0,
+    Math.round(abs(p.v) * 3.6),
+    p.gear,
+    tick,
+    Math.round(s),
+    p.turn,
+    p.finish,
+    p.reverseOK,
+    nav.head,
+    nav.key,
+    nav.detail,
+    p.entry,
+    p.leaving,
+    Math.round(p.a * 28),
+    Math.round(p.x * 2),
+    p.home,
+    Math.floor(trip.km * 100),
+    Math.floor(trip.fuel * 100),
+    p.hand,
+    p.engine,
+    trip.amount,
+    trip.depositDeducted || 0,
+    trip.visited.length,
+    speedLimit(p),
+  ].join(',');
+  if (sig !== lastDash) {
+    paintInstruments(p.v, p.gear, tick, s, p.turn);
+    routeDisplay(p, nav);
+    paintTravelDash(p);
+    lastDash = sig;
+    $('digit').textContent = Math.round(abs(p.v) * 3.6);
+    $('gear').textContent = p.gear === 0 ? 'P' : p.gear > 0 ? 'D' : 'R';
+  }
+  travelHUD(p, nav);
+  arrivalBar(p);
+  $('outside').style.display = external && p.go && trip.mode === 'demo' ? 'block' : 'none';
+  $('glassfilm').style.display = external ? 'none' : 'block';
+  $('notice').style.opacity = p.time < noticeUntil ? '1' : '0';
+}
+function render(audioTime) {
+  let p = state;
+  waterUniforms.clock.value = p.time;
+  if (typeof foliageWind !== 'undefined') foliageWind.value = p.time;
+  if (typeof skyUniforms !== 'undefined') skyUniforms.clock.value = p.time;
+  if (typeof updateAirMotes === 'function') updateAirMotes(p);
+  if (typeof updateRainFX === 'function') updateRainFX(p, lastFrameDt);
+  if (typeof updateWipers === 'function') updateWipers(p.time);
+  if (typeof updateBankWalkers === 'function') updateBankWalkers(p.time);
+  if (typeof updateRiverBirds === 'function') updateRiverBirds(p.time);
+  if (typeof updateSunShadow === 'function') updateSunShadow(p, frames === 0);
+  updateHUD();
+  soundMix(p, paused, external, audioTime);
+  let cam = driverCam,
+    root = player.root;
+  for (let { g, x, z, d } of blocks)
+    g.visible = Math.hypot(p.x - x, p.s + z) < d;
+  opposite.root.visible = Math.abs(opposite.root.position.z + p.s) < 76;
+  lead.root.visible = !ai.gone && Math.hypot(ai.x - p.x, ai.s - p.s) < 113;
+  skyline.visible = p.s < 200 && p.x > -225;
+  cityGroup.visible = p.x > -315;
+  hillView(p);
+  updateLots(p);
+  updatePatrol(p);
+
+  player.cloak.visible = external;
+  cockpit.visible = true;
+  occupant.visible = external;
+  if (
+    !external &&
+    (frames === 0 || ((abs(p.v) > 0.03 || frames % 23 === 0) && frames % (high ? 3 : 6) === 0))
+  ) {
+    player.root.visible = false;
+    mirrorCam.position
+      .set(1.062, 1.031, -0.51)
+      .applyAxisAngle(V(0, 1, 0), p.a)
+      .add(root.position);
+    mirrorCam.rotation.set(-0.079 - incline(-p.x) * sin(p.a), p.a + PI + 0.093, 0, 'YXZ');
+    sky.position.copy(mirrorCam.position);
+    renderer.setRenderTarget(mirrorTarget);
+    renderer.render(scene, mirrorCam);
+    renderer.setRenderTarget(null);
+    player.root.visible = true;
+  }
+  if (external) {
+    // 正对车顶正后方追尾视角（去除斜向偏角，彻底避免贴边行车时镜头被路侧树木遮挡）
+    let a = p.a + yaw;
+    let r = p.x < -130 ? 5.15 : 5.75;
+    let backing = p.gear < 0 && -p.x > LOT - 2;
+    cam.position.set(r * sin(a), (backing ? 6.2 : 3.22) + pitch * 2, r * cos(a)).add(root.position);
+    if (backing) cam.position.z = min(cam.position.z, -LOT_S + 14.6);
+    if (abs(-p.x - 65) < 20.5 && p.s < 228.5) {
+      cam.position.x = sat(cam.position.x, -83.9, -46.1);
+      cam.position.z = min(cam.position.z, -211.9);
+      if (cam.position.z > -222.2 || garageDepth(-p.x, p.s) < -0.25)
+        cam.position.y = min(cam.position.y, 1.48);
+    } else if (garageDepth(-p.x, p.s) < -0.25) cam.position.y = min(cam.position.y, 1.41);
+    cam.lookAt(root.position.clone().add(V(-2.4 * sin(p.a), backing ? 0 : 1.08, -2.4 * cos(p.a))));
+  } else {
+    cam.position
+      .set(0.345, 1.221 + 0.0009 * sin(p.time * 13) * min(1, abs(p.v)), 0.39)
+      .applyAxisAngle(V(0, 1, 0), p.a)
+      .add(root.position);
+    cam.rotation.set(
+      -0.122 +
+        garagePitch(-p.x, p.s) * cos(p.a) * 0.82 +
+        incline(-p.x) * sin(p.a) * 0.82 +
+        pitch -
+        0.012 * p.brake +
+        0.004 * p.gas,
+      p.a + yaw,
+      0.003 * p.steer * p.v,
+      'YXZ',
+    );
+  }
+  sky.position.copy(cam.position);
+  // 轻微随车速呼吸的电影感视野（加速更有速度感，停车平滑回正）
+  const targetFov = baseFov + (external ? sat(abs(p.v) / 14, 0, 1) * 2.8 : sat(abs(p.v) / 16, 0, 1) * 1.4);
+  if (abs(cam.fov - targetFov) > 0.04) {
+    cam.fov = mix(cam.fov, targetFov, 0.12);
+    cam.updateProjectionMatrix();
+  }
+  renderer.render(scene, cam);
+  if (window._captureArrestSnap) {
+    window._captureArrestSnap = false;
+    try {
+      window._arrestSnapshotUrl = renderer.domElement.toDataURL('image/jpeg', 0.85);
+    } catch {}
+  }
+  syncWheelHorn();
+  frames++;
+}
+const _hornPos = V();
+function syncWheelHorn() {
+  const hb = $('wheelHorn');
+  if (!hb) return;
+  const show =
+    !external &&
+    !paused &&
+    !state.finish &&
+    !trip.ended &&
+    !document.body.classList.contains('album-open') &&
+    !document.querySelector('dialog[open]');
+  hb.hidden = !show;
+  if (!show) return;
+  wheel.updateWorldMatrix(true, false);
+  _hornPos.set(0, 0, 0.03).applyMatrix4(wheel.matrixWorld).project(driverCam);
+  if (_hornPos.z > 1) {
+    hb.hidden = true;
+    return;
+  }
+  const sz = typeof kyotoLogicalSize === 'function' ? kyotoLogicalSize() : { w: innerWidth, h: innerHeight };
+  const px = (_hornPos.x * 0.5 + 0.5) * sz.w;
+  const py = (-_hornPos.y * 0.5 + 0.5) * sz.h;
+  hb.style.left = px.toFixed(1) + 'px';
+  hb.style.top = py.toFixed(1) + 'px';
+}
+function start() {
+  if (!recording) audioStart();
+  if (!state.go) {
+    $('start').inert = true;
+    state.depart = state.time;
+    state.go = true;
+    $('start').style.opacity = 0;
+    $('help').disabled = true;
+    $('demo').disabled = true;
+    if ($('difficultyBtn')) $('difficultyBtn').disabled = true;
+    if (!recording && typeof startJapaneseBgm === 'function') startJapaneseBgm(true, true);
+    if (!recording && typeof ATMOS_PRESETS !== 'undefined' && ATMOS_PRESETS[currentAtmos]) {
+      setTimeout(() => {
+        const cfg = ATMOS_PRESETS[currentAtmos];
+        if (cfg && state?.go && !paused) {
+          const extra = currentAtmos === 'rain' ? ' · 雨刮与车灯已自动开启' : '';
+          flash((cfg.icon || '🌤') + ' 今日随机氛围：' + cfg.name + extra + '（按 U 随时切换）', 2.6);
+        }
+      }, 2600);
+    }
+  }
+}
+function toggleMenu(value = !paused) {
+  if (value === paused) return;
+  paused = value;
+  keys = {};
+  if (paused) {
+    $('panel').showModal();
+    saveTrip();
+  } else $('panel').close();
+  soundMix(state, paused, external);
+}
+function soundToggle() {
+  const wasInactive = !ac || ac.state !== 'running';
+  audioStart();
+  if (wasInactive && !muted) {
+    // 首次点「声音」时若此前受限于浏览器静音策略尚未真正出声，直接保持开启并播确认提示音
+    muted = false;
+  } else {
+    muted = !muted;
+  }
+  $('wave').setAttribute('d', muted ? 'm16 9 6 6m0-6-6 6' : 'M16 8q4 4 0 8m3-11q7 7 0 14');
+  if (muted && typeof stopAllAudioNow === 'function') stopAllAudioNow();
+  soundMix(state, paused, external);
+  if (typeof window.refreshMusicPickerUI === 'function') window.refreshMusicPickerUI();
+  if (!muted) {
+    if (typeof playSoundChime === 'function') playSoundChime();
+    flash('声音已开启（若手机开启了侧边静音键，请调大媒体音量）', 2.4);
+  } else {
+    flash('已静音（背景音乐已立即停止）', 1.5);
+  }
+}
+function cameraToggle() {
+  external = !external;
+  yaw = pitch = 0;
+  frames = 0;
+  flash(external ? '已切换：车外全景视角（推荐新手）' : '已切换：车内右舵驾驶视角', 1.7);
+}
+function setAssist(on, silent = false) {
+  assisted = !!on;
+  $('assist').checked = assisted;
+  const b = $('assistBtn');
+  if (b) {
+    b.classList.toggle('on', assisted);
+    b.setAttribute('aria-pressed', String(assisted));
+    b.lastElementChild.textContent = assisted ? '辅助开' : '辅助关';
+  }
+  if (!assisted) state.parkAssist = false;
+  state.guided = false;
+  lastHUD = '';
+  if (!silent)
+    flash(assisted ? '辅助驾驶已开启 · 自动协助弯道与泊车' : '已切换手动驾驶 · 方向完全由你掌控', 2.1);
+}
+function assistToggle() {
+  setAssist(!assisted);
+}
+addEventListener('keydown', (e) => {
+  let k = e.code;
+  if (e.repeat) return;
+  if (shortcutKey(k)) return;
+  if (travelKey(e)) return;
+  if (k === 'Escape') {
+    e.preventDefault();
+    toggleMenu();
+    return;
+  }
+  if (paused) return;
+  if (k === 'KeyC') cameraToggle();
+  if (k === 'KeyV') assistToggle();
+  if (k === 'KeyU' && typeof cycleAtmosphere === 'function') cycleAtmosphere();
+  if (k === 'Space' && typeof triggerHorn === 'function') {
+    e.preventDefault();
+    triggerHorn(state);
+    return;
+  }
+  if (k === 'KeyF') yaw = pitch = 0;
+  if (k === 'KeyM') soundToggle();
+  if (k === 'KeyX' && typeof nextBgmTrack === 'function') {
+    audioStart();
+    nextBgmTrack(true);
+    return;
+  }
+  if (state.finish || trip.ended) return;
+  if (trip.flags?.trapped) {
+    if (['KeyW', 'KeyR', 'KeyA', 'KeyD'].includes(k)) flash('车辆已被截停', 1.8);
+    return;
+  }
+  if (k === 'KeyW' && (state.hand || !state.engine || state.gear === 0)) {
+    flash(!state.engine ? '按 I 启动发动机' : state.hand ? '按 B 松开手刹' : '按 P 切换 D 挡');
+    return;
+  }
+  if (['KeyR', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE'].includes(k)) {
+    start();
+    if (auto) {
+      if (trip.mode === 'demo') trip.mode = 'free';
+      auto = false;
+      state.turnStart = state.a;
+      flash('已接管驾驶');
+    }
+    if (k === 'KeyW' && state.viewGarden) {
+      yaw = pitch = 0;
+      state.viewGarden = false;
+      noticeUntil = 0;
+    }
+    keys[k] = true;
+    // 屏幕按钮或按键的按下和抬起即使落在同一帧也会生效。
+    if (k === 'KeyA') engageTurn(state);
+    if (k === 'KeyD') state.guided = false;
+    if (k === 'KeyQ' || k === 'KeyE') turnLamp(k === 'KeyQ' ? 1 : -1);
+    if (k === 'KeyR') {
+      if (!state.gear) flash('按 P 退出驻车挡');
+      else shift(state);
+    }
+  }
+});
+addEventListener('keyup', (e) => (keys[e.code] = false));
+addEventListener('blur', () => {
+  releaseDriveKeys();
+  keys = {};
+  if (state.go && !state.finish && !recording && !showingTour && !paused && !trip.ended) toggleMenu(true);
+});
+screenEl.onpointerdown = (e) => {
+  {
+    const pt = typeof mapPointerEvent === 'function' ? mapPointerEvent(e) : { x: e.clientX, y: e.clientY };
+    drag = [pt.x, pt.y];
+  }
+  screenEl.setPointerCapture(e.pointerId);
+  if (!recording) audioStart();
+};
+screenEl.onpointermove = (e) => {
+  if (!drag) return;
+  {
+    const pt = typeof mapPointerEvent === 'function' ? mapPointerEvent(e) : { x: e.clientX, y: e.clientY };
+    yaw = sat(yaw - (pt.x - drag[0]) * 0.004, external ? -3.14 : -1.52, external ? 3.14 : 1.52);
+    pitch = sat(pitch - (pt.y - drag[1]) * 0.003, -0.38, 0.3);
+    drag = [pt.x, pt.y];
+  }
+};
+screenEl.onlostpointercapture = () => (drag = null);
+screenEl.oncontextmenu = (e) => e.preventDefault();
+screenEl.ondblclick = () => {
+  yaw = pitch = 0;
+};
+$('menu').onclick = $('help').onclick = () => toggleMenu(true);
+$('sound').onclick = soundToggle;
+$('camera').onclick = cameraToggle;
+if ($('assistBtn')) $('assistBtn').onclick = assistToggle;
+if ($('atmosBtn') && typeof cycleAtmosphere === 'function') $('atmosBtn').onclick = cycleAtmosphere;
+if ($('nextTrackBtn')) {
+  $('nextTrackBtn').onclick = () => {
+    audioStart();
+    if (muted) {
+      muted = false;
+      $('wave').setAttribute('d', 'M16 8q4 4 0 8m3-11q7 7 0 14');
+    }
+    if (typeof nextBgmTrack === 'function') nextBgmTrack(true);
+  };
+}
+window.refreshMusicPickerUI = function () {
+  if (typeof getBgmState !== 'function') return;
+  const st = getBgmState();
+  const listEl = $('musicTrackList');
+  const nowEl = $('musicNowLabel');
+  if (nowEl) {
+    const cur = st.tracks[st.current];
+    nowEl.textContent = cur
+      ? (st.muted ? '已静音 · ' : st.userPaused ? '已暂停 · ' : '正在播放：') + '《' + cur.name + '》 (' + cur.kind + ')'
+      : '点击下方曲目即可开始播放';
+  }
+  const pBtn = $('musicPauseBtn');
+  if (pBtn) {
+    pBtn.textContent = st.userPaused || st.muted ? '▶ 播放' : '⏸ 暂停';
+  }
+  if (listEl) {
+    listEl.innerHTML = st.tracks
+      .map(
+        (tr, idx) =>
+          '<button type="button" class="music-row' +
+          (idx === st.current ? ' active' : '') +
+          '" data-track="' +
+          idx +
+          '">' +
+          '<span class="mr-idx">' +
+          (idx === st.current ? '♪' : String(idx + 1).padStart(2, '0')) +
+          '</span>' +
+          '<span class="mr-name">' +
+          tr.name +
+          '</span>' +
+          '<span class="mr-tag">' +
+          tr.kind +
+          '</span>' +
+          '<span class="mr-dur">' +
+          tr.dur +
+          '</span>' +
+          '</button>',
+      )
+      .join('');
+  }
+};
+if ($('musicBtn') && $('musicDialog')) {
+  const mDlg = $('musicDialog');
+  $('musicBtn').onclick = () => {
+    audioStart();
+    window.refreshMusicPickerUI();
+    if (!mDlg.open) mDlg.showModal();
+  };
+  if ($('musicCloseBtn')) $('musicCloseBtn').onclick = () => mDlg.close();
+  if ($('musicPauseBtn')) {
+    $('musicPauseBtn').onclick = () => {
+      if (typeof toggleBgmPause === 'function') toggleBgmPause();
+    };
+  }
+  if ($('musicNextBtn')) {
+    $('musicNextBtn').onclick = () => {
+      if (typeof nextBgmTrack === 'function') nextBgmTrack(true);
+    };
+  }
+  if ($('musicTrackList')) {
+    $('musicTrackList').onclick = (e) => {
+      const btn = e.target.closest('[data-track]');
+      if (!btn || typeof selectBgmTrack !== 'function') return;
+      selectBgmTrack(Number(btn.dataset.track), true);
+    };
+  }
+  mDlg.onclick = (e) => {
+    if (e.target === mDlg) mDlg.close();
+  };
+}
+if ($('wheelHorn')) {
+  $('wheelHorn').addEventListener('pointerdown', (e) => e.stopPropagation());
+  $('wheelHorn').onclick = (e) => {
+    e.stopPropagation();
+    if (typeof triggerHorn === 'function') triggerHorn(state);
+  };
+}
+document.querySelectorAll('.atmos-row [data-atmos]').forEach((b) => {
+  b.onclick = () => typeof applyAtmosphere === 'function' && applyAtmosphere(b.dataset.atmos, true);
+});
+$('resume').onclick = () => {
+  toggleMenu(false);
+  audioStart();
+};
+$('again').onclick = $('reset').onclick = () => {
+  if (typeof pickRandomAtmosphere === 'function') pickRandomAtmosphere(false);
+  newDrive();
+};
+if ($('impoundRestartBtn')) {
+  $('impoundRestartBtn').onclick = () => {
+    if (typeof hideImpoundUI === 'function') hideImpoundUI();
+    if (typeof resetImpoundScene === 'function') resetImpoundScene();
+    if (typeof pickRandomAtmosphere === 'function') pickRandomAtmosphere(false);
+    newDrive();
+  };
+}
+if ($('impoundReportBtn')) {
+  $('impoundReportBtn').onclick = () => {
+    if (typeof openReport === 'function') openReport();
+  };
+}
+$('demo').onclick = $('watch').onclick = () => {
+  toggleMenu(false);
+  audioStart();
+  reset(true);
+};
+$('eco').onclick = () => {
+  high = false;
+  resize();
+};
+$('high').onclick = () => {
+  high = true;
+  resize();
+};
+$('panel').oncancel = (e) => {
+  e.preventDefault();
+  toggleMenu(false);
+};
+addEventListener('resize', resize);
+function advance(duration) {
+  let n = Math.ceil(duration * 100);
+  for (let i = 0; i < n; i++) step(duration / n);
+}
+$('assist').onchange = () => setAssist($('assist').checked, true);
+let prev = performance.now(),
+  lastFrameDt = 0.016,
+  slowFrames = 0;
+function tick(t) {
+  let dt = sat((t - prev) / 1000, 0, context ? 0.124 : 0.22);
+  lastFrameDt = dt;
+  prev = t;
+  // 手机/低配掉帧时优先降低阴影贴图分辨率与像素比，不删场景内容
+  if (context && high && !paused && state?.go) {
+    if (dt > 0.048) slowFrames++;
+    else slowFrames = max(0, slowFrames - 1);
+    if (slowFrames > 45 && typeof applyShadowResolution === 'function') {
+      slowFrames = 0;
+      if (shadowRes > 1024) applyShadowResolution(1024);
+      else if (shadowRes > 512) {
+        applyShadowResolution(512);
+        renderer.setPixelRatio(min(devicePixelRatio, 1.15));
+      }
+    }
+  }
+  if (trip.ended) {
+    arrivalBar(state);
+    $('driverBar').hidden = true;
+    $('quickKeys').hidden = true;
+    // 若因违停被交警扣车结束，继续实时渲染 3D 现场让警灯爆闪、警官走至车窗旁
+    if (!paused && !showingTour && typeof impoundScene !== 'undefined' && impoundScene.active) {
+      state.time += dt;
+      waterUniforms.clock.value = state.time;
+      if (typeof foliageWind !== 'undefined') foliageWind.value = state.time;
+      if (typeof skyUniforms !== 'undefined') skyUniforms.clock.value = state.time;
+      render();
+    }
+  }
+  if (!paused && !showingTour && !trip.ended) {
+    if (!state.go || state.finish) {
+      state.time += dt;
+      waterUniforms.clock.value = state.time;
+      if (typeof foliageWind !== 'undefined') foliageWind.value = state.time;
+      if (typeof skyUniforms !== 'undefined') skyUniforms.clock.value = state.time;
+      bikes.forEach((b) => b(state.time));
+      if (!state.go) state.clock = -1;
+    } else advance(dt);
+    render();
+  }
+  requestAnimationFrame(tick);
+}
+// 固定街区、山脊和树木只计算一次世界矩阵，材质和几何精度保持不变。
+scene.updateMatrixWorld(true);
+scene.matrixAutoUpdate = false;
+cityGroup.matrixAutoUpdate = false;
+for (const { g } of [...blocks, ...hillParts]) g.matrixWorldAutoUpdate = false;
+for (const lot of forecourts) {
+  lot.root.matrixAutoUpdate = false;
+  lot.root.children[0].matrixWorldAutoUpdate = false;
+}
+resize();
+if (typeof pickRandomAtmosphere === 'function') pickRandomAtmosphere(false);
+else if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
+reset();
+render();
+$('loading').hidden = true;
+journalInit();
+if (!recording) requestAnimationFrame(tick);

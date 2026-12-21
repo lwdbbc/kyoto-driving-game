@@ -1,0 +1,420 @@
+'use strict';
+const modeNames = { standard: '标准旅行', challenge: '挑战旅行', free: '自由观光', demo: '示范驾驶' };
+let favs = [],
+  saveAvailable = null;
+addSection(`<dialog id="journal" class="book"><button class="close" id="jClose">返回</button>
+<div class="cap" id="jName">京都旅行日志</div><h1 id="jTitle">旅行日志</h1>
+<div class="tools tabs"><button data-tab="overview">旅程</button><button data-tab="route">行驶路线</button><button data-tab="photos">景点与收藏</button><button data-tab="money">账本</button><button data-tab="traffic">交通记录</button></div>
+<div id="logContent"></div><p id="jNote" role="status"></p>
+<div class="tools foot"><button id="savePNG" class="prim">保存成绩单 PNG</button><button id="endTrip">结束旅行</button><button id="restartTrip">重新出发</button></div></dialog>
+<div id="arrived" hidden><span id="arriveText"></span><button id="showReport">旅行成绩单</button><button id="restartHill">重新出发</button></div>`);
+el('menuExtra').insertAdjacentHTML(
+  'beforeend',
+  '<div class="tools" id="restoreLine"><button hidden id="restoreSave" class="prim">继续上次行程</button><span id="saveStatus"></span></div>',
+);
+function saveSnapshot() {
+  return structuredClone({
+    version: 2,
+    when: Date.now(),
+    state,
+    ai,
+    trip,
+    view: { external, yaw, pitch, high, assisted, muted },
+  });
+}
+async function saveTrip(force = false) {
+  if (!state?.go || trip.mode === 'demo' || (recording && force !== true)) return;
+  let data = saveSnapshot();
+  try {
+    await storage('journey', data);
+    showResume(data);
+    return data;
+  } catch (err) {
+    el('saveStatus').textContent = '未能保存，请检查站点存储空间';
+  }
+}
+function showResume(data) {
+  if (data?.version !== 2) return;
+  saveAvailable = data;
+  el('restoreSave').hidden = false;
+  el('restoreSave').textContent = data.trip.ended ? '上次成绩单' : '继续上次行程';
+  el('saveStatus').textContent =
+    modeNames[data.trip.mode] + ' · ' + namedPlace(data.state) + ' · ' + stampTime(data.trip.time);
+}
+function loadTrip(data) {
+  if (!data || data.version !== 2) return;
+  let item = structuredClone(data);
+  if (paused && el('panel').open) toggleMenu(false);
+  reset();
+  state = item.state;
+  ai = item.ai;
+  trip = item.trip;
+  modeChoice = trip.mode;
+  el('mode').value = modeChoice;
+  if (typeof syncDifficultyUI === 'function') syncDifficultyUI();
+  ({ yaw, pitch, external, assisted, high, muted } = item.view);
+  if (typeof setAssist === 'function') setAssist(assisted, true);
+  else el('assist').checked = assisted;
+  el('start').style.opacity = 0;
+  el('start').inert = true;
+  el('help').disabled = el('demo').disabled = true;
+  if (el('difficultyBtn')) el('difficultyBtn').disabled = true;
+  frames = 0;
+  keys = {};
+  paused = false;
+  resize();
+  syncModels(0);
+  setTraffic(state.time, state.clock);
+  prev = performance.now();
+  if (!recording) audioStart();
+  render();
+  if (trip.ended) openReport();
+  else flash('行程已恢复 · ' + namedPlace(state));
+}
+function restoreSaved() {
+  loadTrip(saveAvailable);
+}
+function reasons(t) {
+  let out = [];
+  if (t.visited.length) out.push('初见京都');
+  if (t.visited.length >= 4) out.push('街巷漫游');
+  if (t.visited.length === sights.length) out.push('八景集齐');
+  if (t.leg > 0) out.push('山顶倒车');
+  if (t.leg === 2) out.push('往返鸭川');
+  if (t.km >= 1 && !t.infractions.length) out.push('文明驾驶');
+  return out.join('　·　') || '沿途正确停车并欣赏照片，即可解锁景点';
+}
+function routeSketch(c) {
+  let ctx = c.getContext('2d'),
+    w = c.width,
+    h = c.height;
+  const map = (x, s) => [w - 49 + ((x - 12) * (w - 115)) / 960, h - 38 - (s * (h - 78)) / 305];
+  ctx.fillStyle = '#e0e8dc';
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = 24;
+  ctx.strokeStyle = '#93c4cc';
+  ctx.beginPath();
+  ctx.moveTo(0, map(0, 88)[1]);
+  ctx.lineTo(w, map(0, 88)[1]);
+  ctx.stroke();
+  ctx.strokeStyle = '#a6b4a5';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(...map(-2, 0));
+  ctx.lineTo(...map(-2, 230));
+  for (let d = 5; d < 938; d++) ctx.lineTo(...map(-d, lineS(d)));
+  ctx.stroke();
+  ctx.lineWidth = 4.5;
+  ctx.strokeStyle = '#1d695e';
+  ctx.beginPath();
+  for (let [x, s] of trip.track) ctx.lineTo(...map(x, s));
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 19px sans-serif';
+  for (let [i, b] of places.entries()) {
+    let [x, y] = map(b.x, b.s);
+    ctx.fillStyle = trip.visited.includes(b.id) ? '#b9492f' : '#32483e';
+    ctx.beginPath();
+    ctx.arc(x, y, 6, 0, 7);
+    ctx.fill();
+    ctx.fillText(
+      ['鸭川', '四条', '祇园', '投币', '给油所', '庭院', '竹径', '清水寺', '眺望台'][i],
+      x,
+      y + (i % 2 ? 27 : -16),
+    );
+  }
+  ctx.fillStyle = '#ce6c32';
+  ctx.beginPath();
+  ctx.arc(...map(state.x, state.s), 9, 0, 7);
+  ctx.fill();
+}
+function reportCard() {
+  let stats = grades(trip),
+    c = canvas(1440, 1160),
+    q = c.getContext('2d');
+  const print = (t, x, y, size, color = '#153d35', face = 'sans-serif') => {
+    q.font = '600 ' + size + 'px ' + face;
+    q.fillStyle = color;
+    q.fillText(t, x, y);
+  };
+  q.fillStyle = '#f8f5ea';
+  q.fillRect(0, 0, 1440, 1160);
+  q.fillStyle = '#113c37';
+  q.fillRect(0, 0, 1440, 220);
+  print('京 都 兜 风    /    鸭 川 到 东 山', 68, 72, 28, '#e5cb96');
+  print(trip.ended || '京都旅行成绩单', 66, 165, 56, '#fff7e2', 'serif');
+  print(
+    modeNames[trip.mode] + '     ' + stampTime(trip.time) + '     ' + trip.km.toFixed(2) + ' km',
+    840,
+    157,
+    30,
+    '#fdf5d9',
+  );
+  for (let [i, [key, val]] of [
+    ['文明驾驶', stats.civil + ' 分'],
+    ['观光进度', stats.progress + '%'],
+    ['累计消费', '¥ ' + stats.spent],
+    ['资金余额', unlimited() ? '不限' : '¥ ' + trip.amount],
+  ].entries()) {
+    print(key, 68 + i * 330, 303, 25, '#677a6b');
+    print(val, 65 + i * 330, 372, 47);
+  }
+  let map = canvas(1310, 375);
+  routeSketch(map);
+  q.drawImage(map, 65, 429);
+  print(
+    '解锁地点   ' +
+      stats.count +
+      ' / ' +
+      sights.length +
+      '     ·     交通记录   ' +
+      trip.infractions.length +
+      ' 次     ·     每千日元游览 ' +
+      (stats.efficiency ?? '—') +
+      ' 处',
+    68,
+    884,
+    30,
+  );
+  print('里程章     ' + reasons(trip), 68, 953, 27, '#91512c');
+  print('实际停车     ' + trip.stops.map((id) => spotBy(id).name).join(' / '), 68, 1021, 22);
+  print(
+    new Date().toLocaleDateString('zh-CN') + '     ·     游戏内模拟日元     /     示意路线',
+    68,
+    1103,
+    22,
+    '#617c70',
+  );
+  return c;
+}
+function journalTab(tab = 'overview') {
+  let stats = grades(trip),
+    root = el('logContent');
+  for (let btn of document.querySelectorAll('[data-tab]'))
+    btn.classList.toggle('prim', btn.dataset.tab === tab);
+  el('jNote').textContent = '';
+  function gridRows(headers, rows) {
+    return (
+      '<table><thead><tr>' +
+      headers.map((t) => '<th>' + t + '</th>').join('') +
+      '</tr></thead><tbody>' +
+      rows
+        .map((row) => '<tr>' + row.map((x) => '<td>' + htmlText(x) + '</td>').join('') + '</tr>')
+        .join('') +
+      '</tbody></table>' +
+      (rows.length ? '' : '<p>暂无记录</p>')
+    );
+  }
+  if (tab === 'overview') {
+    const fields = [
+      ['文明驾驶', stats.civil + ' 分'],
+      ['已解锁 · ' + stats.progress + '%', stats.count + ' / ' + sights.length],
+      ['累计消费', '¥ ' + stats.spent.toLocaleString()],
+      ['旅行余额', unlimited() ? '不限' : '¥ ' + trip.amount.toLocaleString()],
+    ];
+    root.innerHTML =
+      '<div class="figures">' +
+      fields
+        .map(([name, value]) => '<div><small>' + name + '</small><strong>' + value + '</strong></div>')
+        .join('') +
+      '</div><div class="journal-line">' +
+      trip.km.toFixed(2) +
+      ' km　 ·　交通记录 ' +
+      trip.infractions.length +
+      ' 次　 ·　余油 ' +
+      trip.fuel.toFixed(2) +
+      ' L' +
+      (stats.efficiency == null ? '' : '　 ·　每千日元游览 ' + stats.efficiency + ' 处') +
+      '</div><div class="stamps">' +
+      htmlText(reasons(trip)) +
+      '</div>';
+    el('jNote').textContent =
+      trip.mode === 'challenge'
+        ? trip.leg === 2
+          ? '已返回指定车位'
+          : '挑战目标 · 山顶倒车后按 T 引导返程，回到鸭川黄色车位驻车'
+        : '资金效率按每千日元解锁的景点数计算，照片与行驶路线仅保存在本地';
+  } else if (tab === 'route') {
+    let map = canvas(1210, 320);
+    routeSketch(map);
+    root.replaceChildren(map);
+    root.insertAdjacentHTML(
+      'beforeend',
+      gridRows(
+        ['行程时间', '地点', '累计里程'],
+        trip.route.map((x) => [stampTime(x.at), x.name, x.km.toFixed(2) + ' km']),
+      ),
+    );
+  } else if (tab === 'money') {
+    root.innerHTML = gridRows(
+      ['行程时间', '项目', '位置', '实付', '余额'],
+      trip.ledger.map((x) => [stampTime(x.at), x.what, x.where, '¥' + x.amount, '¥' + x.left]),
+    );
+    el('jNote').textContent = unlimited()
+      ? '当前模式不扣费'
+      : '总计 ¥' +
+        stats.spent +
+        '　·　剩余 ¥' +
+        trip.amount +
+        '　·　剩余油量 ' +
+        trip.fuel.toFixed(3) +
+        ' L';
+  } else if (tab === 'traffic') {
+    root.innerHTML = gridRows(
+      ['行程时间', '事项', '地点', '实付'],
+      trip.infractions.map((x) => [stampTime(x.at), x.what, x.where, '¥' + x.amount]),
+    );
+    el('jNote').textContent = '文明驾驶 ' + stats.civil + ' 分 · 已合并同一次违章的持续触发';
+  } else {
+    root.innerHTML = sights
+      .map((b) => {
+        let seen = trip.visited.includes(b.id),
+          count = albums[b.id]?.length || 0;
+        return (
+          '<div class="placeRow"><div><b>' +
+          b.name +
+          '</b><p>' +
+          b.kind +
+          ' · ¥' +
+          b.rate +
+          ' / 次　' +
+          (seen
+            ? '已解锁 · 看过 ' + (trip.photos[b.id]?.length || 0) + ' 张'
+            : trip.stops.includes(b.id)
+              ? '已停车'
+              : '未到访') +
+          '</p></div><div class="tools"><button data-fav="' +
+          b.id +
+          '">' +
+          (favs.includes(b.id) ? '已收藏' : '收藏') +
+          '</button><button data-look="' +
+          b.id +
+          '" ' +
+          (count && (seen || trip.mode === 'free') ? '' : 'disabled') +
+          '>' +
+          (count ? '回顾 ' + count + ' 张' : '待添加') +
+          '</button></div></div>'
+        );
+      })
+      .join('');
+  }
+  root.scrollTop = 0;
+}
+function openReport() {
+  if (el('journal').open) return;
+  el('jName').textContent = '京 都   /   ' + modeNames[trip.mode] + '　' + stampTime(trip.time);
+  el('jTitle').textContent = trip.ended || '旅行日志';
+  el('endTrip').hidden = !!trip.ended || !state.go || trip.mode === 'demo';
+  el('restartTrip').hidden = !trip.ended;
+  journalTab();
+  subDialog(el('journal'));
+}
+function scheduleReport() {
+  saveTrip();
+  soundMix(state, true, external);
+  const openWhenReady = () => {
+    if (!trip.ended) return;
+    if (showingTour) {
+      setTimeout(openWhenReady, 200);
+      return;
+    }
+    if (el('fuelBox').open) el('fuelBox').close();
+    setTimeout(() => {
+      if (trip.ended) openReport();
+    }, 80);
+  };
+  setTimeout(openWhenReady, 130);
+}
+function newDrive() {
+  if (el('journal').open) el('journal').close();
+  if (el('panel').open) toggleMenu(false);
+  modeChoice = el('mode').value;
+  paused = false;
+  reset();
+  el('arrived').hidden = true;
+  prev = performance.now();
+  render();
+}
+el('journal').onclick = async (e) => {
+  let { fav, look, tab } = e.target.dataset;
+  if (fav) {
+    favs = favs.includes(fav) ? favs.filter((id) => id !== fav) : favs.concat(fav);
+    journalTab('photos');
+    await storage('favorites', favs).catch(() => (el('jNote').textContent = '收藏未保存'));
+  }
+  if (look) requestTour(spotBy(look), false);
+  if (tab) journalTab(tab);
+};
+el('jClose').onclick = () => el('journal').close();
+el('savePNG').onclick = () => reportCard().toBlob((b) => downloadFile(b, 'Kyoto-' + Date.now() + '.png'));
+el('endTrip').onclick = () => {
+  if (confirm('结束当前旅行并生成成绩单？')) {
+    el('journal').close();
+    result('本次旅行已结束');
+  }
+};
+el('journalBtn').onclick = el('showReport').onclick = openReport;
+el('restoreSave').onclick = restoreSaved;
+el('restartTrip').onclick = el('restartHill').onclick = newDrive;
+function arrivalBar(p) {
+  let box = el('arrived');
+  box.hidden = !(
+    (trip.ended && !trip.flags?.impounded) ||
+    (p.stopTime >= 3 && (trip.latch === 'peak' || (trip.leg === 2 && trip.latch === 'river')))
+  );
+  if (!box.hidden)
+    el('arriveText').textContent =
+      trip.ended || (trip.leg === 1 ? '东山 · 已倒车入位' : '已回到鸭川') + '　' + stampTime(trip.time);
+}
+function journalInit() {
+  storage('journey')
+    .then(showResume)
+    .catch(() => (el('saveStatus').textContent = '本地存储不可用'));
+  storage('favorites')
+    .then((list) => (favs = list || []))
+    .catch(() => {});
+  if (!recording) {
+    setInterval(() => {
+      if (!paused && !showingTour && !trip.ended && state.go) saveTrip();
+    }, 2200);
+    addEventListener('pagehide', () => saveTrip());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) saveTrip();
+    });
+  }
+}
+// 触控适配入口，保留键盘事件的同一套驾驶限制和音频激活时机。
+window.KyotoControls = {
+  press(code, down = true) {
+    if (
+      ![
+        'KeyN',
+        'KeyK',
+        'KeyW',
+        'KeyS',
+        'KeyA',
+        'KeyD',
+        'KeyP',
+        'KeyB',
+        'KeyI',
+        'KeyG',
+        'KeyT',
+        'KeyH',
+        'KeyR',
+        'KeyC',
+        'KeyM',
+        'KeyL',
+        'KeyJ',
+        'KeyF',
+        'Escape',
+        'KeyQ',
+        'KeyE',
+      ].includes(code)
+    )
+      return;
+    window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, cancelable: true }));
+  },
+  wakeAudio() {
+    audioStart();
+  },
+};

@@ -1,0 +1,775 @@
+'use strict';
+const paint = (color) =>
+  registerEnvMat(
+    context
+      ? new T.MeshPhysicalMaterial({
+          color,
+          metalness: 0.54,
+          roughness: 0.14,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          envMap: environment,
+          envMapIntensity: 1.95,
+          side: T.DoubleSide,
+        })
+      : spec(color, 78, { envMap: environment, reflectivity: 0.235, combine: T.MixOperation }),
+  );
+const bottle = paint(0x0a4d3f),
+  pearl = paint(0xece9e0),
+  redLens = unlit(0xa81018),
+  lampOn = unlit(0xff3835),
+  turnOn = unlit(0xffb533),
+  lampLow = unlit(0x6b271f);
+const tailHaloMat = new T.SpriteMaterial({
+  map: texture(
+    canvas(96, 96, (a) => {
+      const g = a.createRadialGradient(48, 48, 2, 48, 48, 46);
+      g.addColorStop(0, 'rgba(255,68,54,0.88)');
+      g.addColorStop(0.45, 'rgba(255,40,34,0.28)');
+      g.addColorStop(1, 'rgba(255,20,20,0)');
+      a.fillStyle = g;
+      a.fillRect(0, 0, 96, 96);
+    }),
+  ),
+  transparent: true,
+  opacity: 0.42,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+});
+const headHaloMat = new T.SpriteMaterial({
+  map: texture(
+    canvas(96, 96, (a) => {
+      const g = a.createRadialGradient(48, 48, 2, 48, 48, 46);
+      g.addColorStop(0, 'rgba(255,250,226,0.92)');
+      g.addColorStop(0.42, 'rgba(255,236,184,0.34)');
+      g.addColorStop(1, 'rgba(255,220,150,0)');
+      a.fillStyle = g;
+      a.fillRect(0, 0, 96, 96);
+    }),
+  ),
+  transparent: true,
+  opacity: 0.46,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+});
+const glass = registerEnvMat(
+  context
+    ? new T.MeshPhysicalMaterial({
+        color: 0x1a3442,
+        metalness: 0.14,
+        roughness: 0.03,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.025,
+        envMap: environment,
+        envMapIntensity: 2.15,
+        transparent: true,
+        opacity: 0.66,
+        depthWrite: false,
+        side: T.DoubleSide,
+      })
+    : spec(0x36505b, 90, {
+        envMap: environment,
+        combine: T.MixOperation,
+        reflectivity: 0.43,
+        transparent: true,
+        opacity: 0.84,
+        depthWrite: false,
+      }),
+);
+const leather = context
+    ? new T.MeshStandardMaterial({
+        color: 0xffffff,
+        map: texture(grain('bd855b', 256, 256, 7), 2, 2),
+        roughness: 0.72,
+        metalness: 0.04,
+        side: T.DoubleSide,
+      })
+    : material(0xffffff, { map: texture(grain('bd855b', 256, 256, 7), 2, 2) }),
+  ebony = context
+    ? new T.MeshStandardMaterial({
+        color: 0xffffff,
+        map: texture(grain('25272a', 256, 256, 4), 2, 2),
+        roughness: 0.82,
+        metalness: 0.06,
+        side: T.DoubleSide,
+      })
+    : material(0xffffff, { map: texture(grain('27282a', 256, 256, 4), 2, 2) }),
+  walnut = registerEnvMat(
+    context
+      ? new T.MeshPhysicalMaterial({
+          color: 0xffffff,
+          map: texture(grain('583526', 512, 144, 5, 'wood')),
+          roughness: 0.24,
+          metalness: 0.05,
+          clearcoat: 0.8,
+          clearcoatRoughness: 0.12,
+          envMap: environment,
+          envMapIntensity: 0.82,
+          side: T.DoubleSide,
+        })
+      : spec(0xffffff, 42, { map: texture(grain('513124', 512, 144, 4, 'wood')) }),
+  );
+const cream = 0xd4b495,
+  vinyl = 0x242527,
+  silk = 0xc9b597;
+function wheelHub(p, x, z, full) {
+  let joint = group(p, x, 0.354, z),
+    m = group(joint),
+    sign = Math.sign(x);
+  rod(m, rubber, [-0.116, 0, 0], [0.116, 0, 0], 0.354, 0.354, 28);
+  ring(m, 0x151619, sign * 0.094, 0, 0, 0.293, 0.063, 0, PI / 2, 36);
+  rod(m, silver, [sign * 0.105, 0, 0], [sign * 0.122, 0, 0], 0.269, 0.269, 32);
+  rod(m, 0x282b30, [sign * 0.124, 0, 0], [sign * 0.127, 0, 0], 0.249, 0.249, 32);
+  // 轮毂内通风金属刹车盘与刹车卡钳细节
+  rod(m, 0x9aa0a4, [sign * 0.112, 0, 0], [sign * 0.125, 0, 0], 0.195, 0.195, 24);
+  box(m, full ? 0x8f2822 : 0x3f454a, sign * 0.121, 0.04, z < 0 ? 0.15 : -0.15, 0.03, 0.11, 0.06);
+  for (let i = 0; i < 10; i++) {
+    let b = group(m, 0);
+    b.rotation.x = (i * PI) / 5;
+    box(b, i % 2 ? 0x808585 : silver, sign * 0.131, 0.146, 0.013, 0.023, 0.21, 0.038, 0, 0.19);
+  }
+  rod(m, silver, [0, 0, 0], [sign * 0.159, 0, 0], 0.081, 0.081, 18);
+  bake(m);
+  return { joint, m, front: z < 0 };
+}
+function sedan(p, paintMat, mine = false) {
+  let root = group(p),
+    shell = group(root),
+    skin = group(shell),
+    cloak = group(shell),
+    trim = group(shell);
+  // 横截面构成车身、肩线和机盖。单位为米。
+  let lines = [
+    [-2.47, 0.69, 0.637],
+    [-2.4, 0.816, 0.765],
+    [-2.18, 0.912, 0.835],
+    [-1.73, 0.952, 0.894],
+    [-1.16, 0.94, 0.921],
+    [-0.72, 0.945, 0.927],
+    [0.15, 0.95, 0.931],
+    [1.15, 0.948, 0.968],
+    [1.73, 0.944, 0.975],
+    [2.26, 0.912, 0.981],
+    [2.43, 0.765, 0.912],
+    [2.47, 0.653, 0.77],
+  ];
+  let section = (a, b, i, j) => {
+    let [z, w, h] = lines[j],
+      u = a * 2 - 1;
+    return [u * w, h - 0.104 * u ** 6 + 0.016 * cos(u * 9), z];
+  };
+  grid(skin, paintMat, 24, 4, section);
+  grid(skin, paintMat, 20, 4, (a, b, i, j) => section(a, b, i, j + 7));
+  if (!mine) grid(skin, paintMat, 18, 3, (a, b, i, j) => section(a, b, i, j + 4));
+  for (let sign of [-1, 1]) {
+    grid(skin, paintMat, 8, lines.length - 1, (a, b, i, j) => {
+      let [z, w, h] = lines[j],
+        Y = mix(0.221, h - 0.104, a);
+      return [sign * (w + 0.017 * sin(a * PI) - 0.069 * (1 - a) ** 4), Y, z];
+    });
+    path(
+      skin,
+      silver,
+      lines.map(([z, w, h]) => [sign * w, h - 0.102, z]),
+      0.01,
+      28,
+    );
+    path(
+      skin,
+      paintMat,
+      lines.slice(1, -1).map(([z, w, h]) => [sign * w, h - 0.145, z]),
+      0.012,
+    );
+    box(skin, silver, 0.937 * sign, 0.266, 0.01, 0.022, 0.041, 2.35);
+    let points = [
+      [sign * 0.877, 0.921, -1.04],
+      [sign * 0.696, 1.432, -0.24],
+      [sign * 0.692, 1.451, 0.87],
+      [sign * 0.852, 0.98, 1.72],
+    ];
+    quad(cloak, glass, ...points);
+    for (let j = 0; j < 4; j++)
+      rod(skin, j === 3 ? silver : paintMat, points[j], points[(j + 1) % 4], j === 3 ? 0.019 : 0.049);
+    rod(skin, vinyl, [sign * 0.879, 0.93, 0.434], [sign * 0.711, 1.45, 0.434], 0.059);
+    for (let z of [0.382, 1.456]) {
+      box(skin, silver, sign * 0.963, 0.772, z - 0.182, 0.036, 0.047, 0.205);
+      path(
+        skin,
+        0x202826,
+        [
+          [sign * 0.96, 0.822, z],
+          [sign * 0.967, 0.61, z + 0.015],
+          [sign * 0.941, 0.301, min(z, 1.11)],
+        ],
+        0.006,
+        7,
+      );
+    }
+    let side = group(trim, sign * 1.069, 1.037, -0.543, sign * -0.31);
+    rod(side, black, [-sign * 0.206, -0.114, 0], [0, -0.039, 0], 0.044, 0.06);
+    oval(side, paintMat, 0, 0.01, -0.032, 0.164, 0.091, 0.111, 0, 0, 20);
+    oval(side, black, 0, 0.005, 0.033, 0.157, 0.082, 0.067, 0, 0, 18);
+    if (!mine || sign < 0) oval(side, silver, 0, 0.005, 0.054, 0.139, 0.068, 0.057);
+    else {
+      let mirror = grid(side, mirrorSurface, 30, 2, (u, v) => [
+        0.14 * (2 * u - 1),
+        0.006 + 0.063 * (2 * v - 1) * sqrt(max(0, 1 - (2 * u - 1) ** 6)),
+        0.114 - 0.021 * (2 * u - 1) ** 2,
+      ]);
+      mirror.renderOrder = 2;
+    }
+  }
+  // 车身中央结构在驾驶座视角由仪表台内面遮盖
+  quad(
+    cloak,
+    glass,
+    [-0.875, 0.927, -1.055],
+    [0.875, 0.927, -1.055],
+    [0.698, 1.432, -0.25],
+    [-0.698, 1.432, -0.25],
+  );
+  quad(
+    cloak,
+    glass,
+    [-0.701, 1.45, 0.852],
+    [0.701, 1.45, 0.852],
+    [0.864, 0.98, 1.749],
+    [-0.864, 0.98, 1.749],
+  );
+  grid(skin, paintMat, 14, 10, (u, v) => [
+    (u - 0.5) * 1.45,
+    1.445 + 0.075 * sin(PI * u) + 0.025 * sin(PI * v),
+    -0.27 + 1.17 * v,
+  ]);
+  // 车顶全景深色高反光玻璃天窗 + 两侧纤细镀铬纵压条（正后方视角俯瞰车顶更具现代豪华质感）
+  const sunroofMat = registerEnvMat(
+    context
+      ? new T.MeshPhysicalMaterial({
+          color: 0x091318,
+          metalness: 0.18,
+          roughness: 0.03,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.025,
+          envMap: environment,
+          envMapIntensity: 2.05,
+          side: T.DoubleSide,
+        })
+      : spec(0x101c22, 95, { envMap: environment, reflectivity: 0.65 }),
+  );
+  grid(skin, sunroofMat, 10, 6, (u, v) => {
+    const ru = 0.18 + u * 0.64;
+    const rv = 0.12 + v * 0.58;
+    return [
+      (ru - 0.5) * 1.45,
+      1.451 + 0.075 * sin(PI * ru) + 0.025 * sin(PI * rv),
+      -0.27 + 1.17 * rv,
+    ];
+  });
+  for (let rs of [-1, 1]) {
+    path(
+      skin,
+      silver,
+      Array.from({ length: 7 }, (_, i) => {
+        const rv = 0.08 + (i / 6) * 0.72;
+        const ru = rs < 0 ? 0.165 : 0.835;
+        return [(ru - 0.5) * 1.45, 1.454 + 0.075 * sin(PI * ru) + 0.025 * sin(PI * rv), -0.27 + 1.17 * rv];
+      }),
+      0.0085,
+      12,
+      6,
+    );
+  }
+  // 车顶后部流线型鲨鱼鳍天线 + 车尾纤薄运动小鸭尾
+  box(skin, paintMat, 0, 1.54, 0.66, 0.036, 0.068, 0.16, 0, -0.28);
+  box(skin, paintMat, 0, 0.992, 2.25, 1.46, 0.034, 0.13, 0, 0.16);
+  for (let d of [-1, 1]) {
+    box(skin, paintMat, 0, 0.448, 2.337 * d, 1.51, 0.435, 0.26);
+    box(skin, 0x242727, 0, 0.239, 2.34 * d, 1.55, 0.118, 0.268);
+    box(skin, silver, 0, 0.321, 2.475 * d, 1.47, 0.021, 0.02);
+  }
+  // 前后门分割线及细窄车窗压条
+  for (let d of [-1, 1]) {
+    for (let [z1, z2] of [
+      [-1.01, -0.23],
+      [1.665, 0.91],
+    ])
+      rod(skin, silver, [d * 0.882, 0.947, z1], [d * 0.704, 1.447, z2], 0.011);
+    path(
+      skin,
+      0x222728,
+      [
+        [d * 0.953, 0.822, -0.96],
+        [d * 0.965, 0.613, -0.923],
+        [d * 0.953, 0.423, -0.916],
+        [d * 0.928, 0.294, -0.942],
+      ],
+      0.006,
+      8,
+    );
+    box(skin, silver, d * 0.539, 0.373, 2.47, 0.327, 0.016, 0.009);
+    box(skin, 0x8b2e21, d * 0.539, 0.404, 2.474, 0.261, 0.035, 0.009);
+  }
+  // 前脸豪华镀铬中网外框 + 纵幅格栅 + 中央车标 + 下包围运动进气口与前雾灯镀铬饰框
+  box(skin, silver, 0, 0.524, -2.47, 0.96, 0.425, 0.022);
+  box(skin, 0x181d1f, 0, 0.524, -2.478, 0.9, 0.375, 0.024);
+  for (let i = -7; i <= 7; i++) box(skin, silver, i * 0.058, 0.516, -2.492, 0.014, 0.32, 0.019);
+  disk(skin, silver, 0, 0.535, -2.502, 0.052, 0.014);
+  box(skin, 0x15181a, 0, 0.29, -2.476, 1.24, 0.11, 0.024);
+  for (let d of [-1, 1]) {
+    box(skin, silver, d * 0.64, 0.31, -2.474, 0.22, 0.075, 0.022);
+    box(skin, unlit(0xeef6ff), d * 0.64, 0.31, -2.486, 0.15, 0.036, 0.014);
+  }
+  let brake = [],
+    blink = [[], []];
+  for (let d of [-1, 1]) {
+    let rear = group(shell, d * 0.601, 0.781, 2.445, d * 0.27);
+    box(rear, 0x361e22, 0, 0, 0, 0.486, 0.152, 0.073);
+    for (let y of [-0.042, 0.025]) brake.push(box(rear, redLens, 0, y, 0.039, 0.47, 0.032, 0.025));
+    if (context) {
+      const th = new T.Sprite(tailHaloMat);
+      th.position.set(0, -0.008, 0.08);
+      th.scale.set(0.68, 0.34, 1);
+      rear.add(th);
+    }
+    blink[d > 0 ? 1 : 0].push(box(rear, lampLow, d * 0.165, -0.008, 0.049, 0.135, 0.032, 0.025));
+    // 多层次晶体双透镜 LED 前大灯（熏黑灯腔 + 双圆透镜 + 纤细日行灯眉 + 琥珀示廓角灯）
+    box(skin, 0x1b2329, d * 0.616, 0.704, -2.418, 0.445, 0.136, 0.106, -d * 0.26);
+    box(skin, unlit(0xf5fbff), d * 0.56, 0.696, -2.472, 0.11, 0.075, 0.035, -d * 0.26);
+    box(skin, unlit(0xe8f6ff), d * 0.68, 0.696, -2.455, 0.1, 0.072, 0.035, -d * 0.26);
+    box(skin, unlit(0xffb845), d * 0.785, 0.696, -2.425, 0.06, 0.07, 0.035, -d * 0.26);
+    box(skin, lit, d * 0.615, 0.742, -2.468, 0.45, 0.026, 0.056, -d * 0.26);
+    if (context) {
+      const hh = new T.Sprite(headHaloMat);
+      hh.position.set(d * 0.63, 0.72, -2.53);
+      hh.scale.set(0.76, 0.42, 1);
+      shell.add(hh);
+    }
+    box(skin, 0x262522, d * 0.595, 0.278, 2.482, 0.24, 0.071, 0.025);
+    // 双出镀铬排气管尾喉
+    rod(skin, silver, [d * 0.595, 0.276, 2.46], [d * 0.595, 0.276, 2.515], 0.044, 0.046, 14);
+    rod(skin, 0x131517, [d * 0.595, 0.276, 2.48], [d * 0.595, 0.276, 2.518], 0.036, 0.036, 12);
+  }
+  box(skin, silver, 0, 0.73, 2.46, 0.764, 0.024, 0.022);
+  // 现代豪华车贯穿式熏黑暗红 LED 尾灯细光带 + 镀铬徽标外圈
+  box(skin, 0x261216, 0, 0.765, 2.462, 0.78, 0.046, 0.02);
+  box(skin, unlit(0xc41a22), 0, 0.765, 2.474, 0.74, 0.016, 0.01);
+  disk(skin, silver, 0, 0.831, 2.461, 0.055, 0.018);
+  disk(skin, 0x102822, 0, 0.831, 2.468, 0.038, 0.01);
+  // 车尾运动下扩散器导流鳍 + 牌照框上方柔光白灯
+  box(skin, 0x1a1c1e, 0, 0.25, 2.482, 0.96, 0.11, 0.04);
+  for (let fx of [-0.32, -0.11, 0.11, 0.32]) box(skin, 0x2c3033, fx, 0.24, 2.495, 0.024, 0.11, 0.055);
+  box(skin, unlit(0xfff6dc), 0, 0.634, 2.478, 0.24, 0.014, 0.014);
+  plane(
+    skin,
+    label(mine ? '京  み  08·16' : '京  は  31·28', '#f7f5dc', '#184839', 320, 110, 57, 'sans-serif'),
+    0,
+    0.538,
+    2.477,
+    0.477,
+    0.17,
+  );
+  brake.push(box(shell, redLens, 0, 1.024, 1.671, 0.46, 0.032, 0.04));
+  for (let z of [-1.49, 1.495])
+    for (let d of [-1, 1]) {
+      let hole = group(skin, d * 0.926, 0.353, z);
+      rod(hole, 0x18191b, [-0.021, 0, 0], [0.016, 0, 0], 0.362, 0.362, 28);
+    }
+  bake(skin);
+  bake(cloak);
+  bake(trim);
+  shadow(root, 0, 0, 3.46, 6.39, 0.038);
+  shadow(root, 0, 0, 2.86, 6.05, 0.039);
+  let wheels = [];
+  for (let x of [-0.851, 0.851]) for (let z of [-1.49, 1.495]) wheels.push(wheelHub(root, x, z, mine));
+  return { root, shell, skin, cloak, trim, wheels, brake, blink };
+}
+function moveCar(car, v, steer, braking, signal, dt) {
+  for (let w of car.wheels) {
+    w.joint.rotation.y = w.front ? steer : 0;
+    w.m.rotation.x -= (v * dt) / 0.354;
+  }
+  for (let m of car.brake) m.material = braking ? lampOn : redLens;
+  car.blink.forEach((list, i) => {
+    for (let m of list) m.material = signal === (i ? -1 : 1) ? turnOn : lampLow;
+  });
+}
+const mirrorTarget = new T.WebGLRenderTarget(320, 160),
+  mirrorCam = new T.PerspectiveCamera(41, 2, 0.07, 225);
+const mirrorSurface = unlit(0xe6f2fe, { map: mirrorTarget.texture });
+mirrorTarget.texture.repeat.x = -1;
+mirrorTarget.texture.offset.x = 1;
+const player = sedan(scene, bottle, true),
+  lead = sedan(scene, pearl),
+  opposite = sedan(scene, paint(0x424f65));
+// 黄昏与暮蓝时段自动点亮的前大灯路面光斑（零阴影开销，贴地柔光）
+const headBeamMat = unlit(0xfff0c8, {
+  map: texture(
+    canvas(256, 256, (a, w, h) => {
+      const gr = a.createRadialGradient(w / 2, h * 0.92, 6, w / 2, h * 0.55, w * 0.54);
+      gr.addColorStop(0, 'rgba(255,244,205,0.78)');
+      gr.addColorStop(0.45, 'rgba(255,232,175,0.32)');
+      gr.addColorStop(1, 'rgba(255,220,150,0)');
+      a.fillStyle = gr;
+      a.fillRect(0, 0, w, h);
+    }),
+  ),
+  transparent: true,
+  opacity: 0,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+});
+const playerHeadBeams = group(player.shell);
+for (let side of [-1, 1]) {
+  floor(playerHeadBeams, headBeamMat, side * 0.72, 0.085, -8.8, 3.6, 13.5);
+}
+playerHeadBeams.visible = false;
+const cockpit = group(player.shell);
+const dashScreen = canvas(1024, 384),
+  din = ink(dashScreen, true),
+  navCanvas = canvas(640, 320),
+  navSurface = ink(navCanvas, true);
+const dash = group(cockpit),
+  steering = group(cockpit, 0.345, 0.868, -0.133);
+steering.rotation.x = -0.357;
+const wheel = group(steering),
+  outline = spec(0x333333, 12),
+  stitch = 0xdab895;
+function buildCabin() {
+  // 两侧车门和 A 柱
+  for (let side of [-1, 1]) {
+    let d = group(dash);
+    d.scale.x = side;
+    box(d, leather, 0.854, 0.597, 0.12, 0.138, 0.558, 1.89);
+    box(d, ebony, 0.857, 0.891, 0.12, 0.132, 0.108, 1.842);
+    box(d, walnut, 0.778, 0.793, 0.12, 0.023, 0.086, 1.8);
+    box(d, silver, 0.764, 0.84, 0.12, 0.013, 0.009, 1.8);
+    box(d, leather, 0.756, 0.597, 0.195, 0.124, 0.083, 0.886);
+    box(d, silver, 0.745, 0.748, -0.151, 0.031, 0.029, 0.218);
+    rod(d, ebony, [0.825, 0.918, -1.025], [0.676, 1.453, -0.213], 0.052, 0.046);
+    rod(d, 0x45413d, [0.812, 0.929, -1.01], [0.655, 1.451, -0.212], 0.038, 0.034);
+    rod(d, 0x191c1d, [0.83, 0.912, 0.501], [0.662, 1.432, 0.5], 0.064);
+    // 统一豪华深炭色车顶内衬纵梁，消除右上角米色突兀方块
+    box(d, 0x2a2a2c, 0.648, 1.404, 0.21, 0.088, 0.062, 0.91);
+    let seat = group(d, 0.371, 0, 0.308);
+    oval(seat, leather, 0, 0.659, 0.435, 0.313, 0.493, 0.151, -0.14, 0, 24);
+    oval(seat, leather, 0, 1.207, 0.497, 0.188, 0.159, 0.104, -0.08);
+    for (let k of [-1, 1]) rod(seat, silver, [k * 0.08, 1.05, 0.459], [k * 0.08, 1.22, 0.482], 0.009);
+    oval(seat, leather, 0, 0.417, 0.047, 0.328, 0.12, 0.415);
+  }
+  box(dash, 0x202021, 0, 0.281, 0, 1.7, 0.12, 2.2);
+  // 多段弧形包覆台面，缝线，贯穿式出风口与胡桃木
+  let shape = (u, v) => {
+    let x = (u - 0.5) * 1.84;
+    return [x, 0.944 + 0.028 * sin(v * 2.55) - 0.015 * x * x, -1.185 + 0.853 * v + 0.068 * cos(x * 3.9)];
+  };
+  grid(dash, ebony, 44, 16, shape);
+  for (let [low, hi, c] of [
+    [0.86, 0.972, vinyl],
+    [0.795, 0.863, walnut],
+    [0.789, 0.799, silk],
+    [0.464, 0.79, leather],
+  ]) {
+    grid(dash, c, 44, 5, (u, v) => {
+      let [x, , z] = shape(u, 1);
+      return [x, mix(low, hi, v), z - 0.007 * v + 0.007 * sin(v * PI)];
+    });
+  }
+  for (let v of [0.888, 0.895])
+    path(
+      dash,
+      0x9e8066,
+      Array.from({ length: 25 }, (_, i) => {
+        let [x, y, z] = shape(i / 24, v);
+        return [x, y + 0.001, z];
+      }),
+      0.0009,
+      56,
+      4,
+    );
+  for (let x of [-0.56, 0.716]) {
+    let z = shape(x / 1.84 + 0.5, 1)[2];
+    let vent = group(dash, x, 0.911, z + 0.021, x > 0 ? 0.16 : -0.23);
+    box(vent, silver, 0, 0, 0, 0.245, 0.069, 0.036);
+    box(vent, 0x0e1213, 0, 0, 0.021, 0.234, 0.063, 0.021);
+    for (let i = -2; i <= 2; i++) box(vent, 0x454443, 0, i * 0.011, 0.033, 0.225, 0.0026, 0.004);
+    box(vent, silver, 0, 0, 0.036, 0.036, 0.008, 0.009);
+  }
+  box(dash, walnut, 0, 0.572, -0.018, 0.282, 0.111, 0.871, 0, 0.19);
+  box(dash, black, 0, 0.613, -0.054, 0.153, 0.022, 0.277);
+  oval(dash, silver, 0, 0.661, -0.032, 0.044, 0.047, 0.058);
+  let screen = group(dash, -0.044, 0.858, -0.259);
+  screen.rotation.x = -0.196;
+  box(screen, silk, 0, 0, -0.007, 0.386, 0.193, 0.023);
+  box(screen, vinyl, 0, 0, 0.004, 0.382, 0.188, 0.019);
+  plane(screen, navSurface, 0, 0, 0.015, 0.362, 0.169);
+  for (let x of [-0.172, 0.09]) {
+    disk(dash, silver, x, 0.724, -0.237, 0.024, 0.028);
+    disk(dash, black, x, 0.724, -0.219, 0.022, 0.016);
+  }
+  box(dash, 0x292928, -0.045, 0.72, -0.25, 0.35, 0.06, 0.023);
+  for (let i = 0; i < 6; i++) box(dash, silver, -0.123 + 0.031 * i, 0.726, -0.231, 0.027, 0.006, 0.009);
+  let gauges = group(dash, 0.345, 0.921, -0.354);
+  gauges.rotation.x = -0.21;
+  oval(gauges, ebony, 0, 0.005, -0.068, 0.283, 0.136, 0.154, 0, 0, 36);
+  box(gauges, 0x161a1b, 0, 0, 0.038, 0.481, 0.186, 0.101);
+  plane(gauges, din, 0, 0.002, 0.091, 0.474, 0.179);
+  // 真皮多功能方向盘
+  rod(dash, black, [0.345, 0.823, -0.34], [0.345, 0.896, -0.132], 0.081, 0.047, 24);
+  ring(wheel, outline, 0, 0, 0, 0.182, 0.018, 0, 0, 96);
+  ring(wheel, leather, 0, 0, 0.0005, 0.184, 0.0169, 0, 0, 96);
+  ring(wheel, 0xd1a47e, 0, 0, 0.009, 0.17, 0.0014, 0, 0, 90);
+  for (let d of [-1, 1]) {
+    let pts = [];
+    for (let j = 0; j <= 15; j++) {
+      let t = -0.69 + j * 0.091;
+      pts.push([d * 0.182 * cos(t), 0.182 * sin(t), 0.002]);
+    }
+    path(wheel, 0x242324, pts, 0.0195, 30, 14);
+    oval(wheel, vinyl, d * 0.151, 0.029, 0.001, 0.018, 0.034, 0.017, 0, -d * 0.51);
+    path(
+      wheel,
+      silver,
+      [
+        [0, -0.022, 0.009],
+        [d * 0.066, -0.045, 0.012],
+        [d * 0.102, -0.033, 0.014],
+        [d * 0.172, -0.014, 0.01],
+      ],
+      0.008,
+    );
+    box(wheel, vinyl, d * 0.104, -0.003, 0.011, 0.123, 0.049, 0.032, 0, 0, 0.09 * d);
+    for (let i = -1; i <= 1; i++)
+      box(wheel, 0x686b6b, d * 0.119, i * 0.011, 0.029, 0.036, 0.002, 0.003, 0, 0, d * 0.08);
+    box(wheel, silk, d * 0.089, 0, 0.028, 0.012, 0.024, 0.005);
+    path(
+      wheel,
+      silver,
+      [
+        [d * 0.036, -0.031, 0.005],
+        [d * 0.033, -0.071, 0.011],
+        [d * 0.022, -0.109, 0.008],
+        [d * 0.024, -0.181, 0.001],
+      ],
+      0.008,
+    );
+    rod(dash, black, [0.345 + d * 0.04, 0.897, -0.22], [0.345 + d * 0.191, 0.93, -0.204], 0.009, 0.013);
+  }
+  oval(wheel, vinyl, 0, -0.007, 0.015, 0.087, 0.071, 0.037, 0, 0, 32);
+  oval(wheel, leather, 0, -0.009, 0.024, 0.079, 0.065, 0.036, 0, 0, 32);
+  disk(wheel, 0x113e33, 0, 0, 0.061, 0.022, 0.005);
+  ring(wheel, silver, 0, 0, 0.065, 0.022, 0.002, 0, 0, 32);
+  for (let i of [-1, 1])
+    path(
+      wheel,
+      silver,
+      [
+        [i * 0.015, 0.005, 0.065],
+        [i * 0.008, 0, 0.066],
+        [0, -0.009, 0.065],
+      ],
+      0.0018,
+      5,
+    );
+  // 门缘包覆、扶手与双色缝线
+  for (let d of [-1, 1]) {
+    path(
+      dash,
+      cream,
+      [
+        [0.762 * d, 0.778, -0.354],
+        [0.761 * d, 0.774, -0.068],
+        [0.764 * d, 0.781, 0.31],
+      ],
+      0.0015,
+      12,
+    );
+    path(
+      dash,
+      0xa26b4b,
+      [
+        [0.744 * d, 0.58, -0.191],
+        [0.711 * d, 0.669, 0.065],
+        [0.727 * d, 0.625, 0.453],
+      ],
+      0.023,
+      14,
+    );
+    box(dash, 0x1c2121, 0.725 * d, 0.642, 0.072, 0.06, 0.012, 0.192);
+    for (let k = 0; k < 3; k++) box(dash, silver, d * 0.725, 0.65, k * 0.041 + 0.01, 0.039, 0.005, 0.021);
+  }
+  // 贯穿式胡桃木饰条下沿微光氛围灯带（柔和琥珀金细线）
+  path(
+    dash,
+    unlit(0xf5c97a),
+    Array.from({ length: 25 }, (_, i) => {
+      let [x, , z] = shape(i / 24, 1);
+      return [x, 0.793, z + 0.004];
+    }),
+    0.0022,
+    48,
+    5,
+  );
+  // 贯穿前挡顶部的连贯车顶内饰压条与左右遮阳板（统一深炭麂皮豪华质感，后视镜支架无缝衔接）
+  box(dash, 0x262628, 0, 1.454, -0.245, 1.38, 0.056, 0.11);
+  box(dash, 0x2e2e30, 0, 1.464, -0.17, 1.32, 0.026, 0.14);
+  for (let d of [-1, 1]) {
+    box(dash, 0x353433, d * 0.36, 1.442, -0.215, 0.38, 0.016, 0.13, 0, 0.18);
+  }
+  // 前挡风玻璃动态双雨刮（晴天静置，京都细雨模式自动往复刮刷玻璃）
+  const wiperArms = [];
+  for (let [px, pz, len] of [
+    [-0.1, -1.03, 0.56],
+    [0.52, -1.01, 0.56],
+  ]) {
+    const piv = group(cockpit, px, 0.938, pz);
+    piv.rotation.x = -0.66;
+    rod(piv, 0x16181a, [0, 0, 0], [-len, 0.025, 0], 0.007, 0.0055, 6);
+    box(piv, 0x202225, -len * 0.56, 0.015, 0.004, len * 0.78, 0.014, 0.008);
+    wiperArms.push(piv);
+  }
+  window.updateWipers = function (t) {
+    const raining = typeof currentAtmos !== 'undefined' && currentAtmos === 'rain';
+    const sweep = raining ? 0.52 * (1 - cos(t * 3.1)) : 0;
+    for (let w of wiperArms) {
+      w.rotation.z = toward(w.rotation.z, -sweep, 0.14);
+    }
+  };
+  // 车内流媒体无框后视镜：精准置于主驾视觉正中空档（x=+0.29，左右避开导航与工具栏，支架无缝接入顶梁）+ 精致京都御守
+  rod(dash, 0x1a1c1e, [0.29, 1.448, -0.252], [0.29, 1.414, -0.268], 0.007, 0.007, 8);
+  box(dash, 0x16181a, 0.29, 1.402, -0.272, 0.186, 0.044, 0.016);
+  rod(dash, 0xd4a44a, [0.29, 1.38, -0.272], [0.29, 1.355, -0.272], 0.002, 0.002, 6);
+  box(dash, 0xa82824, 0.29, 1.341, -0.272, 0.02, 0.028, 0.007);
+  box(dash, 0xe8c468, 0.29, 1.341, -0.268, 0.013, 0.0035, 0.003);
+  const cabinMirror = plane(cockpit, mirrorSurface, 0.29, 1.402, -0.263, 0.175, 0.036);
+  cabinMirror.renderOrder = 2;
+  bake(dash);
+  bake(wheel);
+}
+buildCabin();
+
+// 仪表和中控的显示内容来自同一份行车状态。
+function paintInstruments(v, gear, signal, meters, left) {
+  const a = dashScreen.getContext('2d');
+  let speed = Math.round(abs(v) * 3.6);
+  let grad = a.createLinearGradient(0, 0, 0, 384);
+  grad.addColorStop(0, '#101613');
+  grad.addColorStop(0.48, '#1a2628');
+  grad.addColorStop(1, '#0b0c0e');
+  a.fillStyle = grad;
+  a.fillRect(0, 0, 1024, 384);
+  a.textAlign = 'center';
+  a.textBaseline = 'middle';
+  function txt(c, s, t, x, y) {
+    a.fillStyle = c;
+    a.font = s + 'px Arial,sans-serif';
+    a.fillText(t, x, y);
+  }
+  for (let d of [-1, 1]) {
+    let cx = 512 + d * 300,
+      cy = 195;
+    let angle = (f) => PI * (0.76 + 1.48 * f);
+    for (let r of [153, 146, 115]) {
+      a.beginPath();
+      a.arc(cx, cy, r, 0.76 * PI, 2.24 * PI);
+      a.strokeStyle = r > 146 ? '#becac8' : '#7e6649';
+      a.lineWidth = r > 146 ? 4 : 2;
+      a.stroke();
+    }
+    for (let n = 0; n <= 40; n++) {
+      let t = angle(n / 40);
+      a.strokeStyle = n % 5 ? '#7a8b8f' : '#eff5f1';
+      a.lineWidth = n % 5 ? 2 : 5;
+      a.beginPath();
+      a.moveTo(cx + 142 * cos(t), cy + 142 * sin(t));
+      a.lineTo(cx + (n % 5 ? 134 : 121) * cos(t), cy + (n % 5 ? 134 : 121) * sin(t));
+      a.stroke();
+      if (n % 5 === 0) txt('#f5f4ed', 24, d < 0 ? n * 4 : n / 5, cx + 94 * cos(t), cy + 94 * sin(t));
+    }
+    let t = angle(d < 0 ? speed / 160 : 0.089 + speed / 260);
+    // 柔光氛围弧线 + 发光指针
+    a.beginPath();
+    a.arc(cx, cy, 149, 0.76 * PI, t);
+    a.strokeStyle = d < 0 ? 'rgba(98,236,198,0.52)' : 'rgba(255,198,116,0.45)';
+    a.lineWidth = 6;
+    a.stroke();
+    a.save();
+    a.shadowColor = '#ff775a';
+    a.shadowBlur = 12;
+    a.strokeStyle = '#ff7d5e';
+    a.lineWidth = 5;
+    a.beginPath();
+    a.moveTo(cx, cy);
+    a.lineTo(cx + 130 * cos(t), cy + 130 * sin(t));
+    a.stroke();
+    a.restore();
+    a.fillStyle = '#d8dfdc';
+    a.beginPath();
+    a.arc(cx, cy, 11, 0, tau);
+    a.fill();
+    txt('#dae7e3', 19, d < 0 ? 'km/h' : '×1000', cx, cy + 70);
+  }
+  txt('#fcfffc', 100, speed, 512, 130);
+  txt('#d1ddde', 28, 'km/h', 512, 207);
+  txt('#9bc8be', 20, '京都 · 22°C', 512, 256);
+  txt('#ffdcb0', 58, gear === 0 ? 'P' : gear > 0 ? 'D' : 'R', 610, 164);
+  if (signal) {
+    a.save();
+    a.translate(512 - signal * 80, 93);
+    a.scale(signal, 1);
+    a.fillStyle = '#58ffa5';
+    a.beginPath();
+    a.moveTo(-22, 0);
+    a.lineTo(0, -19);
+    a.lineTo(0, -7);
+    a.lineTo(24, -7);
+    a.lineTo(24, 7);
+    a.lineTo(0, 7);
+    a.lineTo(0, 19);
+    a.closePath();
+    a.fill();
+    a.restore();
+  }
+  din.map.needsUpdate = true;
+}
+
+// 外部视角下的驾驶员和头枕。相机回到右座时隐藏驾驶员以避免穿模。
+function driverModel(car, full) {
+  let seat = group(car.shell);
+  if (!full)
+    for (let x of [-0.35, 0.35]) {
+      oval(seat, 0x434341, x, 0.771, 0.63, 0.29, 0.382, 0.136);
+      oval(seat, 0x3b3a37, x, 1.168, 0.697, 0.174, 0.149, 0.108);
+    }
+  oval(seat, 0x454e54, 0.348, 0.848, 0.431, 0.209, 0.304, 0.16);
+  oval(seat, 0xc29775, 0.346, 1.193, 0.398, 0.101, 0.135, 0.108);
+  oval(seat, 0x292321, 0.346, 1.263, 0.424, 0.108, 0.086, 0.104);
+  for (let d of [-1, 1]) {
+    let X = 0.346 + d * 0.184;
+    rod(seat, 0x46515c, [X, 0.993, 0.42], [X, 0.799, 0.12], 0.083, 0.052);
+    rod(seat, 0x4b5356, [X, 0.799, 0.12], [X, 0.895, -0.085], 0.054, 0.043);
+    oval(seat, 0xb48a6f, X, 0.9, -0.108, 0.041, 0.049, 0.044);
+  }
+  return bake(seat);
+}
+const occupant = driverModel(player, true);
+driverModel(lead, false);
+driverModel(opposite, false);
+if (context) {
+  const sideSheen = spec(0x8eb1ac, 18, {
+    transparent: true,
+    opacity: 0.049,
+    envMap: environment,
+    combine: T.MixOperation,
+    reflectivity: 0.72,
+    depthWrite: false,
+  });
+  for (let d of [-1, 1])
+    quad(
+      cockpit,
+      sideSheen,
+      [d * 0.869, 0.936, -1.01],
+      [d * 0.689, 1.431, -0.24],
+      [d * 0.689, 1.45, 0.899],
+      [d * 0.848, 0.976, 1.677],
+    );
+}

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>京都兜风｜鸭川到东山</title>
+    <link rel="stylesheet" href="./style.css?v=20261217d" />
+    <link rel="stylesheet" href="./travel.css?v=20261217m" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="view" aria-label="右舵驾驶模拟，按 W 起步"></canvas>
+    <div id="glassfilm"></div>
+    <div id="loading"><span>正在准备车辆与街景</span></div>
+    <header>
+      <div id="guidance">
+        <section id="guide">
+          <svg
+            width="39"
+            height="44"
+            viewBox="0 0 40 44"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="5.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path id="turnicon" d="M21 38V6M9 18 21 6 33 18" />
+          </svg>
+          <div>
+            <div id="sectionName"></div>
+            <div id="cue">沿河驶上桥面</div>
+            <div id="road">鸭川河畔</div>
+          </div>
+        </section>
+        <button type="button" id="sideStop" hidden data-code="G"><kbd>G</kbd><span></span></button>
+      </div>
+      <div class="top-tools">
+        <nav aria-label="行车工具">
+          <button id="assistBtn" class="on" aria-label="切换辅助驾驶 V" title="切换辅助驾驶 V" aria-pressed="true">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="8.5" />
+              <circle cx="12" cy="12" r="2.2" />
+              <path d="M4.2 10.5h5.6m4.4 0h5.6M12 14.2v6.2" />
+            </svg>
+            <span>辅助开</span>
+          </button>
+          <button id="atmosBtn" aria-label="切换京都四季天气氛围 U" title="切换京都随机四季/天气氛围 U（晴樱/秋夕/暮蓝/烟雨）">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4.2" />
+              <path d="M12 2.5v2.4m0 14.2v2.4M4.9 4.9l1.7 1.7m10.8 10.8 1.7 1.7M2.5 12h2.4m14.2 0h2.4M4.9 19.1l1.7-1.7m10.8-10.8 1.7-1.7" />
+            </svg>
+            <span>晴樱</span>
+          </button>
+          <button id="itinerary" aria-label="沿途路线 N" title="沿途路线 N">
+            <svg viewBox="0 0 24 24">
+              <circle cx="6" cy="18" r="2.5" />
+              <circle cx="18" cy="6" r="2.5" />
+              <path d="M8.5 18h8a3 3 0 000-6h-9a3 3 0 010-6h8" /></svg
+            ><span>路线</span>
+          </button>
+          <button id="sound" aria-label="声音" title="声音 M">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9h4l5-4v14l-5-4H3z" />
+              <path id="wave" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
+            </svg>
+            <span>声音</span>
+          </button>
+          <button id="musicBtn" type="button" aria-label="京都曲单" title="打开京都曲单挑选或暂停音乐">
+            <svg viewBox="0 0 24 24">
+              <path d="M9 18V6l11-2v12" />
+              <circle cx="6.5" cy="18" r="2.5" />
+              <circle cx="17.5" cy="16" r="2.5" />
+            </svg>
+            <span>曲单</span>
+          </button>
+          <button id="nextTrackBtn" type="button" aria-label="随机切下一首歌 X" title="一键随机切歌 (X)">
+            <svg viewBox="0 0 24 24">
+              <path d="M5 6l9 6-9 6V6z" />
+              <path d="M18 6v12" />
+            </svg>
+            <span>切歌</span>
+          </button>
+          <button id="camera" class="cam-prominent" aria-label="切换车外或车内视角 C" title="当前：车外视角 · 点击切换车内驾驶视角 (C)">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11H2V8q0-1 1-1" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+            <span>切车内</span>
+          </button>
+          <button id="portraitLandBtn" type="button" aria-label="强制横屏游玩" title="强制横屏游玩">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="6" width="18" height="12" rx="2.2" />
+              <path d="M16.5 10.5 19 12l-2.5 1.5" />
+            </svg>
+            <span>横屏</span>
+          </button>
+          <button id="menu" aria-label="暂停和设置" title="暂停和设置 Esc">
+            <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></svg>
+            <span>菜单</span>
+          </button>
+        </nav>
+        <button type="button" id="spotBar" aria-label="8 处京都景点实景进度，点击查看路线" title="点击查看 8 处京都实景景点">
+          <span class="spot-count" id="spotCount">实景 0/8</span>
+          <span class="spot-dots" id="spotDots" aria-hidden="true"></span>
+          <span class="spot-next" id="spotNext">沿途 8 处景点停车可下车赏景</span>
+        </button>
+      </div>
+    </header>
+    <div id="outside"><span id="digit">0</span> km/h　<b id="gear">D</b></div>
+    <div id="notice" role="status"></div>
+    <div id="violationBanner" hidden role="alert" aria-live="assertive">
+      <div class="vb-badge" id="vbBadge">⚠ 交通违章</div>
+      <div class="vb-body">
+        <strong id="vbTitle"></strong>
+        <span id="vbSub"></span>
+      </div>
+      <div class="vb-bar" id="vbBar"></div>
+    </div>
+    <div id="impoundBanner" hidden role="alert" aria-live="polite">
+      <div class="ib-row">
+        <strong id="impoundBanTitle">⚠ 违规停车计时中</strong>
+        <span id="impoundBanSub"></span>
+      </div>
+      <div class="ib-track"><div class="ib-fill" id="impoundBanFill"></div></div>
+    </div>
+    <div id="impoundModal" hidden role="dialog" aria-label="京都府警察罚款与行政拘留决定书">
+      <div class="im-card">
+        <div class="im-lightbar" aria-hidden="true"><span></span><span></span></div>
+        <div class="im-head">
+          <div class="im-badge">🚨 京都府警察 · 交通機動隊 拦截拘留</div>
+          <h2>逃逸被截停 · 罚款及行政拘留决定</h2>
+        </div>
+        <div class="im-visual">
+          <div class="im-photo-wrap">
+            <svg class="im-scene-art" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <defs>
+                <linearGradient id="imSky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#0e172a" />
+                  <stop offset="100%" stop-color="#221928" />
+                </linearGradient>
+                <radialGradient id="imRedGlow" cx="38%" cy="46%" r="36%">
+                  <stop offset="0%" stop-color="#ff3b45" stop-opacity="0.55" />
+                  <stop offset="100%" stop-color="#ff3b45" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="imBlueGlow" cx="62%" cy="46%" r="36%">
+                  <stop offset="0%" stop-color="#2e8eff" stop-opacity="0.52" />
+                  <stop offset="100%" stop-color="#2e8eff" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+              <rect width="320" height="180" fill="url(#imSky)" />
+              <rect width="320" height="180" fill="url(#imRedGlow)" />
+              <rect width="320" height="180" fill="url(#imBlueGlow)" />
+              <rect y="122" width="320" height="58" fill="#171b24" />
+              <line x1="0" y1="150" x2="320" y2="150" stroke="#d8a93c" stroke-width="3" stroke-dasharray="18 14" opacity="0.7" />
+              <g transform="translate(86,96)">
+                <rect x="6" y="18" width="136" height="24" rx="5" fill="#12161f" />
+                <path d="M22 18 L44 3 L106 3 L126 18 Z" fill="#f3f5f8" />
+                <rect x="6" y="18" width="136" height="11" fill="#f3f5f8" />
+                <rect x="58" y="-3" width="16" height="6" rx="2" fill="#ff3944" />
+                <rect x="74" y="-3" width="16" height="6" rx="2" fill="#2e8eff" />
+                <circle cx="34" cy="41" r="10" fill="#1d222b" stroke="#9aa3b2" stroke-width="2" />
+                <circle cx="114" cy="41" r="10" fill="#1d222b" stroke="#9aa3b2" stroke-width="2" />
+                <text x="74" y="34" text-anchor="middle" fill="#eef3f8" font-size="9" font-weight="700" letter-spacing="2">京都府警察</text>
+              </g>
+            </svg>
+            <img id="impoundSnapImg" hidden alt="现场截停执法取证画面" />
+            <div class="im-cam-hud">
+              <span class="im-rec"><i></i>REC</span>
+              <span id="impoundCamLoc">CAM-04 · 京都</span>
+            </div>
+            <div class="im-stamp" id="impoundStamp">截停拘留</div>
+          </div>
+          <div class="im-detention-box">
+            <svg class="im-det-icon" viewBox="0 0 64 64" aria-hidden="true">
+              <rect x="6" y="8" width="52" height="48" rx="6" fill="#101828" stroke="#f0b65c" stroke-width="2.2" />
+              <line x1="18" y1="8" x2="18" y2="56" stroke="#7d8da6" stroke-width="2.6" />
+              <line x1="27" y1="8" x2="27" y2="56" stroke="#7d8da6" stroke-width="2.6" />
+              <line x1="37" y1="8" x2="37" y2="56" stroke="#7d8da6" stroke-width="2.6" />
+              <line x1="46" y1="8" x2="46" y2="56" stroke="#7d8da6" stroke-width="2.6" />
+              <circle cx="32" cy="32" r="11" fill="#8b1e24" stroke="#ffd479" stroke-width="2" />
+              <text x="32" y="36" text-anchor="middle" fill="#fff4cf" font-size="11" font-weight="700">拘</text>
+            </svg>
+            <div class="im-det-copy">
+              <strong id="impoundDetTitle">行政拘留 5 日</strong>
+              <span id="impoundDetSub">移送京都府警拘留所并暂扣车辆</span>
+            </div>
+          </div>
+        </div>
+        <p id="impoundDesc"></p>
+        <div class="im-grid" id="impoundGrid"></div>
+        <div class="im-actions">
+          <button type="button" id="impoundReportBtn">查看交通成绩单</button>
+          <button type="button" id="impoundRestartBtn" class="prim">重新出发</button>
+        </div>
+      </div>
+    </div>
+    <button type="button" id="wheelHorn" hidden aria-label="按汽车喇叭 Space" title="方向盘中央 · 点击按喇叭（空格键）">
+      <span>喇叭</span>
+    </button>
+    <div id="start">
+      <div class="logo">
+        <i>京</i>
+        <div>京都兜风<small>鸭川到东山</small></div>
+      </div>
+      <button type="button" id="forceLandscape" aria-label="横屏游玩，无需转动手机">横屏游玩<small>无需转动手机，直接进入横版驾驶</small></button>
+      <div class="keys">
+        <button type="button" id="difficultyBtn" aria-label="选择驾驶难度">难度：标准驾驶</button>
+        <button id="help">旅行菜单</button>
+        <button id="demo">示范驾驶</button>
+      </div>
+    </div>
+    <button type="button" id="forceLandscapeExit" hidden>退出横屏</button>
+    <div id="driverBar" aria-label="驾驶按键"></div>
+    <div id="quickKeys" hidden aria-label="更多按键"></div>
+    <canvas
+      hidden
+      id="parkMap"
+      width="560"
+      height="410"
+      aria-label="实时车辆位置、入位线和边缘距离"
+    ></canvas>
+    <div id="finish" hidden>
+      <strong>已倒车入位</strong><span id="results"></span><button id="again">重新出发</button>
+    </div>
+    <dialog id="panel">
+      <div class="cap">鸭川到东山　 /　 全程驾驶</div>
+      <h1>京都兜风</h1>
+      <div class="rows">
+        <div>
+          <span><kbd>W</kbd> 加速</span><span><kbd>S</kbd> 刹车</span>
+        </div>
+        <div>
+          <span><kbd>A</kbd><kbd>D</kbd> 左右转向</span><span><kbd>R</kbd> 停稳换挡</span>
+        </div>
+        <div>
+          <span><kbd>Q</kbd><kbd>E</kbd> 左右转向灯</span><span><kbd>C</kbd> 切换视角</span>
+        </div>
+        <div>
+          <span>鼠标拖动看侧窗</span><span><kbd>F</kbd> 视线回正</span>
+        </div>
+        <div>
+          <span><kbd>M</kbd> 声音开关</span><span><kbd>V</kbd> 辅助驾驶</span>
+        </div>
+        <div>
+          <span><kbd>Esc</kbd> 行车菜单</span><span><kbd>Space</kbd> 汽车喇叭</span>
+        </div>
+      </div>
+      <div class="choose">
+        <b id="quality">画质</b><button id="eco">流畅</button><button id="high">清晰</button>
+      </div>
+      <div class="choose atmos-row">
+        <b>氛围</b><button type="button" data-atmos="day" class="active">晴樱</button
+        ><button type="button" data-atmos="sunset">秋夕</button
+        ><button type="button" data-atmos="dusk">暮蓝</button
+        ><button type="button" data-atmos="rain">烟雨</button>
+      </div>
+      <label class="assist"
+        ><input type="checkbox" id="assist" checked /> 驾驶辅助
+        <span>绿灯按 A 左转，窄巷和倒车辅助转向</span></label
+      >
+      <div id="menuExtra"></div>
+      <div class="actions">
+        <button id="resume">继续驾驶</button><button id="reset">重新出发</button
+        ><button id="watch">示范驾驶</button>
+      </div>
+    </dialog>
+    <dialog id="musicDialog" aria-label="京都行车曲单">
+      <div class="music-head">
+        <div>
+          <div class="cap">KYOTO SOUNDTRACK · 完整原曲不截断</div>
+          <h2>京都行车曲单</h2>
+        </div>
+        <button type="button" id="musicCloseBtn" class="music-close" aria-label="关闭曲单">✕</button>
+      </div>
+      <div class="music-now">
+        <span id="musicNowLabel">正在准备曲目…</span>
+        <div class="music-now-acts">
+          <button type="button" id="musicPauseBtn">⏸ 暂停</button>
+          <button type="button" id="musicNextBtn">⏭ 切下一首</button>
+        </div>
+      </div>
+      <div id="musicTrackList" class="music-list"></div>
+      <p class="music-tip">每首完整播放，播完自动按不重复顺序播放下一首；按需流式加载不占手机内存，点击任意曲目可立即切换（行车按 <kbd>X</kbd> 一键切歌）。</p>
+    </dialog>
+    <div id="error" hidden>游戏未能加载。请确认已解压全部文件，并用电脑 Chrome 打开首页。</div>
+    <script>
+      window.addEventListener('error', () => {
+        document.getElementById('loading').hidden = true;
+        document.getElementById('error').hidden = false;
+      });
+    </script>
+    <script src="./lib/three.min.js"></script>
+    <script src="./software.js"></script>
+    <script src="./core.js?v=20261217m"></script>
+    <script src="./landscape.js?v=20261217m"></script>
+    <script src="./street.js?v=20261217m"></script>
+    <script src="./sedan.js?v=20261217m"></script>
+    <script src="./traffic.js?v=20261217m"></script>
+    <script src="./audio.js?v=20261217k"></script>
+    <script src="./route.js"></script>
+    <script src="./prices.js?v=20261217i"></script>
+    <script src="./places.js?v=20261217k"></script>
+    <script src="./costs.js?v=20261217k"></script>
+    <script src="./rules.js?v=20261217n"></script>
+    <script src="./return.js?v=20261217g"></script>
+    <script src="./photos/river/config.js?v=20261216d"></script>
+    <script src="./photos/mall/config.js?v=20261216d"></script>
+    <script src="./photos/gion/config.js?v=20261216d"></script>
+    <script src="./photos/coin/config.js?v=20261216d"></script>
+    <script src="./photos/gas/config.js?v=20261216s"></script>
+    <script src="./photos/garden/config.js?v=20261216d"></script>
+    <script src="./photos/street/config.js?v=20261216d"></script>
+    <script src="./photos/temple/config.js?v=20261216d"></script>
+    <script src="./photos/peak/config.js?v=20261216d"></script>
+    <script src="./higashiyama.js?v=20261217b"></script>
+    <script src="./guide.js"></script>
+    <script src="./forecourts.js?v=20261217n"></script>
+    <script src="./album.js"></script>
+    <script src="./journey.js?v=20261217k"></script>
+    <script src="./journal.js?v=20261217g"></script>
+    <script src="./navigation.js?v=20261216t"></script>
+    <script src="./force-landscape.js?v=20261216q"></script>
+    <script src="./controls.js?v=20261217k"></script>
+    <script src="./drive.js?v=20261217l"></script>
+    <script src="./getout.js?v=20261216s"></script>
+  </body>
+</html>

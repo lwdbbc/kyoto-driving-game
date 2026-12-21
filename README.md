@@ -1,5 +1,7 @@
 # 京都兜风（kyoto-drive）
 
+[![访问统计](https://hits.sh/lwdbbc.github.io/kyoto-driving-game.svg?label=在线试玩访问&color=2b6cb0)](https://hits.sh/lwdbbc.github.io/kyoto-driving-game/)
+
 一款基于 Three.js 打造的纯前端 3D 京都驾驶与警匪追逐网页游戏。零构建工具、零后端依赖，纯静态文件即可在浏览器中运行。
 
 - **在线试玩**：<https://lwdbbc.github.io/kyoto-driving-game/>

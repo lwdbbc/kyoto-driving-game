@@ -209,6 +209,10 @@
         <button id="help">旅行菜单</button>
         <button id="demo">示范驾驶</button>
       </div>
+      <div id="visitStat" class="visit-stat" aria-label="网站访问统计">
+        <span id="busuanzi_container_site_pv" style="display: none">访问 <strong id="busuanzi_value_site_pv">-</strong></span>
+        <span id="busuanzi_container_site_uv" style="display: none"> · 访客 <strong id="busuanzi_value_site_uv">-</strong></span>
+      </div>
     </div>
     <button type="button" id="forceLandscapeExit" hidden>退出横屏</button>
     <div id="driverBar" aria-label="驾驶按键"></div>
@@ -324,5 +328,15 @@
     <script src="./controls.js?v=20261217k"></script>
     <script src="./drive.js?v=20261217l"></script>
     <script src="./getout.js?v=20261216s"></script>
+    <script>
+      (function () {
+        if (location.protocol === 'file:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') return;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js';
+        s.onerror = function () {};
+        document.body.appendChild(s);
+      })();
+    </script>
   </body>
 </html>

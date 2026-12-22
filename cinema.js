@@ -2,6 +2,18 @@
 // Process the resolved canvas in display space, after native AA, ACES and sRGB.
 // Keep mirrors, the DOM dashboard and the software renderer outside this pass.
 const cinema = (() => {
+  // iOS can return a black canvas copy without throwing a JS exception.
+  // Keep the native high-quality scene and skip all framebuffer post-processing.
+  const appleTouch = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform || navigator.userAgent));
+  if (appleTouch) {
+    return {
+      draw(cam) { renderer.render(scene, cam); },
+      reduce() {},
+      reset() {},
+    };
+  }
+
   let fx, disabled = false, reduced = false;
   const origin = new T.Vector2();
   const sunPoint = new T.Vector3();

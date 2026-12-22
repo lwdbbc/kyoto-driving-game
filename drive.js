@@ -1,7 +1,21 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
+const qualityModes = {
+  eco: { ratio: 0.85, shadow: 0, mirror: 6 },
+  standard: { ratio: 1.25, shadow: 1024, mirror: 4 },
+  high: { ratio: 1.85, shadow: 2048, mirror: 3 },
+};
+const qualityKey = 'kyoto.graphics.quality';
+const touchDevice = _isCoarsePointer || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+let qualityMode = context && !touchDevice ? 'high' : 'eco';
+try {
+  const saved = localStorage.getItem(qualityKey);
+  if (context && Object.keys(qualityModes).includes(saved)) qualityMode = saved;
+} catch {}
+// traffic.js uses high to decide whether to refresh sunlight shadows.
+let appliedQuality;
+let high = qualityMode !== 'eco';
 let assisted = true,
-  high = !!context,
   external = true,
   paused = false,
   auto = false,
@@ -24,12 +38,32 @@ function resize() {
   baseFov = sat((2 * Math.atan(1.051 / aspect) * 180) / PI, 57, 79);
   driverCam.fov = baseFov;
   driverCam.updateProjectionMatrix();
-  if (context) setupSunlight(high);
-  renderer.setPixelRatio(high ? min(devicePixelRatio, 1.85) : min(devicePixelRatio, 0.85));
+  const mode = qualityModes[qualityMode];
+  if (context && appliedQuality !== qualityMode) {
+    globalReflections = high;
+    scene.environment = high ? environment : null;
+    if (high) {
+      if (!renderer.shadowMap.enabled) setupSunlight(true);
+      applyShadowResolution(touchDevice ? mode.shadow / 2 : mode.shadow);
+      if (state) updateSunShadow(state, true);
+    } else {
+      setupSunlight(false);
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+    }
+    appliedQuality = qualityMode;
+  }
+  renderer.setPixelRatio(min(devicePixelRatio, mode.ratio));
   renderer.setSize(sz.w, sz.h, false);
-  $('high').classList.toggle('active', high);
-  $('eco').classList.toggle('active', !high);
+  for (const id of Object.keys(qualityModes)) {
+    $(id).classList.toggle('active', id === qualityMode);
+    $(id).setAttribute('aria-pressed', String(id === qualityMode));
+    $(id).disabled = !context && id !== 'eco';
+  }
   frames = 0;
+  if (paused && context) renderer.render(scene, driverCam);
 }
 function flash(str, sec = 1.85) {
   $('notice').textContent = str;
@@ -613,7 +647,7 @@ function render(audioTime) {
   occupant.visible = external;
   if (
     !external &&
-    (frames === 0 || ((abs(p.v) > 0.03 || frames % 23 === 0) && frames % (high ? 3 : 6) === 0))
+    (frames === 0 || ((abs(p.v) > 0.03 || frames % 23 === 0) && frames % qualityModes[qualityMode].mirror === 0))
   ) {
     player.root.visible = false;
     mirrorCam.position
@@ -984,14 +1018,18 @@ $('demo').onclick = $('watch').onclick = () => {
   audioStart();
   reset(true);
 };
-$('eco').onclick = () => {
-  high = false;
-  resize();
-};
-$('high').onclick = () => {
-  high = true;
-  resize();
-};
+for (const id of Object.keys(qualityModes)) {
+  $(id).onclick = () => {
+    if (!context) return;
+    if (id !== qualityMode) {
+      qualityMode = id;
+      high = id !== 'eco';
+      slowFrames = 0;
+      resize();
+    }
+    try { localStorage.setItem(qualityKey, id); } catch {}
+  };
+}
 $('panel').oncancel = (e) => {
   e.preventDefault();
   toggleMenu(false);

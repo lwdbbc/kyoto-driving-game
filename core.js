@@ -537,6 +537,7 @@ const envMaps = {
     lanternDots: true,
   }),
 };
+let globalReflections = true;
 let environment = envMaps.day;
 if (pmremGen) pmremGen.dispose();
 if (context) {
@@ -546,7 +547,7 @@ if (context) {
 function setEnvironmentMood(mood) {
   const next = envMaps[mood] || envMaps.day;
   environment = next;
-  if (context) scene.environment = next;
+  if (context) scene.environment = globalReflections ? next : null;
   for (let m of envMaterials) {
     if (!m) continue;
     m.envMap = next;

@@ -291,6 +291,10 @@ h1 {
   flex: 1;
   padding: 13px 6px;
 }
+.quality-row button {
+  padding-inline: clamp(8px, 3vw, 20px);
+  white-space: nowrap;
+}
 .choose .active,
 #resume {
   background: #135047;

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>京都兜风｜鸭川到东山</title>
     <link rel="stylesheet" href="./style.css?v=20261222a" />
-    <link rel="stylesheet" href="./travel.css?v=20261217m" />
+    <link rel="stylesheet" href="./travel.css?v=20261223a" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -95,9 +95,9 @@
             </svg>
             <span>横屏</span>
           </button>
-          <button id="menu" aria-label="暂停和设置" title="暂停和设置 Esc">
+          <button id="menu" aria-label="菜单与画质设置" title="暂停、画质与设置 Esc">
             <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></svg>
-            <span>菜单</span>
+            <span>菜单<small id="menuQuality">画质</small></span>
           </button>
         </nav>
         <button type="button" id="spotBar" aria-label="8 处京都景点实景进度，点击查看路线" title="点击查看 8 处京都实景景点">
@@ -206,7 +206,7 @@
       <button type="button" id="forceLandscape" aria-label="横屏游玩，无需转动手机">横屏游玩<small>无需转动手机，直接进入横版驾驶</small></button>
       <div class="keys">
         <button type="button" id="difficultyBtn" aria-label="选择驾驶难度">难度：标准驾驶</button>
-        <button id="help">旅行菜单</button>
+        <button id="help">菜单 · 画质</button>
         <button id="demo">示范驾驶</button>
       </div>
       <div id="visitStat" class="visit-stat" aria-label="网站访问统计">
@@ -230,6 +230,9 @@
     <dialog id="panel">
       <div class="cap">鸭川到东山　 /　 全程驾驶</div>
       <h1>京都兜风</h1>
+      <div class="choose quality-row">
+        <b id="quality">画质</b><button id="eco">流畅</button><button id="standard">标准</button><button id="high">高清</button>
+      </div>
       <div class="rows">
         <div>
           <span><kbd>W</kbd> 加速</span><span><kbd>S</kbd> 刹车</span>
@@ -241,7 +244,7 @@
           <span><kbd>Q</kbd><kbd>E</kbd> 左右转向灯</span><span><kbd>C</kbd> 切换视角</span>
         </div>
         <div>
-          <span>鼠标拖动看侧窗</span><span><kbd>F</kbd> 视线回正</span>
+          <span>车内拖动看侧窗</span><span><kbd>F</kbd> 车内回正</span>
         </div>
         <div>
           <span><kbd>M</kbd> 声音开关</span><span><kbd>V</kbd> 辅助驾驶</span>
@@ -249,9 +252,6 @@
         <div>
           <span><kbd>Esc</kbd> 行车菜单</span><span><kbd>Space</kbd> 汽车喇叭</span>
         </div>
-      </div>
-      <div class="choose quality-row">
-        <b id="quality">画质</b><button id="eco">流畅</button><button id="standard">标准</button><button id="high">高清</button>
       </div>
       <div class="choose atmos-row">
         <b>氛围</b><button type="button" data-atmos="day" class="active">晴樱</button
@@ -297,10 +297,11 @@
     <script src="./lib/three.min.js"></script>
     <script src="./software.js"></script>
     <script src="./core.js?v=20261222a"></script>
-    <script src="./landscape.js?v=20261217m"></script>
-    <script src="./street.js?v=20261217m"></script>
+    <script src="./scene-details.js?v=20261223a"></script>
+    <script src="./landscape.js?v=20261223a"></script>
+    <script src="./street.js?v=20261223a"></script>
     <script src="./sedan.js?v=20261217m"></script>
-    <script src="./traffic.js?v=20261217m"></script>
+    <script src="./traffic.js?v=20261223a"></script>
     <script src="./audio.js?v=20261222b"></script>
     <script src="./route.js"></script>
     <script src="./prices.js?v=20261217i"></script>
@@ -325,9 +326,9 @@
     <script src="./journal.js?v=20261217g"></script>
     <script src="./navigation.js?v=20261216t"></script>
     <script src="./force-landscape.js?v=20261216q"></script>
-    <script src="./controls.js?v=20261217k"></script>
+    <script src="./controls.js?v=20261223a"></script>
     <script src="./cinema.js?v=20261222c"></script>
-    <script src="./drive.js?v=20261222b"></script>
+    <script src="./drive.js?v=20261223a"></script>
     <script src="./getout.js?v=20261216s"></script>
     <script>
       (function () {

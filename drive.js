@@ -63,6 +63,8 @@ function resize() {
     $(id).setAttribute('aria-pressed', String(id === qualityMode));
     $(id).disabled = !context && id !== 'eco';
   }
+  $('menuQuality').textContent = '画质 ' + $(qualityMode).textContent;
+  sceneDetails.update(qualityMode === 'high', driverCam);
   frames = 0;
   if (paused && context) cinema.draw(driverCam);
 }
@@ -116,6 +118,7 @@ function reset(run = false, begin = 0) {
   }
   beginJourney(state, run, begin);
   external = true;
+  drag = null;
   auto = run;
   keys = {};
   lastHUD = lastDash = '';
@@ -132,9 +135,8 @@ function reset(run = false, begin = 0) {
   $('demo').disabled = state.go;
   if ($('difficultyBtn')) $('difficultyBtn').disabled = state.go;
   if (begin === 3) {
-    yaw = -1.17;
     state.viewGarden = true;
-    flash('青枫庭院 · 按 F 回正，按 W 出发', 2.8);
+    flash('青枫庭院 · 按 W 出发', 2.8);
   }
   if (begin === 2) flash('已停在起倒点 · 按 R 换挡');
   if (run) {
@@ -425,16 +427,16 @@ function engageTurn(p) {
 const touchDrive={axis:0, wheel:false, gas:false, brake:false};
 function mobileAxis(raw,v){
   const t=sat((abs(raw)-.05)/.95);
-  return Math.sign(raw)*pow(t,1.6+.35*sat(abs(v)/13));
+  return Math.sign(raw)*pow(t,1.22+.55*sat(abs(v)/13));
 }
 function rack(angle,target,dt){
   const opposite=angle*target<0;
   if(opposite)target=0;
   const returning=abs(target)<abs(angle);
   const diff=target-angle;
-  const rate=returning?1.38:.83;
+  const rate=returning?1.86:1.26;
   // Round the last few degrees without delaying initial input.
-  const next=toward(angle,target,dt*min(rate,.038+abs(diff)*17));
+  const next=toward(angle,target,dt*min(rate,.052+abs(diff)*23));
   return abs(next-target)<.00012?target:next;
 }
 function step(dt) {
@@ -546,7 +548,7 @@ function step(dt) {
   if(steeringByHand&&!auto){
     p.steer=rack(p.steer,analog*limit,dt);
     if(!analog&&!p.steer)p.returning=false;
-  }else p.steer = toward(p.steer, sat(dest, -limit, limit), dt * (manual ? 1.08 : 1.72));
+  }else p.steer = toward(p.steer, sat(dest, -limit, limit), dt * (manual ? 1.3 : 1.72));
   let da = (p.v / 2.97) * Math.tan(p.steer) * dt;
   p.x -= p.v * sin(p.a + da * 0.5) * dt;
   p.s += p.v * cos(p.a + da * 0.5) * dt;
@@ -664,10 +666,10 @@ function render(audioTime) {
   }
   if (external) {
     // 正对车顶正后方追尾视角（去除斜向偏角，彻底避免贴边行车时镜头被路侧树木遮挡）
-    let a = p.a + yaw;
+    const a = p.a;
     let r = p.x < -130 ? 5.15 : 5.75;
     let backing = p.gear < 0 && -p.x > LOT - 2;
-    cam.position.set(r * sin(a), (backing ? 6.2 : 3.22) + pitch * 2, r * cos(a)).add(root.position);
+    cam.position.set(r * sin(a), backing ? 6.2 : 3.22, r * cos(a)).add(root.position);
     if (backing) cam.position.z = min(cam.position.z, -LOT_S + 14.6);
     if (abs(-p.x - 65) < 20.5 && p.s < 228.5) {
       cam.position.x = sat(cam.position.x, -83.9, -46.1);
@@ -700,6 +702,7 @@ function render(audioTime) {
     cam.fov = mix(cam.fov, targetFov, 0.12);
     cam.updateProjectionMatrix();
   }
+  if (qualityMode === 'high') sceneDetails.update(true, cam);
   cinema.draw(cam);
   if (window._captureArrestSnap) {
     window._captureArrestSnap = false;
@@ -763,6 +766,7 @@ function toggleMenu(value = !paused) {
   keys = {};
   if (paused) {
     $('panel').showModal();
+    $('panel').scrollTop = 0;
     saveTrip();
   } else $('panel').close();
   soundMix(state, paused, external);
@@ -788,6 +792,7 @@ function soundToggle() {
   }
 }
 function cameraToggle() {
+  drag = null;
   external = !external;
   yaw = pitch = 0;
   frames = 0;
@@ -877,6 +882,10 @@ addEventListener('blur', () => {
   if (state.go && !state.finish && !recording && !showingTour && !paused && !trip.ended) toggleMenu(true);
 });
 screenEl.onpointerdown = (e) => {
+  if (external) {
+    if (!recording) audioStart();
+    return;
+  }
   {
     const pt = typeof mapPointerEvent === 'function' ? mapPointerEvent(e) : { x: e.clientX, y: e.clientY };
     drag = [pt.x, pt.y];
@@ -885,10 +894,10 @@ screenEl.onpointerdown = (e) => {
   if (!recording) audioStart();
 };
 screenEl.onpointermove = (e) => {
-  if (!drag) return;
+  if (external || !drag || !screenEl.hasPointerCapture(e.pointerId)) return;
   {
     const pt = typeof mapPointerEvent === 'function' ? mapPointerEvent(e) : { x: e.clientX, y: e.clientY };
-    yaw = sat(yaw - (pt.x - drag[0]) * 0.004, external ? -3.14 : -1.52, external ? 3.14 : 1.52);
+    yaw = sat(yaw - (pt.x - drag[0]) * 0.004, -1.52, 1.52);
     pitch = sat(pitch - (pt.y - drag[1]) * 0.003, -0.38, 0.3);
     drag = [pt.x, pt.y];
   }

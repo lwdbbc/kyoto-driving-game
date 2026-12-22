@@ -478,9 +478,9 @@ for(const [name,kind,code] of [['rimPad','wheel',''],['footGas','gas','KeyW'],['
   const pt=typeof mapPointerEvent==='function'?mapPointerEvent(e):{x:e.clientX,y:e.clientY};
   if(kind==='wheel'){
     const spanSrc=typeof kyotoLogicalSize==='function'?kyotoLogicalSize().w:innerWidth;
-    const distance=h.x-pt.x, span=sat(spanSrc*.095,60,100);
+    const distance=h.x-pt.x, span=sat(spanSrc*.082,54,86);
     // mobileAxis already removes the first 5% of its input.
-    touchDrive.axis=abs(distance)<=4?0:Math.sign(distance)*(.05+.95*sat((abs(distance)-4)/(span-4)));
+    touchDrive.axis=abs(distance)<=2?0:Math.sign(distance)*(.05+.95*sat((abs(distance)-2)/(span-2)));
     return;
   }
   // getBoundingClientRect 已是屏幕坐标；强制横屏时用映射后的点与旋转后的控件矩形比较。

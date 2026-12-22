@@ -1038,6 +1038,7 @@ function tree(g, x, z, h = 8, y = 0.15, far = false, forceKind = '') {
   rod(g, barkMat, [midX, midY - 0.05, midZ], [topX, topY, topZ], h * 0.022, h * 0.011, 6);
   // 近景人行道/河岸树根部补充花岗岩树池石框（植樹桝）+ 树下散落花瓣/枫叶
   if (!far && y >= 0.05) {
+    sceneDetails.planting(g,x,y+.08,z,isSakura ? 1 : isMaple ? 2 : isGinkgo ? 3 : 0);
     box(g, 0x89867d, x, y + 0.03, z, 1.34, 0.08, 1.34);
     box(g, 0x3f3328, x, y + 0.045, z, 1.06, 0.06, 1.06);
     if (isSakura || isMaple || isGinkgo) {

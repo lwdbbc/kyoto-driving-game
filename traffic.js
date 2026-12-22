@@ -186,6 +186,7 @@ function dressMan(p, suit, pants, style = 0, rider = false) {
   }
   bake(torso);
   bake(headGroup);
+  if (!isPolice && !rider) sceneDetails.person(root,torso,headGroup,hair,style,isKimono);
   for (let d of [-1, 1]) {
     let hip = group(pelvis, d * 0.091, -0.014, 0),
       femur = group(hip),

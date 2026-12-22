@@ -40,6 +40,7 @@ function resize() {
   driverCam.updateProjectionMatrix();
   const mode = qualityModes[qualityMode];
   if (context && appliedQuality !== qualityMode) {
+    cinema.reset();
     globalReflections = high;
     scene.environment = high ? environment : null;
     if (high) {
@@ -63,7 +64,7 @@ function resize() {
     $(id).disabled = !context && id !== 'eco';
   }
   frames = 0;
-  if (paused && context) renderer.render(scene, driverCam);
+  if (paused && context) cinema.draw(driverCam);
 }
 function flash(str, sec = 1.85) {
   $('notice').textContent = str;
@@ -137,7 +138,7 @@ function reset(run = false, begin = 0) {
   }
   if (begin === 2) flash('已停在起倒点 · 按 R 换挡');
   if (run) {
-    if (typeof startJapaneseBgm === 'function') startJapaneseBgm(true, false);
+    if (typeof startJapaneseBgm === 'function') startJapaneseBgm(false, false);
     flash('示范驾驶　·　按 W、A、S、D 接管', 3);
   }
   syncModels(0);
@@ -699,7 +700,7 @@ function render(audioTime) {
     cam.fov = mix(cam.fov, targetFov, 0.12);
     cam.updateProjectionMatrix();
   }
-  renderer.render(scene, cam);
+  cinema.draw(cam);
   if (window._captureArrestSnap) {
     window._captureArrestSnap = false;
     try {
@@ -744,7 +745,7 @@ function start() {
     $('help').disabled = true;
     $('demo').disabled = true;
     if ($('difficultyBtn')) $('difficultyBtn').disabled = true;
-    if (!recording && typeof startJapaneseBgm === 'function') startJapaneseBgm(true, true);
+    if (!recording && typeof startJapaneseBgm === 'function') startJapaneseBgm(false, true);
     if (!recording && typeof ATMOS_PRESETS !== 'undefined' && ATMOS_PRESETS[currentAtmos]) {
       setTimeout(() => {
         const cfg = ATMOS_PRESETS[currentAtmos];
@@ -1057,7 +1058,7 @@ function tick(t) {
       else if (shadowRes > 512) {
         applyShadowResolution(512);
         renderer.setPixelRatio(min(devicePixelRatio, 1.15));
-      }
+      } else if (qualityMode === "high") cinema.reduce();
     }
   }
   if (trip.ended) {

@@ -73,7 +73,7 @@ function stopAllAudioNow() {
 function ensureBgmAudio() {
   if (bgmAudio) return bgmAudio;
   bgmAudio = new Audio();
-  bgmAudio.preload = 'metadata';
+  bgmAudio.preload = 'none';
   bgmAudio.loop = false;
   bgmAudio.volume = 0;
 
@@ -113,6 +113,14 @@ function syncBgmUI() {
   }
 }
 
+function playSelectedBgm() {
+  const track = KYOTO_PLAYLIST[bgmTrackIdx];
+  if (!track || !bgmAudio || !shouldPlayBgm()) return;
+  if (bgmAudio.getAttribute('src') !== track.src) bgmAudio.src = track.src;
+  const pending = bgmAudio.play();
+  if (pending) pending.catch(() => {});
+}
+
 function playBgmIndex(idx, announce = true) {
   if (idx < 0 || idx >= KYOTO_PLAYLIST.length) idx = 0;
   bgmTrackIdx = idx;
@@ -124,12 +132,11 @@ function playBgmIndex(idx, announce = true) {
   clearFadeTimer();
   try {
     elAudio.pause();
-    elAudio.src = tr.src;
-    elAudio.currentTime = 0;
+    // Keep a silent selection pending until playback is allowed.
+    if (elAudio.getAttribute('src') === tr.src) elAudio.currentTime = 0;
     elAudio.volume = shouldPlayBgm() ? 0.04 : 0;
     if (shouldPlayBgm()) {
-      const p = elAudio.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      playSelectedBgm();
       let step = 0;
       bgmFadeTimer = setInterval(() => {
         step++;
@@ -191,8 +198,7 @@ function toggleBgmPause() {
     if (bgmTrackIdx < 0) startJapaneseBgm(true, true);
     else if (bgmAudio && shouldPlayBgm()) {
       bgmAudio.volume = bgmTargetVol;
-      const p = bgmAudio.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      playSelectedBgm();
     }
     if (typeof flash === 'function') flash('▶ 已恢复播放背景音乐', 1.6);
   }
@@ -210,8 +216,7 @@ function startJapaneseBgm(randomize = false, announce = false) {
     const elAudio = ensureBgmAudio();
     if (shouldPlayBgm() && elAudio.paused) {
       elAudio.volume = bgmTargetVol;
-      const p = elAudio.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      playSelectedBgm();
     }
     syncBgmUI();
   }
@@ -239,8 +244,7 @@ document.addEventListener('visibilitychange', () => {
     }
     if (bgmAudio && bgmTrackIdx >= 0 && bgmAudio.paused) {
       bgmAudio.volume = bgmTargetVol;
-      const p = bgmAudio.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      playSelectedBgm();
     }
   }
   syncBgmUI();
@@ -267,8 +271,7 @@ function audioStart(ctx) {
     audioReady = ac.state === 'running';
     if (shouldPlayBgm() && bgmAudio && bgmAudio.paused && bgmTrackIdx >= 0) {
       bgmAudio.volume = bgmTargetVol;
-      const p = bgmAudio.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      playSelectedBgm();
     }
     return true;
   }
@@ -304,12 +307,10 @@ function audioStart(ctx) {
   }
   if (!ctx && !muted && !document.hidden) unlockMobileAudio(ac);
   audioReady = ac.state === 'running';
-  if (bgmTrackIdx < 0 && !bgmUserPaused) {
-    startJapaneseBgm(true, false);
-  } else if (shouldPlayBgm() && bgmAudio && bgmAudio.paused) {
+  // AudioContext unlock alone must never start a random download.
+  if (shouldPlayBgm() && bgmAudio && bgmAudio.paused) {
     bgmAudio.volume = bgmTargetVol;
-    const p = bgmAudio.play();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
+    playSelectedBgm();
   }
   return true;
 }
@@ -431,8 +432,7 @@ function soundMix(state, paused, external = false, at) {
       if (!bgmAudio.paused) bgmAudio.pause();
     } else if (bgmTrackIdx >= 0 && bgmAudio.paused) {
       bgmAudio.volume = bgmTargetVol;
-      const p = bgmAudio.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      playSelectedBgm();
     }
   }
   if (!ac) return;

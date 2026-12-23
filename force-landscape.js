@@ -13,7 +13,69 @@
   function forced() {
     return root.classList.contains('force-landscape');
   }
+  // Keep the CSS layout and the renderer on one immutable viewport for a
+  // steering/pedal gesture. Safari toolbar animation may emit visualViewport
+  // resize/scroll while a finger is down; it must not resize the game canvas.
+  let heldViewport = null;
+  const viewportTouches = new Set();
+  const drivingFinger = t => t.target instanceof Element && !!t.target.closest('#rimPad,#footGas,#footBrake');
+  const prevent = e => { if (e.cancelable) e.preventDefault(); };
+  const nonPassive = {capture:true,passive:false};
+  function inScrollableUI(t) {
+    return t.target instanceof Element && !!t.target.closest('dialog[open],#quickKeys:not([hidden]),#getOutAlbum:not([hidden])');
+  }
+  function restoreOrigin() {
+    if (window.scrollX || window.scrollY) window.scrollTo(0,0);
+  }
+  function holdViewport() {
+    if (heldViewport) return;
+    heldViewport = viewportMetrics();
+    root.style.setProperty('--drive-vw', heldViewport.vw+'px');
+    root.style.setProperty('--drive-vh', heldViewport.vh+'px');
+    root.classList.add('drive-viewport-held');
+    restoreOrigin();
+  }
+  function releaseViewport() {
+    viewportTouches.clear();
+    if (!heldViewport) return;
+    const previous = heldViewport;
+    heldViewport = null;
+    root.classList.remove('drive-viewport-held');
+    root.style.removeProperty('--drive-vw');
+    root.style.removeProperty('--drive-vh');
+    restoreOrigin();
+    syncViewportVars();
+    const next=viewportMetrics();
+    if ((next.vw!==previous.vw || next.vh!==previous.vh) && typeof resize === 'function') resize();
+  }
+  // Neutralize native page panning even for a single finger and even if a
+  // subsequent move is retargeted by WebKit. Scrollable menus remain usable.
+  document.addEventListener('touchstart',e=>{
+    for(const t of Array.from(e.changedTouches)) if(drivingFinger(t)) viewportTouches.add(t.identifier);
+    if(viewportTouches.size){holdViewport();prevent(e);}
+  },nonPassive);
+  document.addEventListener('touchmove',e=>{
+    if(viewportTouches.size || Array.from(e.touches).some(t=>!inScrollableUI(t))) {
+      prevent(e);restoreOrigin();
+    }
+  },nonPassive);
+  function endViewport(e){
+    if (!viewportTouches.size) return;
+    const live=new Set(Array.from(e.touches,t=>t.identifier));
+    for(const id of viewportTouches) if(!live.has(id)) viewportTouches.delete(id);
+    if(!viewportTouches.size)releaseViewport();
+  }
+  document.addEventListener('touchend',endViewport,nonPassive);
+  document.addEventListener('touchcancel',endViewport,nonPassive);
+  for (const name of ['gesturestart','gesturechange','gestureend']) document.addEventListener(name,e=>{
+    if (heldViewport || !e.target.closest?.('dialog[open]')) prevent(e);
+  },nonPassive);
+  window.addEventListener('scroll',restoreOrigin,{passive:true});
+  for (const name of ['blur','pagehide','orientationchange']) window.addEventListener(name,releaseViewport);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseViewport()});
+  window.kyotoViewportHeld=()=>!!heldViewport;
   function viewportMetrics() {
+    if(heldViewport)return heldViewport;
     const vv = window.visualViewport;
     const vw = Math.round(Math.max(innerWidth, vv ? vv.width : 0));
     const vh = Math.round(Math.max(innerHeight, vv ? vv.height : 0));
@@ -191,7 +253,7 @@
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', () => {
       syncViewportVars();
-      if (forced() && typeof resize === 'function') resize();
+      if (forced() && !heldViewport && typeof resize === 'function') resize();
     });
     window.visualViewport.addEventListener('scroll', syncViewportVars);
   }

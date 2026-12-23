@@ -884,6 +884,7 @@ addEventListener('blur', () => {
   drag = null;
 });
 screenEl.onpointerdown = (e) => {
+  if (phoneGestureActive()) return;
   if (external) {
     if (!recording) audioStart();
     return;
@@ -896,7 +897,7 @@ screenEl.onpointerdown = (e) => {
   if (!recording) audioStart();
 };
 screenEl.onpointermove = (e) => {
-  if (external || !drag || !screenEl.hasPointerCapture(e.pointerId)) return;
+  if (phoneGestureActive() || external || !drag || !screenEl.hasPointerCapture(e.pointerId)) return;
   {
     const pt = typeof mapPointerEvent === 'function' ? mapPointerEvent(e) : { x: e.clientX, y: e.clientY };
     yaw = sat(yaw - (pt.x - drag[0]) * 0.004, -1.52, 1.52);
@@ -1093,7 +1094,7 @@ $('panel').oncancel = (e) => {
   e.preventDefault();
   toggleMenu(false);
 };
-addEventListener('resize', resize);
+addEventListener('resize', () => { if(!window.kyotoViewportHeld?.()) resize(); });
 function advance(duration) {
   let n = Math.ceil(duration * 100);
   for (let i = 0; i < n; i++) step(duration / n);

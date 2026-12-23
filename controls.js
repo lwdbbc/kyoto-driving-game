@@ -491,8 +491,20 @@ function movePhone(id,e){
 for(const [name,kind,code] of phoneControls){
   const node=el(name);
   node.oncontextmenu=e=>e.preventDefault();
+  // Direct non-passive listeners on each contact surface: WebKit can run
+  // its default action before delegated bubbling handlers. The capture
+  // handler below still owns input and reconciles all touch identifiers.
+  if(nativeTouch)for(const name of ['touchstart','touchmove','touchend'])
+    node.addEventListener(name,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+  node.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()},true);
   node.onpointerdown=e=>{
-    if(nativeTouch && e.pointerType==='touch')return;
+    if(nativeTouch && e.pointerType==='touch'){
+      // Capture the native pointer as well, so it cannot become a camera
+      // gesture or a menu tap while Touch Events own steering.
+      if(e.cancelable)e.preventDefault();
+      try{node.setPointerCapture(e.pointerId)}catch{}
+      return;
+    }
     if(e.button!==0 || !phoneAllowed(kind))return;
     e.preventDefault();
     try {node.setPointerCapture(e.pointerId);} catch {}
@@ -568,3 +580,39 @@ for(const ev of ['blur','pagehide','orientationchange'])addEventListener(ev,rese
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetPhoneInput()});
 document.addEventListener('gesturestart',e=>{if(!e.target.closest('dialog'))e.preventDefault()},{passive:false});
 new MutationObserver(()=>{if(document.querySelector('dialog[open]'))clearPhone()}).observe(document.body,{attributes:true,attributeFilter:['open'],subtree:true});
+
+// Optional on-device evidence, enabled only by ?touchdebug=1.
+// Counts real input; does not simulate or certify a test.
+if(new URLSearchParams(location.search).get('touchdebug')==='1'){
+  const hud=document.createElement('div');
+  hud.id='touchDebug';
+  hud.setAttribute('aria-hidden','true');
+  Object.assign(hud.style,{position:'fixed',top:'42%',left:'50%',transform:'translate(-50%,-50%)',
+    zIndex:'90',font:'11px monospace',lineHeight:'1.4',padding:'5px 8px',whiteSpace:'pre',
+    background:'#071a18d9',color:'#e8fff1',borderRadius:'5px',pointerEvents:'none'});
+  document.body.append(hud);
+  let baseline=null,started=0,heldMS=0,drift=0,menus=0,prevMenu=false,moves=0,uncancelled=0;
+  const metrics=()=>{
+    const r=el('view').getBoundingClientRect(),v=window.visualViewport;
+    return [r.x,r.y,r.width,r.height,scrollX,scrollY,v?.offsetLeft||0,v?.offsetTop||0,(v?.scale||1)*100];
+  };
+  // Diagnostic is attached after the native handlers, so defaultPrevented
+  // reports what actually happened to the incoming touch.
+  document.addEventListener('touchmove',e=>{
+    if(touchLocks.size){moves++;if(!e.defaultPrevented)uncancelled++;}
+  },{passive:true});
+  function sampleTouch(){
+    const now=performance.now(),wheel=touchDrive.wheel;
+    if(wheel&&!baseline){baseline=metrics();started=now;}
+    if(baseline){
+      const a=metrics();drift=Math.max(drift,...a.map((v,i)=>Math.abs(v-baseline[i])));
+      if(!wheel){heldMS+=now-started;baseline=null;}
+    }
+    const menu=!!document.querySelector('dialog[open]');
+    if(menu&&!prevMenu&&wheel)menus++;
+    prevMenu=menu;
+    hud.textContent='单手方向盘验收记录\n累计滑动 '+((heldMS+(baseline?now-started:0))/1000).toFixed(1)+' 秒 · '+moves+' 次移动\n视口最大位移 '+drift.toFixed(1)+' px · 未拦截 '+uncancelled+'\n滑动中弹窗 '+menus+' 次 · '+(wheel?'正在锁定':'未触摸');
+    requestAnimationFrame(sampleTouch);
+  }
+  requestAnimationFrame(sampleTouch);
+}

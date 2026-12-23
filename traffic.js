@@ -37,7 +37,7 @@ for (let d of [-1, 1]) {
   }
 }
 bake(hardware);
-function dressMan(p, suit, pants, style = 0, rider = false) {
+function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
   let root = group(p),
     pelvis = group(root, 0, 0.938, 0),
     upper = group(pelvis),
@@ -186,7 +186,7 @@ function dressMan(p, suit, pants, style = 0, rider = false) {
   }
   bake(torso);
   bake(headGroup);
-  if (!isPolice && !rider) sceneDetails.person(root,torso,headGroup,hair,style,isKimono);
+  if (!isPolice && !rider) sceneDetails.person(root,torso,headGroup,hair,style,isKimono,demo);
   for (let d of [-1, 1]) {
     let hip = group(pelvis, d * 0.091, -0.014, 0),
       femur = group(hip),
@@ -260,7 +260,7 @@ function dressMan(p, suit, pants, style = 0, rider = false) {
   let walk = (phase, motion = 1) => {
     // 真实仿生步行运动学：重心双峰起伏 + 左右移胯 + 肩胯反向扭转 + 稳头微倾 + 足跟着地/蹬地踝关节滚动
     const m = sat(motion, 0, 1);
-    const stepLength = isKimono ? 0.34 : 0.56;
+    const stepLength = isKimono ? 0.34 : demo ? 0.54 : 0.56;
     const bounce = (isKimono ? 0.024 : 0.042) * m;
     let b = 0.924 - bounce * pow(cos(phase), 2);
     pelvis.position.y = b;
@@ -308,7 +308,7 @@ function dressMan(p, suit, pants, style = 0, rider = false) {
         l.elbow.rotation.x = 0.92 + 0.05 * m * sin(t);
       } else {
         const armAmp = isKimono ? 0.2 : 0.48;
-        const swing = -m * armAmp * cos(t);
+        const swing = -m * armAmp * cos(demo ? t-.13 : t);
         l.shoulder.rotation.x = swing;
         l.shoulder.rotation.z = l.d * (isKimono ? 0.075 : 0.105);
         // 向前摆臂时肘部弯曲更明显，向后摆臂时自然舒展
@@ -500,7 +500,8 @@ for (let i = 0; i < 7; i++) {
   const [topC, botC] = isKimono
     ? kimonoPalettes[(i / 2) % kimonoPalettes.length]
     : [pick([0x916948, 0xd7d4b4, 0xf5efcd, 0x698794]), 0x303739];
-  let m = dressMan(scene, topC, botC, isKimono ? 4 : i % 4);
+  let m = dressMan(scene, topC, botC, isKimono ? 4 : i % 4, false, true);
+  if (context) sceneDetails.portrait(m,i,isKimono,topC);
   const side = i % 2 ? 1 : -1;
   const x0 = side * 6.48;
   const s0 = 168 + i * 7.2;
@@ -700,6 +701,14 @@ function setTraffic(elapsed, clock) {
     const vis = Math.hypot(pItem.x0 - state.x, pItem.s0 - state.s) < 48;
     m.root.visible = vis;
     if (!vis) return;
+    const detailed = qualityMode === 'high' && Math.abs(pItem.s0-state.s)<30;
+    if (pItem.detailed !== detailed) {
+      pItem.detailed = detailed;
+      const height = [.95,1.04,.99,1.07,1.02,.98,.94][i];
+      m.root.scale.set(detailed ? .93+.045*(i%4) : 1, detailed ? height : 1, 1);
+      m.root.traverse(o=>{ if (o.isMesh && !o.material.transparent) o.castShadow = detailed; });
+      if (context) renderer.shadowMap.needsUpdate = true;
+    }
     let curX = pItem.x0,
       curS = pItem.s0;
     if (pItem.stroll) {
@@ -713,7 +722,7 @@ function setTraffic(elapsed, clock) {
       const ds = curS - pItem.lastS;
       pItem.lastS = curS;
       const speed = dt > 0.001 ? abs(ds) / dt : 0;
-      const strideLen = pItem.isKimono ? 0.68 : 1.08;
+      const strideLen = (pItem.isKimono ? 0.68 : 1.08) * m.root.scale.y;
       pItem.walkPhase += (abs(ds) * tau) / strideLen;
       m.root.position.set(curX, 0.162, -curS);
       const velSign = cos(ph);
@@ -1139,7 +1148,8 @@ function updateSunShadow(p, force = false) {
   const moved = Math.hypot(tx - shadowAnchor.x, tz - shadowAnchor.z);
   const moving = abs(p.v || 0) > 0.12;
   const stride = _isCoarsePointer ? 6 : 3;
-  if (!force && moved < 2.2 && (!moving || typeof frames === 'undefined' || frames % stride !== 0)) return;
+  const walkersNearby = qualityMode === 'high' && p.s>148 && p.s<231 && abs(p.x)<18;
+  if (!force && !(walkersNearby && frames % (stride*2) === 0) && moved < 2.2 && (!moving || typeof frames === 'undefined' || frames % stride !== 0)) return;
   shadowAnchor = { x: tx, z: tz };
   sun.target.position.set(tx, ty, tz);
   sun.position.set(tx + sunOffset.x, ty + sunOffset.y, tz + sunOffset.z);

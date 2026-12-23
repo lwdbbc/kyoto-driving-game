@@ -703,6 +703,7 @@ function shop(g, x, z, ry, w, idx, detail) {
     [name, tag, fabric, wall, hasAwning] = businesses[idx % businesses.length],
     h = rand(5.55, 6.75);
   sceneDetails.facade(g,x,z,ry,w,idx);
+  sceneDetails.storefront(g,x,z,ry,w,idx % businesses.length);
   box(b, wallMat(wall), 0, (h + 3.38) * 0.5, -4, w, h - 3.38, 8);
   // 下层木质腰板与墙裙明暗层次
   box(b, 0x4d382b, 0, 1.78, -6, w, 3.55, 1);

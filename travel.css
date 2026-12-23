@@ -2320,3 +2320,18 @@ nav button#menu {
     min-width: 30px;
   }
 }
+
+#menu, #help, #closeSettings { touch-action: manipulation; }
+#panel #closeSettings {
+  float: right;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 0 16px;
+  height: 44px;
+  border-radius: 12px;
+  background: #124e43;
+  color: #fff;
+  font-size: 16px;
+  font-weight: bold;
+}

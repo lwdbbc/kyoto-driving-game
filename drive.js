@@ -760,7 +760,7 @@ function start() {
     }
   }
 }
-function toggleMenu(value = !paused) {
+function toggleMenu(value) {
   if (value === paused) return;
   paused = value;
   keys = {};
@@ -823,7 +823,7 @@ addEventListener('keydown', (e) => {
   if (travelKey(e)) return;
   if (k === 'Escape') {
     e.preventDefault();
-    toggleMenu();
+    if ($('panel').open) toggleMenu(false);
     return;
   }
   if (paused) return;
@@ -879,7 +879,7 @@ addEventListener('keyup', (e) => (keys[e.code] = false));
 addEventListener('blur', () => {
   releaseDriveKeys();
   keys = {};
-  if (state.go && !state.finish && !recording && !showingTour && !paused && !trip.ended) toggleMenu(true);
+  drag = null;
 });
 screenEl.onpointerdown = (e) => {
   if (external) {
@@ -907,7 +907,54 @@ screenEl.oncontextmenu = (e) => e.preventDefault();
 screenEl.ondblclick = () => {
   yaw = pitch = 0;
 };
-$('menu').onclick = $('help').onclick = () => toggleMenu(true);
+// Only an uninterrupted tap that begins and ends on the same button opens settings.
+// Ignore delayed compatibility clicks, including those retargeted after a drag.
+function bindSettings(buttons) {
+  let tap = null;
+  const down = new Set();
+  const clear = () => { tap = null; down.clear(); };
+  const inside = (e,b) => {
+    const r = b.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right &&
+      e.clientY >= r.top && e.clientY <= r.bottom;
+  };
+  const valid = e => tap && e.pointerId === tap.id && !tap.button.disabled &&
+    Math.hypot(e.clientX-tap.x,e.clientY-tap.y) <= 9 && inside(e,tap.button);
+  addEventListener('pointerdown', e => {
+    down.add(e.pointerId);
+    tap = null;
+    const button = buttons.find(b => b.contains(e.target));
+    if (!button || paused || document.hidden || button.disabled || !e.isPrimary || e.button !== 0 ||
+        down.size !== 1 || !inside(e,button)) return;
+    tap = {button,id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp};
+  },true);
+  addEventListener('pointermove', e => {
+    if (tap && !valid(e)) tap = null;
+  },true);
+  addEventListener('pointercancel', e => { down.delete(e.pointerId); tap = null; },true);
+  addEventListener('pointerup', e => {
+    down.delete(e.pointerId);
+    const open = valid(e) && !down.size && e.timeStamp-tap.time < 650 &&
+      tap.button.contains(e.target);
+    tap = null;
+    if (open) toggleMenu(true);
+  },true);
+  for (const b of buttons) {
+    b.onkeydown = e => {
+      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      if (e.target !== b || document.activeElement !== b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && !down.size) toggleMenu(true);
+    };
+    b.onclick = e => e.preventDefault();
+  }
+  addEventListener('blur',clear);
+  addEventListener('pagehide',clear);
+  document.addEventListener('visibilitychange',clear);
+}
+bindSettings([$('menu'),$('help')]);
+$('closeSettings').onclick = () => toggleMenu(false);
 $('sound').onclick = soundToggle;
 $('camera').onclick = cameraToggle;
 if ($('assistBtn')) $('assistBtn').onclick = assistToggle;
@@ -1057,6 +1104,7 @@ function tick(t) {
   let dt = sat((t - prev) / 1000, 0, context ? 0.124 : 0.22);
   lastFrameDt = dt;
   prev = t;
+  if (document.hidden) { requestAnimationFrame(tick); return; }
   // 手机/低配掉帧时优先降低阴影贴图分辨率与像素比，不删场景内容
   if (context && high && !paused && state?.go) {
     if (dt > 0.048) slowFrames++;

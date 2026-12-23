@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>京都兜风｜鸭川到东山</title>
     <link rel="stylesheet" href="./style.css?v=20261222a" />
-    <link rel="stylesheet" href="./travel.css?v=20261223a" />
+    <link rel="stylesheet" href="./travel.css?v=20261223b" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -95,7 +95,7 @@
             </svg>
             <span>横屏</span>
           </button>
-          <button id="menu" aria-label="菜单与画质设置" title="暂停、画质与设置 Esc">
+          <button id="menu" aria-label="菜单与画质设置" title="菜单与画质设置">
             <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></svg>
             <span>菜单<small id="menuQuality">画质</small></span>
           </button>
@@ -228,6 +228,7 @@
       <strong>已倒车入位</strong><span id="results"></span><button id="again">重新出发</button>
     </div>
     <dialog id="panel">
+      <button id="closeSettings" type="button" autofocus>关闭 ×</button>
       <div class="cap">鸭川到东山　 /　 全程驾驶</div>
       <h1>京都兜风</h1>
       <div class="choose quality-row">
@@ -250,7 +251,7 @@
           <span><kbd>M</kbd> 声音开关</span><span><kbd>V</kbd> 辅助驾驶</span>
         </div>
         <div>
-          <span><kbd>Esc</kbd> 行车菜单</span><span><kbd>Space</kbd> 汽车喇叭</span>
+          <span><kbd>Esc</kbd> 关闭菜单</span><span><kbd>Space</kbd> 汽车喇叭</span>
         </div>
       </div>
       <div class="choose atmos-row">
@@ -297,11 +298,11 @@
     <script src="./lib/three.min.js"></script>
     <script src="./software.js"></script>
     <script src="./core.js?v=20261222a"></script>
-    <script src="./scene-details.js?v=20261223a"></script>
+    <script src="./scene-details.js?v=20261223b"></script>
     <script src="./landscape.js?v=20261223a"></script>
-    <script src="./street.js?v=20261223a"></script>
+    <script src="./street.js?v=20261223b"></script>
     <script src="./sedan.js?v=20261217m"></script>
-    <script src="./traffic.js?v=20261223a"></script>
+    <script src="./traffic.js?v=20261223b"></script>
     <script src="./audio.js?v=20261222b"></script>
     <script src="./route.js"></script>
     <script src="./prices.js?v=20261217i"></script>
@@ -328,7 +329,7 @@
     <script src="./force-landscape.js?v=20261216q"></script>
     <script src="./controls.js?v=20261223a"></script>
     <script src="./cinema.js?v=20261222c"></script>
-    <script src="./drive.js?v=20261223a"></script>
+    <script src="./drive.js?v=20261223b"></script>
     <script src="./getout.js?v=20261216s"></script>
     <script>
       (function () {

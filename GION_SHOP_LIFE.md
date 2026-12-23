@@ -1,0 +1,19 @@
+# Gion commercial storefronts — revision 4
+Base branch tested independently against `cfc67c336d48519068fc44a12b4f90eb65a61638`. No changes to driving physics, player exterior/interior, wheel controls or production. The module is high-only and only decorates Gion pilot shops (s=161–224).
+
+## Retail detail and mobile LOD
+- Eight business schemes match the existing two facade atlases: tearoom, handmade ceramics, ramen, indigo textile, Kyoto pottery, Uji tea, wagashi sweets, and sake.
+- Near each storefront is an approximately 0.51 m deep outer three-shelf cabinet (about 0.36 m exposed display recess): actual 3D planks, timber frame, several rows of 3D goods suited to each shop category, real glass front, and warm practical light strip. Product images are the recessed backing behind the separately modeled shelf/stock. A second approximately 0.42 m deep framed window enclosure (about 0.21 m exposed recess) features a photo-style fictional occupied interior, a physical sill/counter and glazing.
+- Each store has independent fabric noren panels (slightly folded geometry), Japanese-category menu/sign board, a planted flower box and two slightly enlarged, proportional ribbed paper lanterns. Local coordinates keep the negative-X doorway clear, with display cases at +0.245 storefront width and road-facing local z around 0.76–1.05. They do not extend onto the existing pedestrian centerline.
+- Actual merchandise and interior/window detail is visible within 19 m (22 m hysteresis), lanterns within 29 m (32 m hysteresis), and the base near/mid/far facades remain outside those ranges. Each static group is batched by material; there are no per-item animation updates.
+- At sunset and dusk, baked photo practical lights, emissive surfaces, actual lantern shapes and additive low-opacity warm sidewalk spill provide visible directional-looking warmth. These are **not** hundreds of real-time lights or physically simulated global illumination. They preserve mobile performance more conservatively. No changes to the existing world lighting or weather presets.
+- All assets are local relative URLs. A missing artwork falls back to dark timber backing and the actual merchandise remains; standard/eco continues to use existing art. No telemetry, network requests, game economy or collision edits.
+
+## Provenance
+- `assets/gion/merchant-display.webp`: original AI-generated photoreal-style artwork, consisting of eight product display shelves (tea, ceramic pottery, ramen samples, fabric, Kyoto pottery, Uji tea, wagashi sweets, sake). Not pictures of the actual shops in Kyoto.
+- `assets/gion/shop-interior-life.webp`: original AI-generated photoreal-style artwork, consisting of four occupied fictional Japanese shop interiors (tea room, ramen counter, pottery retail, indigo textiles). All depicted adults are generated fictional people, not a scan/recording and not interactive. These two image assets belong to the generated game art; no third-party stock photos or private materials added.
+- Physical fixtures and goods (wood joinery, shelves, labels, ceramic shapes, lighting, textiles, plants, signs) are locally authored geometry and generated canvas patterns; previous CC0 building/vegetation/people licenses remain in `assets/gion/ASSET-SOURCES.md`.
+- The shop windows use a 2.5D hybrid: tangible front frame, glass, counter and goods with a generated image of deeper occupied room. They are not fully traversable 3D interiors or a promise of cinema realism.
+
+## Internal and iPhone check
+Check the actual high-mode pilot after the two art textures are loaded. Compare same position/daylight first, then sunset. Look for the independent 3D merchandise case, separate recessed occupied window, door gaps and lights. Standard mode must hide all new fixtures, and no WebGL context loss. Physical iPhone acceptance still includes user steering, frames/heat/loading and visible quality; desktop screenshots/metrics are supporting evidence only.

@@ -381,6 +381,7 @@ const gionPilot = (() => {
     // A modest emissive entry lamp and physical, double-sided shop sign,
     // independent of the baked and authored building texture.
     sign(rec,target);
+    gionShopLife.decorate(rec,target);
     rec.near=target;shopPosition(rec,target);
   }
   function buildFarShop(rec){
@@ -511,10 +512,13 @@ const gionPilot = (() => {
     // Begin downloading from the river approach when high is selected.
     if(enabled&&cam&&cam.position.z<30&&cam.position.z>-300&&abs(cam.position.x)<60)preload();
     for(const rec of shops)updateShop(rec,active,cam);
+    gionShopLife.update(active,cam);
     for(const rec of trees)updateTree(rec,active,cam);
     for(const rec of actors)updateActor(rec,active,cam);
     updateCoach(enabled);
     updateVisitors(active,cam);
+    gionCrowd.update(active,cam,loaded);
+    state.crowd=gionCrowd.stats;
     updateSkyline(active);
     updateStreetDetail(active);
     if(ground){
@@ -540,16 +544,17 @@ const gionPilot = (() => {
     state.ground=!!ground?.visible;
     state.errors=loadErrors;
     state.closeHighActors=actors.filter(a=>a.active&&a.selected?.endsWith('-hi')).length;
+    state.shopLife={...gionShopLife.state};
     state.photoTrees=trees.filter(t=>t.active&&t.leafPhoto).length;
     state.photoShops=shops.filter(s=>s.active==='near'&&s.nearPhoto||s.active==='far'&&s.farPhoto).length;
     for(const m of [facadeMat,photoMat2])if(m)m.emissiveIntensity=currentAtmos==='dusk'?.24:currentAtmos==='rain'?.14:.095;
     const good=[...loaded.keys()].filter(k=>!k.endsWith('-hi')).length+[...baked.values()].filter(a=>a.ready).length+(ground?1:0)+(facadeAtlas?1:0)+(photoAtlas2?1:0)+(leafAtlas?1:0)+(skylineTexture?1:0)+visitorMaps.size;
-    state.ready=good===23;
+    state.ready=good===23&&gionCrowd.stats.ready&&gionShopLife.state.ready;
     const badge=document.getElementById('gionPilotStatus');
     if(badge){
       const here=active&&cam.position.z<-135&&cam.position.z>-240;
       badge.hidden=!here;
-      const msg=state.ready?'高清示范街 · 资源已就绪':loadErrors?'高清示范街 · 部分资源回退':'高清示范街 · 加载 '+good+'/23';
+      const msg=state.ready?'高清示范街 · 资源已就绪':loadErrors||gionCrowd.stats.errors||gionShopLife.state.errors?'高清示范街 · 部分资源回退':good===23?'高清示范街 · 人群商店加载中':'高清示范街 · 加载 '+good+'/23';
       if(here&&badge.textContent!==msg)badge.textContent=msg;
     }
   }

@@ -258,59 +258,92 @@ const gionShopLife=(()=>{
       m.receiveShadow=!m.material.transparent;
     }
   }
-  function decorate(rec,target){
-    // A photo-enabled near facade is guaranteed by gionPilot before the
-    // detail module adds recesses; never cover the original fallback.
-    if(!context||!rec.nearPhoto)return;
-    artLoad();
-    const prior=entries.get(rec);
-    if(prior){
-      for(const g of [prior.details,prior.lamps])g.traverse(o=>{if(o.isMesh&&o.geometry)o.geometry.dispose()});
+  // Standalone shopfronts: active from the bridge, not gated by a
+  // near-GLB swap. Category signs project out toward approaching drivers.
+  // Everything static is baked across the demonstration street.
+  const registered=[],signColors=['#3d6345','#304e72','#8b3425','#263c5d','#9b6b36','#52794f','#914851','#714333'];
+  let streetLayer=null,signAtlas=null,clothAtlas=null;
+  function labelAtlas(noren=false){
+    const map=texture(canvas(1024,512,(a,w,h)=>{
+      for(let id=0;id<8;id++){
+        const x=id%4*256,y=Math.floor(id/4)*256,t=types[id];
+        a.fillStyle=signColors[id];a.fillRect(x,y,256,256);
+        a.strokeStyle='#e7cea3';a.lineWidth=4;a.strokeRect(x+12,y+12,232,232);
+        a.fillStyle='#fff0d3';a.textAlign='center';a.textBaseline='middle';
+        if(noren){a.font='bold 44px serif';a.fillText(t.noren,x+128,y+121);}
+        else{
+          a.font='bold 50px serif';
+          for(const [j,ch] of [...t.name].entries())a.fillText(ch,x+128,y+31+j*40);
+        }
+        a.font='15px serif';a.fillText('KYOTO',x+128,y+238);
+      }
+    }));
+    return materialStd(0xffffff,.85,{map,emissive:0xffdfbc,emissiveMap:map,emissiveIntensity:.14});
+  }
+  function register(rec){registered.push(rec);}
+  function decorate(){} // compatibility with the former near facade hook
+  function buildStreet(){
+    if(streetLayer||!registered.length)return;
+    streetLayer=group(scene);streetLayer.name='gion-shop-life-r6';
+    signAtlas=labelAtlas();clothAtlas=labelAtlas(true);
+    const labels=[0,1,2,3,4,5,6,7];
+    for(const rec of registered){
+      const bay=group(streetLayer,rec.x,0,rec.z,rec.angle);
+      const id=labels[(Math.floor((-rec.z-161)/7.79)+(rec.x>0?3:0))%8],w=rec.w;
+      const sx=w*.28, wx=-w*.06, ww=w*.30;
+      // Physical display boxes in front of the old facade, not behind its
+      // opaque photo/mesh. Preserve the left-hand entrance aisle.
+      box(bay,mats.wood,sx,1.19,1.02,ww,1.89,.45);
+      atlasPlane(bay,mats.backing,sx,1.27,1.265,ww-.12,1.64,id,4,2);
+      box(bay,mats.lightWood,sx,.39,1.28,ww+.10,.10,.12);
+      box(bay,mats.lightWood,sx,2.13,1.27,ww+.10,.10,.11);
+      for(const v of [-1,1])box(bay,mats.lightWood,sx+v*(ww*.5-.035),1.25,1.28,.075,1.72,.10);
+      for(const y of [.82,1.32,1.79])box(bay,mats.dark,sx,y,1.30,ww-.10,.037,.075);
+      // Window seat / customer image lit warm inside, with frame at true depth.
+      box(bay,mats.dark,wx,1.36,.99,ww,1.83,.39);
+      atlasPlane(bay,mats.interior,wx,1.36,1.20,ww-.12,1.66,types[id].interior,2,2);
+      for(const x of [wx-ww*.48,wx+ww*.48])box(bay,mats.lightWood,x,1.36,1.24,.075,1.75,.10);
+      box(bay,mats.dark,wx,1.36,1.24,.04,1.70,.065);
+      for(const y of [.52,2.20])box(bay,mats.lightWood,wx,y,1.24,ww,.075,.15);
+      box(bay,mats.wood,wx,.54,1.33,ww+.06,.095,.21);
+      // Differing banners: some fabric awnings, some broad Japanese-style
+      // noren. In all cases large projecting vertical sign readable along road.
+      const nx=-w*.33;
+      atlasPlane(bay,clothAtlas,nx,2.36,1.34,2.06,.62,id,4,2);
+      rod(bay,mats.wood,[nx-1.12,2.70,1.34],[nx+1.12,2.70,1.34],.032,.032,8);
+      const px=(id%2?1:-1)*w*.42;
+      box(bay,mats.wood,px,3.20,1.69,.14,1.69,.81);
+      for(const v of [-1,1]){
+        const m=atlasPlane(bay,signAtlas,px+v*.079,3.20,1.69,.73,1.56,id,4,2);
+        m.rotation.y=v*Math.PI/2;
+      }
+      rod(bay,mats.wood,[px,4.14,.50],[px,4.14,2.16],.035,.035,8);
+      for(let k=0;k<(id===2||id===6?4:2);k++){
+        const lx=-w*.40+k*(id===2||id===6?.82:2.30);
+        lantern(bay,lx,2.88,1.49,id===2||id===6,1.55);
+      }
+      // A real open door remains; flower boxes are tight against the front.
+      if(id!==2&&id!==6)planter(bay,id,w*.43,1.32);
+      if(id===0||id===2||id===6||id===7)menuBoard(bay,id,-w*.32,1.38);
+      entries.set(rec,{id});
     }
-    const id=(rec.nearPhoto==='v2'?0:4)+(rec.variant%4);
-    const details=new T.Group(),lamps=new T.Group(),spill=new T.Group();
-    target.add(details,lamps,spill);
-    const w=rec.w-.25,caseW=Math.min(w*.38,1.95);
-    makeCase(details,id,caseW,w*.245);
-    // One independently framed recess for the seated/browsing customers
-    // next to the merchandise cabinet; preserve the negative-x door aisle.
-    makeInteriorWindow(details,id,Math.min(w*.18,1.30),-w*.04);
-    makeNoren(details,id,Math.min(w*.28,1.70),-w*.275);
-    menuBoard(details,id,-w*.40,1.05);
-    planter(details,id,w*.43,1.10);
-    lantern(lamps,-w*.115,2.15,1.02,id===2||id===6,1.17);
-    lantern(lamps,w*.39,2.14,1.04,id===7||id===2,.92);
-    // Low-cost warm glow cast onto sidewalk only; real fixture geometry
-    // and baked spill are separate, no expensive bank of point lights.
-    floor(spill,mats.lightSpill,w*.15,.179,1.12,w*.77,1.12);
-    finishGroup(details,true);finishGroup(lamps,true);
-    details.visible=lamps.visible=spill.visible=false;
-    entries.set(rec,{details,lamps,spill,id});
-    renderer.shadowMap.needsUpdate=true;
+    finishGroup(streetLayer,false);streetLayer.visible=false;
   }
   function update(active,cam){
-    if(!mats){state.activeShops=state.litShops=state.displayCases=state.interiorWindows=0;return;}
+    if(active){artLoad();buildStreet();}
+    if(!mats||!streetLayer)return;
     const now=typeof currentAtmos==='string'?currentAtmos:'day';
     if(now!==weather){
       weather=now;
       const night=now==='dusk',sunset=now==='sunset',rain=now==='rain';
-      const em=night?.78:sunset?.42:rain?.27:.18;
+      const em=night?.83:sunset?.56:rain?.30:.27;
       for(const m of [mats.backing,mats.interior])m.emissiveIntensity=em;
-      for(const m of lanternMats)if(m)m.emissiveIntensity=night?2.0:sunset?1.18:rain?.68:.16;
-      mats.warmBar.emissiveIntensity=night?2.2:sunset?1.3:rain?.82:.30;
-      mats.lightSpill.opacity=night?.61:sunset?.42:rain?.25:0;
+      for(const m of lanternMats)if(m)m.emissiveIntensity=night?2:sunset?1.24:rain?.7:.35;
+      for(const m of [signAtlas,clothAtlas])m.emissiveIntensity=night?.66:sunset?.34:.14;
     }
-    let near=0,lit=0,changed=false;
-    for(const [rec,e] of entries){
-      const distance=Math.hypot(cam.position.x-rec.x,cam.position.z-rec.z);
-      const show=!!(active&&rec.active==='near'&&distance<(e.details.visible?22:19));
-      const lamps=!!(active&&rec.active==='near'&&distance<(e.lamps.visible?32:29));
-      if(e.details.visible!==show||e.lamps.visible!==lamps)changed=true;
-      e.details.visible=show;e.lamps.visible=lamps;e.spill.visible=lamps&&mats.lightSpill.opacity>.01;
-      if(show)near++;if(lamps)lit++;
-    }
-    if(changed)renderer.shadowMap.needsUpdate=true;
-    state.activeShops=near;state.litShops=lit;state.displayCases=near;state.interiorWindows=near;
+    streetLayer.visible=!!(active&&cam&&cam.position.z<-87&&cam.position.z>-282);
+    const shown=streetLayer.visible?entries.size:0;
+    state.activeShops=state.litShops=state.displayCases=state.interiorWindows=shown;
   }
-  return {decorate,update,state};
+  return {register,decorate,update,state};
 })();

@@ -7,7 +7,7 @@ const qualityModes = {
 };
 const qualityKey = 'kyoto.graphics.quality';
 const touchDevice = _isCoarsePointer || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-let qualityMode = context && !touchDevice ? 'high' : 'eco';
+let qualityMode = context ? (touchDevice ? 'standard' : 'high') : 'eco';
 try {
   const saved = localStorage.getItem(qualityKey);
   if (context && Object.keys(qualityModes).includes(saved)) qualityMode = saved;
@@ -66,7 +66,7 @@ function resize() {
   $('menuQuality').textContent = '画质 ' + $(qualityMode).textContent;
   sceneDetails.update(qualityMode === 'high', driverCam);
   gionPilot.update(qualityMode === 'high', driverCam);
-  trafficArt.update(qualityMode === 'high',driverCam);
+  trafficArt.update(qualityMode,driverCam);
   frames = 0;
   if (paused && context) cinema.draw(driverCam);
 }
@@ -147,6 +147,7 @@ function reset(run = false, begin = 0) {
   }
   syncModels(0);
   setTraffic(0, -1);
+  if(typeof updateExtraTraffic==='function')updateExtraTraffic(state,0);
 }
 function syncModels(dt) {
   let p = state;
@@ -706,7 +707,8 @@ function render(audioTime) {
   }
   if (qualityMode === 'high') sceneDetails.update(true, cam);
   gionPilot.update(qualityMode === 'high', cam);
-  trafficArt.update(qualityMode === 'high',cam);
+  trafficArt.update(qualityMode,cam);
+  artStatus.update();
   cinema.draw(cam);
   if (window._captureArrestSnap) {
     window._captureArrestSnap = false;
@@ -1163,6 +1165,12 @@ if (typeof pickRandomAtmosphere === 'function') pickRandomAtmosphere(false);
 else if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
 reset();
 render();
-$('loading').hidden = true;
+// Complete one small shared officer decode while the start screen is
+// still covered. A network failure never traps the player on loading.
+if(context){
+  const finishLoading=()=>{$('loading').hidden=true;};
+  const wait=setTimeout(finishLoading,8000);
+  peopleArt.preparePolice().then(()=>{clearTimeout(wait);if(!state.go)render();finishLoading();}).catch(()=>{clearTimeout(wait);finishLoading();});
+}else $('loading').hidden=true;
 journalInit();
 if (!recording) requestAnimationFrame(tick);

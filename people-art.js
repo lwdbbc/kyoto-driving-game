@@ -3,32 +3,32 @@
 // procedural joints remain authoritative for every move, route, collision,
 // look-at and enforcement animation. Fail open to the existing avatars.
 const peopleArt=(()=>{
-  const folder='./assets/people/',actors=[],loaded=new Map(),requested=new Set();
+  const folder='./assets/people/',actors=[],loaded=new Map(),requested=new Set(),jobs=new Map(),completed=new Set();
   const keys=['east-asian-man-head','southeast-asian-man-head','east-asian-woman-head','southeast-asian-woman-head'];
   const bodyKey='policeman-in-light-blue-uniform';
-  const stats={registered:0,policeRegistered:0,heads:0,policeHeads:0,policeBodies:0,errors:0};
-  let policeGeometry=null,policeMaterial=null,capGeometry=null;
-  const point=new T.Vector3();
+  const stats={registered:0,policeRegistered:0,heads:0,policeHeads:0,policeBodies:0,policeReady:false,policePending:0,policeVisibleSwitches:0,errors:0};
+  let policeGeometry=null,policeCutGeometry=null,policeMaterial=null,headFit=null;
+  const point=new T.Vector3(),sphere=new T.Sphere(),frustum=new T.Frustum(),cameraMatrix=new T.Matrix4();
   function load(key){
-    if(requested.has(key)||!T.GLTFLoader)return;requested.add(key);
-    new T.GLTFLoader().loadAsync(folder+key+'.glb?v=1').then(a=>{
+    if(requested.has(key)||!T.GLTFLoader)return jobs.get(key);requested.add(key);
+    const job=new T.GLTFLoader().loadAsync(folder+key+'.glb?v=1').then(a=>{
       a.scene.traverse(o=>{if(o.isMesh){
         o.castShadow=false;o.receiveShadow=true;
         const m=o.material;m.metalness=0;m.roughness=.82;m.envMapIntensity=.12;
         if(m.normalMap)m.normalScale.set(.65,.65);
       }});
       loaded.set(key,a);
-    }).catch(e=>{stats.errors++;console.warn('People art fallback',key,e)});
+    }).catch(e=>{stats.errors++;console.warn('People art fallback',key,e)}).finally(()=>completed.add(key));jobs.set(key,job);return job;
   }
   function register(rec){
     if(!context||rec.demo)return;
     rec.id=actors.length;rec.key=keys[rec.isPolice?rec.id%2:rec.style===1?2:rec.style===4?3:rec.style===2?1:rec.id%2];
     rec.neutral=new Map();
     rec.root.updateWorldMatrix(true,true);
-    const boneNodes=[rec.pelvis,rec.upper,...rec.limbs.flatMap(l=>[l.hip,l.knee,l.foot,l.shoulder,l.elbow])];
+    const boneNodes=[rec.pelvis,rec.upper,rec.head,...rec.limbs.flatMap(l=>[l.hip,l.knee,l.foot,l.shoulder,l.elbow])];
     for(const b of boneNodes)rec.neutral.set(b,{q:b.quaternion.clone(),p:b.position.clone()});
     if(rec.isPolice){
-      rec.originalBody=[];rec.originalCap=rec.head.children.filter(o=>o!==rec.face);
+      rec.originalBody=[];rec.originalCap=rec.head.children.filter(o=>o!==rec.face);rec.legacyVisible=false;rec.padMeshes=[];if(rec.citationPad)rec.citationPad.traverse(o=>{if(o.isMesh)rec.padMeshes.push([o,o.visible]);});
       rec.pelvis.traverse(o=>{
         if(!o.isMesh)return;
         for(let p=o.parent;p&&p!==rec.pelvis;p=p.parent)if(p===rec.head||p===rec.citationPad)return;
@@ -55,9 +55,9 @@ const peopleArt=(()=>{
     return orient;
   }
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
-  // Independent authored body with smooth, explicit skin weights in the
-  // existing avatar coordinate frame. The original neck and peaked cap
-  // remain separate. No animation is replaced by a static sliding figure.
+  // A single continuous full-body officer: retain the authored face,
+  // neck, hat, uniform, hands and shoes as one mesh. No cut-and-paste head,
+  // no mismatched head/body scales, no distance-dependent body swapping.
   function prepBody(){
     if(policeGeometry)return true;
     const a=loaded.get(bodyKey);if(!a)return false;
@@ -65,66 +65,69 @@ const peopleArt=(()=>{
     if(!src)return false;
     src.updateWorldMatrix(true,true);
     const geo=src.geometry.clone();geo.applyMatrix4(src.matrixWorld);
-    geo.computeBoundingBox();const b=geo.boundingBox,scale=1.76/(b.max.y-b.min.y);
+    geo.computeBoundingBox();const b=geo.boundingBox,scale=1.74/(b.max.y-b.min.y);
     const p=geo.attributes.position,n=geo.attributes.normal;
     for(let i=0;i<p.count;i++){
       p.setXYZ(i,-p.getX(i)*scale,(p.getY(i)-b.min.y)*scale,-p.getZ(i)*scale);
       if(n)n.setXYZ(i,-n.getX(i),n.getY(i),-n.getZ(i));
     }
     p.needsUpdate=true;if(n)n.needsUpdate=true;
-    // 0 pelvis, 1 torso; each side is hip/knee/foot/shoulder/elbow.
+    // 0 pelvis, 1 torso; each side is hip/knee/foot/shoulder/elbow;
+    // 12 head: blended collar, rigid cheeks/ears and rigid cap.
     const ids=[],weights=[];
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),ax=Math.abs(x),side=x<0?2:7;
       const mix=new Map();const add=(k,w)=>{if(w>0.0001)mix.set(k,(mix.get(k)||0)+w)};
-      const arm=y>.60?smooth(.185+clamp((1.27-y)*.12,0,.045),.225+clamp((1.27-y)*.12,0,.045),ax):0;
-      const leg=1-smooth(.82,1.00,y),torso=smooth(.88,1.04,y);
+      // Whole head weights, not independent features. At collar the head
+      // blends into torso; shoulders never inherit head motion.
+      const head=smooth(1.395,1.474,y)*(1-smooth(.10,.155,ax)*(1-smooth(1.49,1.55,y)));
+      const arm=(1-head)*(y>.60?smooth(.185+clamp((1.27-y)*.12,0,.045),.225+clamp((1.27-y)*.12,0,.045),ax):0);
+      const body=1-head-arm,leg=1-smooth(.82,1.00,y),torso=smooth(.88,1.04,y);
       const foot=1-smooth(.10,.22,y),knee=1-smooth(.43,.58,y);
-      add(side+2,(1-arm)*leg*foot);add(side+1,(1-arm)*leg*(1-foot)*knee);
-      add(side,(1-arm)*leg*(1-foot)*(1-knee));
-      add(0,(1-arm)*(1-leg)*(1-torso));add(1,(1-arm)*(1-leg)*torso);
+      add(12,head);
+      add(side+2,body*leg*foot);add(side+1,body*leg*(1-foot)*knee);add(side,body*leg*(1-foot)*(1-knee));
+      add(0,body*(1-leg)*(1-torso));add(1,body*(1-leg)*torso);
       const elbow=1-smooth(1.03,1.20,y);add(side+3,arm*(1-elbow));add(side+4,arm*elbow);
       const sorted=[...mix.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4);let sum=sorted.reduce((a,q)=>a+q[1],0)||1;
       for(let j=0;j<4;j++){ids.push(sorted[j]?.[0]??0);weights.push((sorted[j]?.[1]??0)/sum);}
     }
-    const idx=geo.index?geo.index.array:Uint32Array.from({length:p.count},(_,i)=>i),tri=[];
-    // Cut source head/cap above the collar; animate the independent heads
-    // already attached to the original neck. Avoid drawing duplicate heads.
-    for(let i=0;i<idx.length;i+=3){const v=[idx[i],idx[i+1],idx[i+2]];if(v.every(j=>p.getY(j)<1.46||(p.getY(j)<1.51&&Math.abs(p.getX(j))>.09)))tri.push(...v);}
-    const cap=geo.clone(),capTriangles=[];
-    let rgba=null,w=0,h=0;
-    const img=src.material.map?.image;
-    if(img){const c=document.createElement('canvas');c.width=w=img.width;c.height=h=img.height;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);rgba=ctx.getImageData(0,0,w,h).data;}
-    const uv=geo.attributes.uv;
-    function capColor(j){
-      if(!rgba||!uv)return true;
-      const x=clamp(Math.floor(uv.getX(j)*w),0,w-1), y=clamp(Math.floor((src.material.map.flipY?1-uv.getY(j):uv.getY(j))*h),0,h-1),i=(x+y*w)*4;
-      const r=rgba[i],g=rgba[i+1],b=rgba[i+2];
-      return !(r>g+22&&g>b+9&&r>105);
+    // Derive a replacement face envelope from the SAME full-body
+    // anatomy. Retain its exact hat, shoulders and neck collar. The
+    // high-resolution head is permanently mounted to the head joint
+    // before the first visible frame, not selected by range or quality.
+    const frame=new T.Box3(),idx=geo.index?geo.index.array:Uint32Array.from({length:p.count},(_,j)=>j),keep=[];
+    const uv=geo.attributes.uv,img=src.material.map?.image;let rgba=null,w=0,h=0;
+    if(img&&uv){const c=document.createElement('canvas');c.width=w=img.width;c.height=h=img.height;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);rgba=ctx.getImageData(0,0,w,h).data;}
+    function skin(j){
+      if(!rgba)return true;
+      const x=clamp(Math.floor(uv.getX(j)*w),0,w-1), y=clamp(Math.floor((src.material.map.flipY?1-uv.getY(j):uv.getY(j))*h),0,h-1),k=(x+y*w)*4;
+      const r=rgba[k],g=rgba[k+1],b=rgba[k+2];return r>g+18&&g>b+7&&r>95;
     }
-    for(let i=0;i<idx.length;i+=3){const v=[idx[i],idx[i+1],idx[i+2]];
-      const yc=v.reduce((a,j)=>a+p.getY(j),0)/3;
-      if(yc>1.635||(yc>1.575&&v.filter(capColor).length>=2&&v.some(j=>p.getZ(j)<-.035)))capTriangles.push(...v);
+    for(let j=0;j<p.count;j++)if(p.getY(j)>1.43&&p.getY(j)<1.61&&Math.abs(p.getX(j))<.115)frame.expandByPoint(new T.Vector3(p.getX(j),p.getY(j),p.getZ(j)));
+    for(let j=0;j<idx.length;j+=3){
+      const v=[idx[j],idx[j+1],idx[j+2]],y=v.reduce((a,k)=>a+p.getY(k),0)/3,x=v.reduce((a,k)=>a+Math.abs(p.getX(k)),0)/3;
+      const originalFace=y>1.422&&y<1.635&&x<.113;
+      const originalCap=y>1.575&&v.filter(k=>!skin(k)).length>=2&&v.some(k=>p.getZ(k)<-.035);
+      if(!originalFace||originalCap)keep.push(...v);
     }
-    if(capTriangles.length>60){
-      cap.setIndex(capTriangles);const cp=cap.attributes.position;
-      let cb=new T.Box3();for(const j of capTriangles)cb.expandByPoint(new T.Vector3(cp.getX(j),cp.getY(j),cp.getZ(j)));
-      const cs=cb.getSize(new T.Vector3()),cc=cb.getCenter(new T.Vector3());
-      const sx=.225/cs.x,sy=.104/cs.y,sz=.242/cs.z;
-      for(let j=0;j<cp.count;j++)cp.setXYZ(j,(cp.getX(j)-cc.x)*sx,.159+(cp.getY(j)-cb.min.y)*sy,(cp.getZ(j)-cc.z)*sz-.025);
-      cp.needsUpdate=true;cap.boundingSphere=null;cap.boundingBox=null;capGeometry=cap;
+    if(!frame.isEmpty()){
+      const sz=frame.getSize(new T.Vector3()),cc=frame.getCenter(new T.Vector3());
+      headFit={y:1.401,h:.267,x:clamp(sz.x,.147,.18),z:cc.z};
+      policeCutGeometry=geo.clone();policeCutGeometry.setIndex(keep);
     }
-    geo.setIndex(tri);
     geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(ids,4));
     geo.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
     geo.computeBoundingBox();geo.computeBoundingSphere();
+    if(policeCutGeometry){policeCutGeometry.setAttribute('skinIndex',geo.attributes.skinIndex);policeCutGeometry.setAttribute('skinWeight',geo.attributes.skinWeight);policeCutGeometry.computeBoundingBox();policeCutGeometry.computeBoundingSphere();}
     policeGeometry=geo;policeMaterial=src.material.clone();
-    policeMaterial.roughness=.89;policeMaterial.metalness=0;policeMaterial.envMapIntensity=.14;
-    return true;
+    policeMaterial.roughness=.84;policeMaterial.metalness=0;policeMaterial.envMapIntensity=.16;
+    stats.policeReady=true;return true;
   }
   function makeBody(rec){
     if(!prepBody())return null;
-    const skin=new T.SkinnedMesh(policeGeometry,policeMaterial);
+    const faceAsset=loaded.get(keys[rec.id%2])||loaded.get(keys[0]);
+    const detail=!!(faceAsset&&headFit&&policeCutGeometry);
+    const skin=new T.SkinnedMesh(detail?policeCutGeometry:policeGeometry,policeMaterial);
     const bones=[],mapping=[];
     const add=(name,x,y,z,par,org,correct=0)=>{
       const b=new T.Bone();b.name=name;b.position.set(x,y,z);
@@ -139,14 +142,28 @@ const peopleArt=(()=>{
       const hip=add('hip'+d,d*.106,.90,0,0,l.hip);
       const knee=add('knee'+d,d*.125,.465,0,hip,l.knee);
       add('shoe'+d,d*.126,.075,0,knee,l.foot);
-      const sh=add('shoulder'+d,d*.205,1.36,0,1,l.shoulder,-d*.22);
+      const sh=add('shoulder'+d,d*.205,1.36,0,1,l.shoulder,-d*.28);
       add('elbow'+d,d*.335,1.12,0,sh,l.elbow);
     }
+    add('head',0,1.425,0,1,rec.head);
+    if(detail){
+      const obj=faceAsset.scene.clone(true),bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3()),cc=bb.getCenter(new T.Vector3()),sy=headFit.h/sz.y;
+      // Preserve an adult head-to-body relationship, with the source cap
+      // still governing width; neck touches the same collar.
+      const sx=clamp(headFit.x/sz.x,sy*.94,sy*1.10),orient=new T.Group();
+      obj.scale.set(sx,sy,sy);obj.position.set(-cc.x*sx,-bb.min.y*sy,-cc.z*sy);
+      orient.rotation.y=Math.PI;orient.position.set(0,headFit.y-1.425,headFit.z);
+      orient.add(obj);bones[12].add(orient);
+    }
+    // One shared anatomy; subtle natural height variation, never anisotropic head scaling.
+    skin.scale.setScalar([.98,1,1.015,1.025][rec.id%4]);
     skin.frustumCulled=false;skin.castShadow=false;skin.receiveShadow=true;
     rec.root.add(skin);skin.updateWorldMatrix(true,true);skin.bind(new T.Skeleton(bones));
     const duty=label('京 都 府 警','#213c5a','#eaf0ed',260,76,42,'sans-serif');
     plane(bones[1],duty,0,.305,.131,.24,.056);
-    skin.visible=false;return {skin,bones,mapping};
+    let pad=null;
+    if(rec.citationPad){pad=rec.citationPad.clone(true);pad.position.set(.018,-.31,-.065);bones[6].add(pad);pad.visible=false;}
+    skin.visible=false;return {skin,bones,mapping,pad,detail};
   }
   const correction=new T.Quaternion(),axis=new T.Vector3(0,0,1),inverse=new T.Quaternion();
   function poseBody(rec){
@@ -155,43 +172,63 @@ const peopleArt=(()=>{
       const rest=rec.neutral.get(org);
       b.quaternion.copy(org.quaternion).multiply(inverse.copy(rest.q).invert());
       if(correct)b.quaternion.multiply(correction.setFromAxisAngle(axis,correct));
+      if(org===rec.head)b.rotateY(.018*Math.sin((typeof state==='object'?state.time:0)*.72+rec.id));
+      if(org===rec.upper&&Math.abs(rec.upper.rotation.x)<.012)b.rotateZ(.012*Math.sin((typeof state==='object'?state.time:0)*1.05+rec.id));
       if(org===rec.pelvis){b.position.copy(b.userData.origin).add(org.position).sub(rest.p);}
     }
+    if(n.pad)n.pad.visible=!!rec.citationPad?.visible;
     n.skin.updateWorldMatrix(true,true);
   }
   function update(enabled,cam){
     if(!context||!cam)return;
-    stats.heads=stats.policeHeads=stats.policeBodies=0;
+    stats.heads=stats.policeHeads=stats.policeBodies=stats.policePending=0;
+    // Load the one officer asset on the entry screen in every WebGL tier;
+    // standard and high, and explicit eco, use the same uniform geometry.
+    // Never gate the model on current distance or on citation animation.
+    load(bodyKey);load(keys[0]);if(loaded.has(bodyKey)&&completed.has(keys[0])&&!policeGeometry)prepBody();
+    if(stats.policeReady)load(keys[1]);
+    cam.updateMatrixWorld(true);
+    frustum.setFromProjectionMatrix(cameraMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     const candidates=[];
     for(const rec of actors){
       rec.root.getWorldPosition(point);rec.dist=point.distanceTo(cam.position);
       let vis=rec.root.visible;
       for(let p=rec.root.parent;vis&&p;p=p.parent)vis=p.visible;
-      if(enabled&&vis&&rec.dist<30){load(rec.key);if(rec.isPolice)load(bodyKey);}
+      // Officer roots are positioned by updatePatrol. Disregard the
+      // uninitialized construction-at-origin state before the route starts.
+      if(rec.isPolice){
+        vis=vis&&Math.hypot(point.x,point.z)>1;
+        sphere.center.copy(point);sphere.center.y+=.85;sphere.radius=1.20;
+        const inView=vis&&frustum.intersectsSphere(sphere);
+        if(!rec.body&&stats.policeReady&&vis&&rec.dist<65&&(!rec.legacyVisible||!state?.go)){
+          rec.body=makeBody(rec);
+        }
+        // If a load was late, leave an already-visible original untouched
+        // until it leaves the expanded camera frustum. Subsequent
+        // appearances always use the same skin, including enforcement.
+        if(!rec.body){rec.legacyVisible=inView;if(vis)stats.policePending++;}
+        else{
+          rec.body.skin.visible=!!vis;
+          for(const o of rec.originalBody)o.visible=false;
+          for(const o of rec.originalCap)o.visible=false;
+          rec.face.visible=false;
+          for(const [o] of rec.padMeshes)o.visible=false;
+          if(vis){poseBody(rec);stats.policeBodies++;stats.policeHeads++;}
+        }
+        continue;
+      }
+      if(enabled&&vis&&stats.policeReady&&Math.hypot(point.x,point.z)>1&&rec.dist<30)load(rec.key);
       if(enabled&&vis&&rec.dist<(rec.newHead?.visible?15:12)&&loaded.has(rec.key))candidates.push(rec);
     }
-    candidates.sort((a,b)=>(a.dist-(a.isPolice?2:0))-(b.dist-(b.isPolice?2:0)));
+    candidates.sort((a,b)=>a.dist-b.dist);
     const constrained=typeof shadowRes==='number'&&shadowRes<=512;
     const near=new Set(candidates.slice(0,constrained?4:6));
-    const bodyNear=new Set(candidates.filter(r=>r.isPolice&&r.dist<(r.body?.skin.visible?15:12)&&loaded.has(bodyKey)&&!r.citationPad?.visible).slice(0,constrained?2:3));
     for(const rec of actors){
+      if(rec.isPolice)continue;
       if(near.has(rec)&&!rec.newHead)rec.newHead=headFor(rec);
       const use=!!(rec.newHead&&near.has(rec));
       if(rec.newHead)rec.newHead.visible=use;
-      rec.face.visible=!use;
-      if(use){stats.heads++;if(rec.isPolice)stats.policeHeads++;}
-      if(!rec.isPolice)continue;
-      if(bodyNear.has(rec)&&!rec.body)rec.body=makeBody(rec);
-      const body=!!(rec.body&&bodyNear.has(rec)&&use);
-      if(rec.body)rec.body.skin.visible=body;
-      for(const o of rec.originalBody)o.visible=!body;
-      if(use&&!rec.cap&&loaded.has(bodyKey)&&prepBody()&&capGeometry){
-        rec.cap=new T.Mesh(capGeometry,policeMaterial);rec.cap.castShadow=false;rec.cap.receiveShadow=true;rec.head.add(rec.cap);
-      }
-      const showCap=!!(use&&rec.cap);
-      if(rec.cap)rec.cap.visible=showCap;
-      for(const o of rec.originalCap)o.visible=!showCap;
-      if(body){poseBody(rec);stats.policeBodies++;}
+      rec.face.visible=!use;if(use)stats.heads++;
     }
   }
   // For existing detailed 3D walkers, replace the head geometry itself
@@ -231,5 +268,6 @@ const peopleArt=(()=>{
     geom.setIndex(keep);mesh.geometry=geom;model.userData.realHead=true;
     return true;
   }
-  return {register,update,stats,actors,rigFace};
+  function preparePolice(){if(!context)return Promise.resolve(false);return Promise.all([load(bodyKey),load(keys[0])]).then(()=>prepBody());}
+  return {register,update,stats,actors,rigFace,preparePolice};
 })();

@@ -391,7 +391,7 @@ function shadow(p, x, z, w, d, y = 0.022) {
 }
 const envMaterials = [];
 function registerEnvMat(m) {
-  if (m && !envMaterials.includes(m)) envMaterials.push(m);
+  if (m?.isMaterial && !envMaterials.includes(m)) envMaterials.push(m);
   return m;
 }
 const pmremGen = context && typeof T.PMREMGenerator === 'function' ? new T.PMREMGenerator(renderer) : null;
@@ -549,7 +549,7 @@ function setEnvironmentMood(mood) {
   environment = next;
   if (context) scene.environment = globalReflections ? next : null;
   for (let m of envMaterials) {
-    if (!m) continue;
+    if (!m?.isMaterial) continue;
     m.envMap = next;
     m.needsUpdate = true;
   }

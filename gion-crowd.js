@@ -7,6 +7,7 @@ const gionCrowd=(()=>{
   const models=new Map(), people=[], portraits=[];
   const stats={ready:false,errors:0,walkers:0,portraitVisitors:0,nearRigs:0,behaviors:{},total:0};
   let started=false,portraitMap=null,portraitMaterial=null;
+  const alternatePortraits=new Map();
   const clothesCache=new Map();
   const viewDir=new T.Vector3();
   const bounds=new T.Box3(), size=new T.Vector3(), center=new T.Vector3();
@@ -15,26 +16,30 @@ const gionCrowd=(()=>{
   const coord=(x,s,time,action='walk',face=null)=>({x,s,time,action,face});
   // Finite, continuous, closed routes. Sidewalk x=5.0..7.75; no new
   // persons cross the road. Paired routes use separate side-by-side lanes.
-  const route=(side,s,lane,range,stop,offset=0)=>[
+  // Short independent stretches in each side of the street. Two lanes
+  // never intersect; paired visitors stroll shoulder-to-shoulder.
+  const route=(side,s,lane,range,stop)=>[
     coord(side*lane,s,0),
-    coord(side*lane,s+range,range/.95,'stroll'),
-    coord(side*6.89,s+range+(lane>6.3?1.5:.15),1.5,'browse'),
-    coord(side*6.89,s+range+(lane>6.3?1.5:.15),stop,'window',-side*Math.PI/2),
-    coord(side*lane,s+range,1.5,'leave'),
-    coord(side*lane,s,range/.92,'stroll'),
-    coord(side*lane,s,2.1,'pause',Math.PI),
+    coord(side*lane,s+range,range/.84,'stroll'),
+    coord(side*lane,s+range,stop,'pause',-side*Math.PI/2),
+    coord(side*lane,s,range/.84,'stroll'),
+    coord(side*lane,s,1.6,'pause',side*Math.PI/2),
   ];
   const seeds=[
-    [-1,176,5.68,11,5.2,0,0,1.79,1.04],
-    [-1,176.5,6.40,10.8,5.2,0,1,1.60,.96],
-    [ 1,182,5.66,12,6.2,8,2,1.69,1.01],
-    [ 1,183,6.42,12,6.2,8,0,1.72,.96],
-    [-1,181,5.66,14,4.4,7,1,1.67,.93],
-    [ 1,183,5.72,15,4.8,2,0,1.83,1.02],
-    [-1,199,5.69,12,5.5,4,2,1.64,1.01],
-    [ 1,201,5.73,13,5.4,10,1,1.58,1.03],
-    [-1,207,6.46,11,4.8,8,0,1.72,1.09],
-    [ 1,207,6.46,11,4.8,1,2,1.68,.92],
+    [-1,162,5.40,8,1.7,3,0,1.79,1.04],
+    [-1,162.5,5.98,8,1.7,3,1,1.60,.96],
+    [ 1,161,5.40,10,2.2,3,2,1.69,1.01],
+    [ 1,161.5,5.98,10,2.2,3,0,1.72,.96],
+    [-1,174,5.43,10,3.2,2,1,1.67,.93],
+    [ 1,175,5.46,11,2.8,5,0,1.83,1.02],
+    [-1,187,5.40,9,2.2,6,2,1.64,1.01],
+    [ 1,189,5.41,8,2.4,3,1,1.58,1.03],
+    [-1,189,5.98,7,2.2,6,0,1.72,1.09],
+    [ 1,189.5,5.98,8,2.4,3,2,1.68,.92],
+    [-1,199,5.40,10,2.9,6,1,1.66,.98],
+    [ 1,200,5.40,11,2.3,3,0,1.76,1.01],
+    [-1,212,5.40,7,2.4,2,2,1.70,1.00],
+    [ 1,213,5.40,7,2.2,4,1,1.64,1.02],
   ];
   function entryRoute(side,s){
     // Align with the central doorway on known sample bay centers; walk
@@ -50,20 +55,45 @@ const gionCrowd=(()=>{
     const [side,s,lane,len,stop,offset,kind,h,w]=a;
     people.push({side,path:route(side,s,lane,len,stop),offset,kind:kinds[kind],h,w,variant:i});
   }
-  people.push({side:-1,path:entryRoute(-1,178.61),offset:.4,kind:kinds[1],h:1.65,w:1.02,variant:10});
-  people.push({side:1,path:entryRoute(1,197.65),offset:4.5,kind:kinds[0],h:1.75,w:.98,variant:11});
+  people.push({side:-1,path:entryRoute(-1,178.61),offset:.4,kind:kinds[1],h:1.65,w:1.02,variant:14});
+  people.push({side:1,path:entryRoute(1,197.65),offset:4.5,kind:kinds[0],h:1.75,w:.98,variant:15});
   // Fictional photographic-look standing, browsing, phone photography and
   // waiting visitors in four directional poses. They do not slide along
   // sidewalks; the actual moving figures above use skinned meshes.
   const portraitData=[
-    [-7.04,174.5,0,1.62,-Math.PI/2,'shopping'],
-    [ 5.57,185.0,1,1.79,Math.PI/2,'photograph'],
-    [-6.16,185.0,2,1.65,-Math.PI/2,'browse'],
-    [ 6.56,192.3,3,1.71,Math.PI,'queue'],
-    [ 6.56,193.35,0,1.61,Math.PI,'queue'],
-    [-5.54,202.0,1,1.77,-Math.PI/2,'photograph'],
-    [ 6.5,208.7,2,1.66,Math.PI/2,'shopping'],
-    [-7.07,216.1,3,1.72,-Math.PI/2,'queue'],
+    [-6.77,162.4,0,1.62,-Math.PI/2,'shopping'],
+    [-6.67,163.4,4,1.65,-Math.PI/2,'browse'],
+    [ 6.65,163.1,3,1.72,0,'queue'],
+    [ 6.65,164.3,0,1.61,0,'queue'],
+    [ 6.58,167.9,5,1.66,Math.PI/2,'shopping'],
+    [-6.64,169.0,1,1.76,Math.PI/2,'photograph'],
+    [-6.72,172.4,2,1.63,-Math.PI/2,'browse'],
+    [ 6.70,172.1,0,1.58,Math.PI/2,'shopping'],
+    [ 6.62,173.35,3,1.78,Math.PI/2,'browse'],
+    [-6.73,175.8,3,1.73,-Math.PI/2,'browse'],
+    [-6.70,180.1,0,1.60,0,'queue'],
+    [ 6.72,178.0,4,1.60,Math.PI/2,'shopping'],
+    [ 6.72,180.0,1,1.73,Math.PI/2,'photograph'],
+    [-6.74,182.2,0,1.57,-Math.PI/2,'shopping'],
+    [ 6.72,183.2,2,1.67,Math.PI/2,'shopping'],
+    [-6.68,185.0,5,1.64,-Math.PI/2,'browse'],
+    [ 6.62,186.1,1,1.76,-Math.PI/2,'photograph'],
+    [ 6.69,191.4,3,1.75,Math.PI,'queue'],
+    [ 6.70,192.5,0,1.62,Math.PI,'queue'],
+    [-6.75,192.0,3,1.78,-Math.PI/2,'browse'],
+    [-6.75,193.1,2,1.61,-Math.PI/2,'shopping'],
+    [ 6.69,194.1,4,1.64,Math.PI/2,'browse'],
+    [-6.67,197.5,0,1.65,-Math.PI/2,'shopping'],
+    [ 6.69,201.1,3,1.78,Math.PI/2,'browse'],
+    [-6.66,202.4,1,1.78,-Math.PI/2,'photograph'],
+    [ 6.70,204.9,2,1.66,Math.PI/2,'shopping'],
+    [-6.68,206.1,5,1.62,Math.PI,'queue'],
+    [-6.68,207.2,3,1.73,Math.PI,'queue'],
+    [ 6.68,208.7,0,1.61,Math.PI/2,'browse'],
+    [-6.66,214.5,1,1.76,Math.PI/2,'photograph'],
+    [ 6.70,215.6,2,1.64,Math.PI/2,'shopping'],
+    [-6.68,217.3,3,1.74,-Math.PI/2,'browse'],
+    [ 6.70,218.8,4,1.61,Math.PI,'queue'],
   ];
   function load(){
     if(started||!context||!T.GLTFLoader)return;started=true;
@@ -73,6 +103,13 @@ const gionCrowd=(()=>{
       try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');models.set(k,a)}
       catch(e){stats.errors++;console.warn('crowd rig fallback',k,e)}
     }})();
+    for(const [index,name] of [[4,'visitor-kimono.webp'],[5,'visitor-casual.webp']]){
+      new T.TextureLoader().loadAsync(root+name+'?v=1').then(t=>{
+        t.colorSpace=T.SRGBColorSpace;t.anisotropy=2;
+        alternatePortraits.set(index,new T.MeshStandardMaterial({map:t,alphaTest:.38,side:T.DoubleSide,
+          roughness:1,metalness:0,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.08}));
+      }).catch(()=>{stats.errors++;});
+    }
     new T.TextureLoader().loadAsync(root+'gion-crowd-portraits.webp?v=1').then(t=>{
       t.colorSpace=T.SRGBColorSpace;t.anisotropy=2;portraitMap=t;
       portraitMaterial=new T.MeshStandardMaterial({map:t,alphaTest:.43,side:T.DoubleSide,roughness:1,metalness:0,
@@ -138,28 +175,58 @@ const gionCrowd=(()=>{
       t-=b.time;
     }return {x:path[0].x,s:path[0].s,moving:false,heading:0,action:'pause'};
   }
-  function makePortrait(rec){
-    const [x,s,row,h,heading]=rec,g=new T.Group(),geo=new T.PlaneGeometry(h*2/3,h);
-    const m=new T.Mesh(geo,portraitMaterial);
-    m.position.y=h/2;g.add(m);shadow(g,0,0,.59,.39,.009);
-    g.position.set(x,.163,-s);g.visible=false;scene.add(g);
-    return {g,m,geo,base:geo.attributes.uv.array.slice(),index:-1};
+  // One dynamic alpha-tested mesh per portrait atlas, rather than
+  // separate draw calls per visitor. All positions are real sidewalk coordinates.
+  const portraitBatches=new Map();
+  let portraitShadows=null;
+  function portraitBatch(key){
+    if(portraitBatches.has(key))return portraitBatches.get(key);
+    const mat=key===0?portraitMaterial:alternatePortraits.get(key);if(!mat)return null;
+    const geo=new T.BufferGeometry(),n=portraitData.length;
+    const positions=new Float32Array(n*12),normals=new Float32Array(n*12),uv=new Float32Array(n*8),indices=[];
+    for(let i=0;i<n;i++){let k=i*4;indices.push(k,k+1,k+2,k+2,k+1,k+3);}
+    geo.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));
+    geo.setAttribute('normal',new T.BufferAttribute(normals,3).setUsage(T.DynamicDrawUsage));
+    geo.setAttribute('uv',new T.BufferAttribute(uv,2).setUsage(T.DynamicDrawUsage));geo.setIndex(indices);
+    geo.setDrawRange(0,0);
+    const m=new T.Mesh(geo,mat);m.frustumCulled=false;m.castShadow=false;m.receiveShadow=false;scene.add(m);
+    const batch={geo,m,positions,normals,uv,count:0};portraitBatches.set(key,batch);return batch;
   }
   function updatePortraits(active,cam){
-    let count=0;for(const [i,rec] of portraitData.entries()){
-      const [x,s,row,h,heading,action]=rec,dist=cam?Math.hypot(x-cam.position.x,s+cam.position.z):Infinity;
-      if(active&&portraitMap&&dist<39&&!portraits[i])portraits[i]=makePortrait(rec);
-      const n=portraits[i];if(!n)continue;
-      const show=active&&dist>1.8&&dist<38&&!(typeof pushOutOfCar==='function'&&pushOutOfCar(x,s,state,1.38,2.85).pushed);
-      n.g.visible=!!show;if(!show)continue;count++;stats.behaviors[action]=(stats.behaviors[action]||0)+1;
-      const ang=Math.atan2(cam.position.x-x,cam.position.z+s);
-      n.m.rotation.y=ang;
-      const idx=((Math.round((ang-heading)/(Math.PI/2))%4)+4)%4;
-      if(n.index!==idx){const uv=n.geo.attributes.uv;
-        for(let j=0;j<uv.count;j++)uv.setXY(j,(idx+.006+.988*n.base[j*2])/4,(3-row+.006+.988*n.base[j*2+1])/4);
-        uv.needsUpdate=true;n.index=idx;
+    let count=0;
+    for(const b of portraitBatches.values())b.count=0;
+    if(active&&portraitMap){
+      if(!portraitShadows){
+        portraitShadows=group(scene);
+        for(const [x,s] of portraitData)shadow(portraitShadows,x,-s,.58,.37,.174);
+        bake(portraitShadows);
+        for(const m of portraitShadows.children)m.castShadow=false;
       }
-    }stats.portraitVisitors=count;
+      for(const rec of portraitData){
+        const [x,s,row,h,heading,action]=rec,dist=Math.hypot(x-cam.position.x,s+cam.position.z);
+        if(dist<=1.8||dist>=68||(typeof pushOutOfCar==='function'&&pushOutOfCar(x,s,state,1.38,2.85).pushed))continue;
+        const b=portraitBatch(row>=4?row:0);if(!b)continue;
+        const ang=Math.atan2(cam.position.x-x,cam.position.z+s);
+        const quant=((Math.round((ang-heading)/(Math.PI/2))%4)+4)%4;
+        const idx=quant===1?3:quant===3?1:quant;
+        const rightX=Math.cos(ang),rightZ=-Math.sin(ang),ww=row>=4?h:h*2/3;
+        for(let j=0;j<4;j++){
+          const u=j%2,v=j>=2?1:0,k=b.count*4+j,t=(u-.5)*ww;
+          b.positions.set([x+rightX*t,.163+v*h,-s+rightZ*t],k*3);
+          b.normals.set([Math.sin(ang),0,Math.cos(ang)],k*3);
+          if(row>=4)b.uv.set([(idx%2+.004+.992*u)*.5,(idx<2?.5:0)+.002+.496*v],k*2);
+          else b.uv.set([(idx+.006+.988*u)/4,(3-row+.006+.988*v)/4],k*2);
+        }
+        b.count++;count++;stats.behaviors[action]=(stats.behaviors[action]||0)+1;
+      }
+    }
+    for(const b of portraitBatches.values()){
+      b.m.visible=b.count>0;
+      b.geo.setDrawRange(0,b.count*6);
+      if(b.count){for(const name of ['position','normal','uv'])b.geo.attributes[name].needsUpdate=true;}
+    }
+    if(portraitShadows)portraitShadows.visible=count>0;
+    stats.portraitVisitors=count;
   }
   function update(active,cam,originals){
     stats.behaviors={};stats.walkers=stats.nearRigs=0;
@@ -173,23 +240,19 @@ const gionCrowd=(()=>{
       const dist=cam?Math.hypot(p.x-cam.position.x,p.s+cam.position.z):Infinity;
       rec.dist=dist;
       rec.relevance=dist+(cam&&((p.x-cam.position.x)*viewDir.x+(-p.s-cam.position.z)*viewDir.z)<-1?45:0);
-      if(active&&dist<31&&p.action!=='inside'&&models.has(rec.kind))eligible.push(rec);
+      if(active&&dist<55&&p.action!=='inside'&&models.has(rec.kind))eligible.push(rec);
     }
     eligible.sort((a,b)=>a.relevance-b.relevance);
     const constrained=typeof shadowRes==='number'&&shadowRes<=512;
-    const visible=new Set(eligible.slice(0,9));
+    const visible=new Set(eligible.slice(0,typeof touchDevice!=='undefined'&&touchDevice?9:12));
     // Follow the existing slow-frame quality signal; keep all nearby
     // visible people but use one shared high mesh instead of two if
     // the phone has already lowered its shadow-resolution tier.
-    const near=new Set(eligible.filter(r=>r.dist<(r.node?.detail?10:8)&&originals?.has(r.kind)).slice(0,constrained?1:2));
     for(const rec of people){
-      if(visible.has(rec)&&(!rec.node||rec.node.detail!==near.has(rec))){
-        const detail=near.has(rec),old=rec.node;
-        if(!rec.nodes)rec.nodes=new Map();
-        if(old)old.g.visible=false;
-        if(!rec.nodes.has(detail))rec.nodes.set(detail,makePerson(rec,detail,originals));
-        rec.node=rec.nodes.get(detail);
-        if(old&&rec.node){rec.node.phase=old.phase;rec.node.heading=old.heading;rec.node.lastX=old.lastX;rec.node.lastS=old.lastS;}
+      if(visible.has(rec)&&!rec.node){
+        const hero=rec.variant<2&&originals?.has(rec.kind);
+        rec.node=makePerson(rec,hero,originals);
+        if(hero&&rec.node)peopleArt.rigFace(rec.node.model,rec.kind,rec.variant);
       }
       const n=rec.node;if(!n)continue;
       n.g.visible=visible.has(rec);if(!n.g.visible){n.lastX=n.lastS=null;continue;}
@@ -206,7 +269,7 @@ const gionCrowd=(()=>{
       const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));
       n.heading+=clamp(da,-.13,.13);n.g.rotation.y=n.heading;
       if(n.mixer&&n.clip){
-        if(n.detail&&rec.dist<7)peopleArt.rigFace(n.model,rec.kind,rec.variant);
+
         // Walk clip phase follows world displacement (rather than time).
         // While paused, step smoothly toward the closest planted-foot pose.
         if(!p.moving){const ideal=Math.round(n.phase*2)/2;n.phase+=(ideal-n.phase)*.14;}

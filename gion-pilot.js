@@ -311,7 +311,8 @@ const gionPilot = (() => {
   function registerShop(parent,x,z,angle,w,idx){
     if(z>-161||z<-224||abs(x)>9)return;
     const variant=(Math.floor((-z-161)/7.79)+(x>0?2:0))%SHOPS.length;
-    shops.push({parent,x,z,angle,w,idx,variant,key:SHOPS[variant],active:null});
+    const rec={parent,x,z,angle,w,idx,variant,key:SHOPS[variant],active:null};
+    shops.push(rec);gionShopLife.register?.(rec);
   }
   function registerTree(parent,x,z,height){
     if(z>-161||z<-224||abs(x)>7)return;
@@ -509,18 +510,23 @@ const gionPilot = (() => {
   }
   function update(enabled,cam){
     if(!context)return;
-    peopleArt.update(enabled,cam);
+    const enhanced=typeof qualityMode==='string'&&qualityMode!=='eco';
+    peopleArt.update(enhanced,cam);
     state.routePeople=peopleArt.stats;
-    const active=enabled&&cam&&cam.position.z<-50&&cam.position.z>-300&&abs(cam.position.x)<60;
+    const inApproach=cam&&cam.position.z<-50&&cam.position.z>-300&&abs(cam.position.x)<60;
+    const active=enabled&&inApproach;
+    // Fetch the lightweight life layer from the start of the bridge,
+    // even though its own distance tests hide it until the street.
+    const lifeActive=enhanced&&cam&&cam.position.z<30&&cam.position.z>-282&&abs(cam.position.x)<60;
     // Begin downloading from the river approach when high is selected.
     if(enabled&&cam&&cam.position.z<30&&cam.position.z>-300&&abs(cam.position.x)<60)preload();
     for(const rec of shops)updateShop(rec,active,cam);
-    gionShopLife.update(active,cam);
+    gionShopLife.update(lifeActive,cam);
     for(const rec of trees)updateTree(rec,active,cam);
     for(const rec of actors)updateActor(rec,active,cam);
     updateCoach(enabled);
     updateVisitors(active,cam);
-    gionCrowd.update(active,cam,loaded);
+    gionCrowd.update(lifeActive,cam,loaded);
     state.crowd=gionCrowd.stats;
     updateSkyline(active);
     updateStreetDetail(active);
@@ -552,12 +558,13 @@ const gionPilot = (() => {
     state.photoShops=shops.filter(s=>s.active==='near'&&s.nearPhoto||s.active==='far'&&s.farPhoto).length;
     for(const m of [facadeMat,photoMat2])if(m)m.emissiveIntensity=currentAtmos==='dusk'?.24:currentAtmos==='rain'?.14:.095;
     const good=[...loaded.keys()].filter(k=>!k.endsWith('-hi')).length+[...baked.values()].filter(a=>a.ready).length+(ground?1:0)+(facadeAtlas?1:0)+(photoAtlas2?1:0)+(leafAtlas?1:0)+(skylineTexture?1:0)+visitorMaps.size;
-    state.ready=good===23&&gionCrowd.stats.ready&&gionShopLife.state.ready;
+    state.ready=(!enabled||good===23)&&gionCrowd.stats.ready&&gionShopLife.state.ready;
     const badge=document.getElementById('gionPilotStatus');
     if(badge){
-      const here=active&&cam.position.z<-135&&cam.position.z>-240;
+      const here=!!(cam&&cam.position.z<-135&&cam.position.z>-240&&abs(cam.position.x)<22);
       badge.hidden=!here;
-      const msg=state.ready?'高清示范街 · 资源已就绪':loadErrors||gionCrowd.stats.errors||gionShopLife.state.errors?'高清示范街 · 部分资源回退':good===23?'高清示范街 · 人群商店加载中':'高清示范街 · 加载 '+good+'/23';
+      const tier=enabled?'高清':'标准';
+      const msg=!enhanced?'流畅画质 · 切换标准或高清查看繁荣街景':state.ready?tier+'示范街 · 资源已就绪':loadErrors||gionCrowd.stats.errors||gionShopLife.state.errors?tier+'示范街 · 部分资源回退':tier+'示范街 · 加载中';
       if(here&&badge.textContent!==msg)badge.textContent=msg;
     }
   }

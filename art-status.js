@@ -1,0 +1,21 @@
+'use strict';
+// Optional read-only mobile diagnostics for genuine device feedback.
+// Never changes quality, actors, camera, timing or input.
+const artStatus=(()=>{
+  const enabled=new URLSearchParams(location.search).has('artdebug');
+  let panel=null,last=0;
+  function update(){
+    if(!enabled||performance.now()-last<400)return;last=performance.now();
+    if(!panel){panel=document.createElement('pre');panel.id='artStatus';panel.style.cssText='position:fixed;right:4px;top:56px;max-width:48vw;color:white;background:#14211cdd;padding:6px;font:10px/1.35 monospace;white-space:pre-wrap;pointer-events:none;z-index:5;border-radius:5px';document.body.appendChild(panel);}
+    const p=gionPilot.state,people=peopleArt.stats,t=trafficArt.state,s=p.shopLife||{},c=p.crowd||{};
+    panel.textContent=[
+      'R6 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
+      '巡警 '+people.policeBodies+'/'+people.policeRegistered+'  就绪 '+(people.policeReady?'Y':'N')+' 等待 '+people.policePending,
+      '街段 '+Math.round(state?.s||0)+'m '+(p.ready?'资源就绪':'加载/未进入'),
+      '新增人物 '+(c.total||0)+'  商铺 '+(s.activeShops||0),
+      '当前车辆 '+(t.activeKinds||[]).join(',')+' 已载 '+t.loaded+'/5',
+      '资源错误 '+((p.errors||0)+(people.errors||0)+(t.errors||0)+(s.errors||0)+(c.errors||0)),
+    ].join('\n');
+  }
+  return {update};
+})();

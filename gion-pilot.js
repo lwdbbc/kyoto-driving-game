@@ -485,6 +485,7 @@ const gionPilot = (() => {
       rec.node.visible=!!show;rec.active=!!show;renderer.shadowMap.needsUpdate=true;
     }
     if(rec.active&&rec.mixer&&rec.clip){
+      if(dist<7&&rec.selected?.endsWith('-hi'))peopleArt.rigFace(rec.mixer.getRoot(),rec.key,rec.index);
       // Advance in distance-based phase, not frame-rate or wall-clock time.
       const phase=((p.walkPhase/tau)%1+1)%1;
       rec.mixer.setTime(phase*rec.clip.duration);
@@ -508,6 +509,8 @@ const gionPilot = (() => {
   }
   function update(enabled,cam){
     if(!context)return;
+    peopleArt.update(enabled,cam);
+    state.routePeople=peopleArt.stats;
     const active=enabled&&cam&&cam.position.z<-50&&cam.position.z>-300&&abs(cam.position.x)<60;
     // Begin downloading from the river approach when high is selected.
     if(enabled&&cam&&cam.position.z<30&&cam.position.z>-300&&abs(cam.position.x)<60)preload();

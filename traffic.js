@@ -43,6 +43,7 @@ function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
     upper = group(pelvis),
     torso = group(upper),
     headGroup = group(upper, 0, 0.51, 0),
+    faceGroup = group(headGroup),
     limbs = [];
   const isKimono = style === 4 && !rider,
     isPolice = style === 5 && !rider;
@@ -75,17 +76,17 @@ function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
     }
   }
   // 独立头颈组（局部原点在颈根 y=0.51）
-  rod(headGroup, skin, [0, -0.055, 0], [0, 0.045, 0], 0.06, 0.056);
-  oval(headGroup, skin, 0, 0.105, -0.011, 0.094, 0.125, 0.102, 0, 0, 16);
-  oval(headGroup, skin, 0, 0.091, -0.108, 0.016, 0.024, 0.017);
-  oval(headGroup, hair, 0, 0.166, 0.008, 0.103, 0.085, 0.11, 0.16, 0, 16);
-  oval(headGroup, hair, 0, 0.122, 0.064, 0.1, 0.088, 0.062);
+  rod(faceGroup, skin, [0, -0.055, 0], [0, 0.045, 0], 0.06, 0.056);
+  oval(faceGroup, skin, 0, 0.105, -0.011, 0.094, 0.125, 0.102, 0, 0, 16);
+  oval(faceGroup, skin, 0, 0.091, -0.108, 0.016, 0.024, 0.017);
+  oval(faceGroup, hair, 0, 0.166, 0.008, 0.103, 0.085, 0.11, 0.16, 0, 16);
+  oval(faceGroup, hair, 0, 0.122, 0.064, 0.1, 0.088, 0.062);
   for (let d of [-1, 1]) {
-    oval(headGroup, skin, d * 0.092, 0.105, 0.005, 0.013, 0.024, 0.017);
-    oval(headGroup, 0x2e231a, d * 0.036, 0.112, -0.104, 0.007, 0.005, 0.005);
+    oval(faceGroup, skin, d * 0.092, 0.105, 0.005, 0.013, 0.024, 0.017);
+    oval(faceGroup, 0x2e231a, d * 0.036, 0.112, -0.104, 0.007, 0.005, 0.005);
   }
   if (style === 1) {
-    oval(headGroup, hair, 0, 0.062, 0.076, 0.115, 0.16, 0.066);
+    oval(faceGroup, hair, 0, 0.062, 0.076, 0.115, 0.16, 0.066);
     oval(headGroup, 0xe9ca94, 0, 0.174, 0, 0.214, 0.025, 0.196, -0.044);
     oval(headGroup, 0xe4ba78, 0, 0.208, 0, 0.113, 0.078, 0.114);
     box(headGroup, 0x733a2c, 0, 0.184, 0, 0.23, 0.016, 0.23);
@@ -96,7 +97,7 @@ function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
     ]);
   }
   if (style === 2) {
-    oval(headGroup, hair, 0, 0.182, -0.036, 0.118, 0.073, 0.152);
+    oval(faceGroup, hair, 0, 0.182, -0.036, 0.118, 0.073, 0.152);
     box(torso, 0xe8e2d5, 0, 0.36, -0.127, 0.036, 0.12, 0.01);
     box(torso, 0x8f342d, 0, 0.34, -0.132, 0.018, 0.14, 0.008);
   }
@@ -122,7 +123,7 @@ function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
     box(torso, 0xf2d488, 0, 0.09, 0.23, 0.255, 0.032, 0.02);
     box(torso, 0xf2d488, 0, 0.09, -0.145, 0.355, 0.026, 0.016);
     // 盘发发髻与朱红发簪
-    oval(headGroup, 0x1b1512, 0, 0.145, 0.094, 0.068, 0.065, 0.068, 0, 0, 10);
+    oval(faceGroup, 0x1b1512, 0, 0.145, 0.094, 0.068, 0.065, 0.068, 0, 0, 10);
     oval(headGroup, 0xdc3b32, 0.062, 0.165, 0.088, 0.026, 0.026, 0.026, 0, 0, 8);
     // 独立挂载的传统京都油纸和伞（和傘，含木柄、竹骨与双色伞面，行走时轻微起伏倾摆）
     parasolGroup = group(upper, 0.22, 0.24, -0.1);
@@ -185,8 +186,8 @@ function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
     plane(torso, label('京 都 府 警', '#1b2840', '#ffffff', 192, 64, 34, 'sans-serif'), 0, 0.33, 0.128, 0.23, 0.076);
   }
   bake(torso);
-  bake(headGroup);
-  if (!isPolice && !rider) sceneDetails.person(root,torso,headGroup,hair,style,isKimono,demo);
+  headGroup.remove(faceGroup);bake(headGroup);bake(faceGroup);headGroup.add(faceGroup);
+  if (!isPolice && !rider) sceneDetails.person(root,torso,faceGroup,hair,style,isKimono,demo);
   for (let d of [-1, 1]) {
     let hip = group(pelvis, d * 0.091, -0.014, 0),
       femur = group(hip),
@@ -348,7 +349,9 @@ function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
     walk(phase, motion);
   };
   walkWrap(0, 0);
-  return { root, pelvis, upper, head: headGroup, limbs, walk: walkWrap, enforce };
+  const person={ root, pelvis, upper, head: headGroup, face:faceGroup, limbs, walk: walkWrap, enforce, citationPad, style, isPolice, demo };
+  peopleArt.register(person);
+  return person;
 }
 const walkers = [
   [0xb5383c, 0xe8c36e, 4, 1, 0],

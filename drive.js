@@ -66,6 +66,7 @@ function resize() {
   $('menuQuality').textContent = '画质 ' + $(qualityMode).textContent;
   sceneDetails.update(qualityMode === 'high', driverCam);
   gionPilot.update(qualityMode === 'high', driverCam);
+  trafficArt.update(qualityMode === 'high',driverCam);
   frames = 0;
   if (paused && context) cinema.draw(driverCam);
 }
@@ -705,6 +706,7 @@ function render(audioTime) {
   }
   if (qualityMode === 'high') sceneDetails.update(true, cam);
   gionPilot.update(qualityMode === 'high', cam);
+  trafficArt.update(qualityMode === 'high',cam);
   cinema.draw(cam);
   if (window._captureArrestSnap) {
     window._captureArrestSnap = false;

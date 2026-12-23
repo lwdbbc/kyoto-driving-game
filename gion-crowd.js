@@ -95,7 +95,7 @@ const gionCrowd=(()=>{
     const color=tones[style-1];
     for(let i=0;i<a.length;i+=4){
       const r=a[i],g=a[i+1],b=a[i+2],max=Math.max(r,g,b),min=Math.min(r,g,b),lum=(r+g+b)/3;
-      const cloth=rec.kind==='woman-rig'?(r>g+20&&g>b+34&&r>130&&b<105):
+      const cloth=rec.kind==='woman-rig'?(r>g+24&&g>b+55&&r>135&&g>95&&b<75):
         (max-min<23&&lum>40&&lum<135);
       if(!cloth)continue;
       const k=rec.kind==='woman-rig'?lum/135:lum/(rec.kind==='man-rig'?77:55);
@@ -206,6 +206,7 @@ const gionCrowd=(()=>{
       const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));
       n.heading+=clamp(da,-.13,.13);n.g.rotation.y=n.heading;
       if(n.mixer&&n.clip){
+        if(n.detail&&rec.dist<7)peopleArt.rigFace(n.model,rec.kind,rec.variant);
         // Walk clip phase follows world displacement (rather than time).
         // While paused, step smoothly toward the closest planted-foot pose.
         if(!p.moving){const ideal=Math.round(n.phase*2)/2;n.phase+=(ideal-n.phase)*.14;}

@@ -7,7 +7,122 @@ const sceneDetails = (() => {
   function add(parent, x, y, z, angle, key, build, range, actor) {
     if (context) entries.push({ parent, pos: V(x,y,z), angle, key, build, range, actor });
   }
+  // One shared set for the 64 m pilot. Keep the original meshes until all
+  // three textures decode, including when opened from a subdirectory.
+  let loading = false, maps;
+  const shops = [];
+  function loadPilot() {
+    loading = true;
+    const loader = new T.TextureLoader();
+    Promise.all(['machiya','silk','paving'].map(name =>
+      loader.loadAsync('./'+name+'.webp?v=1').then(t=>{
+        t.colorSpace = T.SRGBColorSpace;
+        t.anisotropy = Math.min(4,renderer.capabilities.getMaxAnisotropy());
+        return t;
+      })
+    )).then(([front,cloth,rock])=>{
+      maps = {front,cloth,rock};
+      if (qualityMode === 'high' && paused && !context.isContextLost()) {
+        update(true,driverCam);
+        cinema.draw(driverCam);
+      }
+    }).catch(err=>console.warn('Using original shop block',err));
+  }
+  function uv(mesh,index,project) {
+    const a=mesh.geometry.attributes;
+    for(let j=0;j<a.uv.count;j++){
+      const [u,v]=project(a.uv.getX(j),a.uv.getY(j),a.position.getX(j),a.position.getY(j),a.position.getZ(j));
+      a.uv.setXY(j,(index%2+.005+.99*sat(u))*.5,(index<2?.5:0)+.0025+.495*sat(v));
+    }
+    return mesh;
+  }
+  let facadeMat, clothMat;
+  function buildShop(g,w,id) {
+    facadeMat ??= new T.MeshBasicMaterial({map:maps.front,toneMapped:false,side:T.DoubleSide});
+    // Independent recessed bays, paper screens and angled tile courses sample
+    // adjacent regions of the same elevation. All surfaces are true geometry.
+    function patch(x0,x1,v0,v1,z0,z1) {
+      uv(grid(g,facadeMat,1,1,(u,v)=>[(mix(x0,x1,u)-.5)*w,.16+mix(v0,v1,v)*6.35,mix(z0,z1,v)]),
+        id,(u,v)=>[mix(x0,x1,u),mix(v0,v1,v)]);
+    }
+    box(g,0x543d2b,0,3.23,-4.18,w,6.44,7.7);
+    box(g,0x38332c,0,6.44,-3.92,w+.16,.14,8.1);
+    patch(0,1,0,1,-.29,-.29);
+    patch(0,1,.54,.99,0,0);
+    patch(0,1,.50,.54,1.15,.07);
+    patch(0,1,.53,.61,1.15,-.03);
+    patch(0,1,.97,1,.66,-.05);
+    patch(.19,.81,.575,.716,.14,.14);
+    patch(0,1,0,.077,.09,.09);
+    patch(.17,.83,.386,.504,.41,.31);
+    const dark=0x33251f;
+    for(const x of [-.49,.49,-.337,.335]){
+      box(g,dark,x*w,1.78,-.04,.12,3.32,.53);
+      box(g,0x815135,x*w,1.8,.23,.063,3.25,.045);
+    }
+    for(const x of [-.49,.49]) box(g,dark,x*w,4.92,-.05,.18,3.1,.33);
+    for(let j=0;j<15;j++)box(g,dark,(j-7)*w/15,3.29,.39,.115,.11,1.3,0,.16);
+    box(g,dark,0,3.24,.99,w,.11,.17);
+    box(g,0x493429,0,.14,0,w,.25,.66);
+    for(let i=0;i<4;i++)box(g,0x5c4231,(i-1.5)*w*.17,1.57,-.22,.045,1.99,.085);
+    const glass = new T.MeshStandardMaterial({transparent:true,opacity:.13,roughness:.14,
+      metalness:.65,envMapIntensity:1.25,depthWrite:false});
+    plane(g,glass,0,1.62,-.17,w*.65,2.17);
+    // Double-sided projecting shop sign reads along the direction of travel.
+    const x=-w*.4;
+    box(g,dark,x,3.28,.81,.085,.11,1.83);
+    box(g,0x37251d,x,2.48,1.34,.14,1.38,.60);
+    const sign=shopPlaque(['京焼','宇治茶','和菓子','地酒'][id],'#edc88b','#341f16',128,384,67,true);
+    for(const d of [-1,1])plane(g,sign,x+d*.074,2.48,1.34,.55,1.29,d*PI/2);
+    const lamp=unlit(id===2?0xff8b49:0xffca81);
+    rod(g,dark,[2.48,3.3,.9],[2.48,2.51,.9],.022);
+    oval(g,lamp,2.48,2.3,.9,.23,.36,.23,0,0,14);
+    for(const y of [1.96,2.64])box(g,dark,2.48,y,.9,.26,.055,.26);
+    for(const d of [-1,1]){
+      box(g,0x62452d,d*2.55,.35,.56,1.17,.4,.54);
+      for(let k=-1;k<=1;k++)spray(g,d*2.55+k*.34,.54,.58,.74,20,greens);
+    }
+  }
+  function shopLOD(enabled,camera) {
+    const near = enabled && camera.position.z < -85 && camera.position.z > -290 && abs(camera.position.x)<70;
+    if(near && !loading) loadPilot();
+    for(const s of shops) {
+      const show = !!(near && maps && Math.hypot(camera.position.x-s.x,camera.position.z-s.z)<60);
+      if(show && !s.model){
+        s.original=s.parent.children.filter(o=>o.isMesh||o.isSprite);
+        const key='street:'+s.id;
+        if(!templates.has(key)){
+          const g=new T.Group();
+          buildShop(g,s.w,s.id);
+          bake(g);
+          for(const m of g.children) if(!m.material.transparent)m.castShadow=true;
+          templates.set(key,g);
+        }
+        s.model=templates.get(key).clone();
+        s.model.position.set(s.x,0,s.z);
+        s.model.rotation.y=s.angle;
+        s.parent.add(s.model);
+        s.model.updateWorldMatrix(true,true);
+      }
+      if(s.model && show!==s.active){
+        for(const m of s.original)m.visible=!show;
+        s.model.visible=show;
+        s.active=show;
+        renderer.shadowMap.needsUpdate=true;
+      }
+    }
+  }
   function update(enabled, camera) {
+    shopLOD(enabled,camera);
+    if (enabled && stone && maps && stone.map !== maps.rock) {
+      maps.rock.wrapS=maps.rock.wrapT=T.RepeatWrapping;
+      maps.rock.repeat.set(2,4);
+      maps.rock.needsUpdate=true;
+      stone.map.dispose();
+      stone.normalMap.dispose();
+      stone.map=maps.rock;
+      stone.normalMap=normalMapFromCanvas(maps.rock.image,1.1,2,4);
+    }
     if (stone && enabled && stone.userData.atmos !== currentAtmos) {
       stone.userData.atmos = currentAtmos;
       const wet = currentAtmos === 'rain';
@@ -27,7 +142,8 @@ const sceneDetails = (() => {
         point.copy(item.world);
       }
       const radius = item.range + (item.node?.visible ? 4 : 0);
-      const near = point.distanceToSquared(camera.position) < radius * radius;
+      const near = !(item.key.startsWith('shop') && shops.some(s=>s.parent===item.parent && s.active)) &&
+        (!item.key.startsWith('silk') || maps) && point.distanceToSquared(camera.position) < radius * radius;
       if (near && !item.node) {
         if (!templates.has(item.key)) {
           const model = new T.Group();
@@ -43,7 +159,7 @@ const sceneDetails = (() => {
         item.parent.add(node);
         node.updateWorldMatrix(true,true);
       }
-      if (item.node) item.node.visible = near;
+      if (item.node) item.node.visible = !!near;
       if (item.replaces) for (const m of item.replaces) m.visible = !near;
     }
   }
@@ -161,6 +277,27 @@ const sceneDetails = (() => {
     const skin = [0xe1ad8d,0xc78e70,0xf0c29e,0xd4a080,0xe2ae98,0xc7896c,0xe5ba9b][i];
     const hair = [0x241617,0x493425,0x191415,0x272323,0x372627,0x52423a,0x201918][i];
     const original = head.children.slice();
+    add(head,0,0,0,0,'silkFace'+i,g=>{
+      clothMat ??= new T.MeshStandardMaterial({map:maps.cloth,roughness:.89,side:T.DoubleSide});
+      const width=.93+.035*(i%5);
+      uv(grid(g,clothMat,18,16,(u,v)=>{
+        const a=(u-.5)*2.88;
+        const jaw=.66+.34*sat(v*3);
+        return [.094*width*jaw*sin(a),.031+.184*v,-.016-.099*jaw*cos(a)-.013*Math.exp(-a*a*36-(v-.38)**2*65)];
+      }),kimono?0:1,(u,v)=>[.5+.463*sin((u-.5)*2.88),.025+.965*v]);
+    },14,root);
+    add(upper,0,0,0,0,'silkClothes'+i,g=>{
+      clothMat ??= new T.MeshStandardMaterial({map:maps.cloth,roughness:.89,side:T.DoubleSide});
+      const pattern=i%3===0?2:3;
+      uv(grid(g,clothMat,32,10,(u,v)=>{
+        const a=tau*u, flare=(kimono ? .053 : .024)*(1-v)+.005*cos(a*9);
+        return [(.172+flare)*sin(a),mix(kimono?-.755:-.19,.042,v),(.147+flare)*cos(a)];
+      }),pattern,(u,v)=>[u,v]);
+      uv(grid(g,clothMat,28,7,(u,v)=>{
+        const a=tau*u;
+        return [(.174+.025*sin(v*PI))*sin(a),.2+v*.231,.155*cos(a)];
+      }),pattern,(u,v)=>[u,v]);
+    },18,root);
     add(head,0,0,0,0,'face'+i,g => {
       const rings = [[-.04,.047,.04,0],[.028,.048,.046,0],[.039,.035,.057,-.046],
         [.058,.063,.077,-.029],[.087,.081,.092,-.017],[.116,.086,.09,-.011],
@@ -220,52 +357,7 @@ const sceneDetails = (() => {
   // The first eight shop bays on each side of the river approach only.
   function storefront(parent,x,z,angle,w,id) {
     if (z > -161 || z < -224 || abs(x)>9) return;
-    add(parent,x,0,z,angle,'display'+id,g=>{
-      const [,,fabric] = businesses[id];
-      const left = -w*.36;
-      // Blade sign facing traffic in both directions.
-      box(g,wood,left,3.28,1.01,.095,.105,1.82);
-      box(g,0x39291f,left,2.53,1.48,.128,1.32,.60);
-      for (const d of [-1,1])
-        plane(g,signs[id][1],left+d*.068,2.53,1.48,.49,1.21,d*PI/2);
-      for (const u of [1.26,1.7]) rod(g,0x322b22,[left,3.15,u],[left,3.31,u],.019,.019,5);
-      // Curved noren with scalloped hems and the actual shop name.
-      for(let k=0;k<4;k++){
-        const cx=-w*.215+(k-1.5)*w*.054;
-        grid(g,fabric,10,5,(u,v)=>[cx+(u-.5)*w*.052,
-          1.69+v*.92+.026*cos(u*6+k)*(1-v),.295+.034*sin(u*12+id)+.07*(1-v)]);
-      }
-      plane(g,signs[id][0],-w*.215,2.19,.413,1.48,.31);
-      // Backlit display cabinet and a low light strip behind the glass.
-      const amber = unlit([0xffc174,0xffdea2,0xffaf62][id%3]);
-      for(const y of [.78,1.37,1.96]){
-        box(g,cedar,.99,y,-.32,2.97,.061,.42);
-        box(g,amber,.99,y-.037,-.14,2.9,.014,.019);
-        for(let k=0;k<6;k++){
-          const u=-.2+k*.465;
-          const size=.092+.021*cos(id+k+y);
-          const glaze=[0xf6ead0,0x497675,0xa95d32,0x443937][(id+k)%4];
-          if(id%3===0) {
-            box(g,glaze,u,y+.17,-.31,.26,.275,.19);
-            box(g,0xe7bb71,u,y+.18,-.206,.06,.26,.012);
-          } else {
-            rod(g,glaze,[u,y+.03,-.3],[u,y+.22,-.3],size*.65,size*1.23,10);
-            rod(g,0xe1b675,[u,y+.218,-.3],[u,y+.232,-.3],size*1.23,size*1.23,10);
-          }
-        }
-      }
-      // Ribbed paper lantern and bent brass suspension.
-      const lx=-.56;
-      rod(g,0x513520,[lx,3.12,1.06],[lx,2.48,1.06],.018,.018,6);
-      oval(g,amber,lx,2.19,1.06,.222,.345,.222,0,0,14);
-      for(let n=-5;n<=5;n++){
-        const r=.226*Math.sqrt(1-(n*.17)**2);
-        rod(g,0x744022,[lx,2.19+n*.058,1.06],[lx,2.2+n*.058,1.06],r,r,12);
-      }
-      for(const y of [1.865,2.515])box(g,0x322620,lx,y,1.06,.24,.055,.24);
-      for(let k=0;k<3;k++) spray(g,2.6+k*.16,.33,.78,.64,14,greens);
-      box(g,cedar,2.76,.24,.79,.74,.24,.38);
-    },29);
+    shops.push({parent,x,z,angle,w,id:(Math.floor((-z-161)/7.79)+(x>0?2:0))%4});
   }
   let stone;
   function pavingDemo() {

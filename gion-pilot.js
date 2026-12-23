@@ -11,6 +11,182 @@ const gionPilot = (() => {
   let ground=null,groundPromise=null,started=false,road=null;
   let facadeAtlas=null,facadeAtlasPromise=null,facadeMat=null,leafAtlas=null,leafMat=null;
   let photoAtlas2=null,photoMat2=null;
+  let skylineTexture=null,skylineOriginal=null,skylineMaps=null,skylineOn=false;
+  let coach=null,coachLights=null,coachVisible=false;
+  let pilotBusStop=null,detailStreet=null;
+  const visitorMaps=new Map(),visitorNodes=[];
+  const extraVisitors=[
+    // Shop observers stand outside the existing walking line x=+/-6.48,
+    // on the sidewalk, not in the playable road/collision path.
+    {kind:'kimono',x:-7.10,z:-182.4,h:1.63,heading:.30},
+    {kind:'casual',x:7.0,z:-188.0,h:1.75,heading:-.30},
+    {kind:'kimono',x:7.12,z:-205.2,h:1.63,heading:1.6}
+  ];
+  function registerBusStop(old,x,z,ry,name){pilotBusStop={old,x,z,ry,name};}
+  function buildCoach(){
+    const asset=loaded.get('green-coachwork');if(!asset||coach)return;
+    const node=asset.scene.clone(true);coach=new T.Group();coach.add(node);
+    // GLB geometry was converted to original 4.94 m body length, matched
+    // wheelbase, ground and orientation. The baked-in tyres have been
+    // removed; real existing steering hubs stay attached to the player.
+    node.traverse(o=>{
+      if(!o.isMesh)return;
+      const m=o.material;
+      o.castShadow=!m.transparent;o.receiveShadow=true;
+      if(m.name==='green_coachwork'){
+        m.envMapIntensity=1.55;m.envMap=environment;registerEnvMat(m);
+      }else if(m.name==='rear_and_side_glazing'){
+        m.envMapIntensity=1.0;m.envMap=environment;m.color.setHex(0x142a31);m.opacity=1;m.transparent=false;m.depthWrite=true;m.roughness=.13;registerEnvMat(m);
+      }
+    });
+    const lens=new T.MeshPhysicalMaterial({color:0x481017,metalness:.15,roughness:.19,clearcoat:.95,clearcoatRoughness:.08,envMapIntensity:.7});
+    const lights=[],turns=[];
+    // Distinctive original paired horizontal tail-light signature + fictional
+    // plate. New optical elements are controlled by the original brake and
+    // turn-signal materials every frame, not baked static lights.
+    for(const d of [-1,1]){
+      // Fit directly over the existing baked red lens patches, measured
+      // from the actual transformed shell UV positions. Do not duplicate
+      // rear lights lower on the bumper or add free-floating trim.
+      const k=group(coach,d*.760,.965,2.250,d*.64);
+      box(k,lens,0,0,.007,.198,.090,.014);
+      for(const y of [-.019,.019])lights.push(box(k,redLens,0,y,.020,.167,.016,.010));
+      turns.push(box(k,lampLow,d*.049,-.002,.019,.065,.017,.010));
+    }
+    box(coach,0x171f1c,0,.58,2.474,.52,.19,.016);
+    plane(coach,label('京  み  08·16','#f7f5dc','#184839',320,110,57,'sans-serif'),0,.58,2.485,.464,.154);
+    box(coach,unlit(0xfff3cf),0,.672,2.486,.13,.012,.012);
+    disk(coach,silver,0,.981,2.482,.038,.009,24);
+    disk(coach,0x173d31,0,.981,2.488,.027,.008,20);
+    const highCentre=box(coach,redLens,0,1.035,2.296,.25,.015,.010);
+    coachLights={lights,turns,highCentre,originalParents:[...new Set(player.brake.slice(0,4).map(m=>m.parent))]};
+    player.shell.add(coach);coach.visible=false;coach.updateWorldMatrix(true,true);
+  }
+  function updateCoach(enabled){
+    if(enabled&&!requested.has('green-coachwork'))model('green-coachwork');
+    if(enabled&&!coach&&loaded.has('green-coachwork'))buildCoach();
+    const show=!!(enabled&&external&&coach);
+    // Always restore the original body when switching to standard or the
+    // physical right-hand-drive cockpit. The render loop reassigns cloak
+    // visibility, so override only our exterior-art state here.
+    if(coach){
+      coach.visible=show;player.skin.visible=!show;player.trim.visible=!show;player.cloak.visible=external&&!show;
+      for(const g of coachLights.originalParents)g.visible=!show;
+      if(player.brake[4])player.brake[4].visible=!show;
+      if(show){
+        coachLights.lights.forEach((m,i)=>m.material=player.brake[i].material);
+        coachLights.turns.forEach((m,i)=>m.material=player.blink[i][0].material);
+        coachLights.highCentre.material=player.brake[4].material;
+      }
+    }
+    if(show!==coachVisible){renderer.shadowMap.needsUpdate=true;coachVisible=show;}
+    state.coachwork=show;
+  }
+  function makeVisitor(rec){
+    const map=visitorMaps.get(rec.kind);if(!map)return;
+    const group=new T.Group();
+    const ratio=1; // four square cutout cells; the visible figure is narrow
+    const mat=new T.MeshStandardMaterial({map,alphaTest:.37,side:T.DoubleSide,roughness:.94,
+      metalness:0,envMapIntensity:.04,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.10});
+    const geometry=new T.PlaneGeometry(rec.h*ratio,rec.h),m=new T.Mesh(geometry,mat);
+    m.position.y=rec.h*.5;m.castShadow=true;m.receiveShadow=false;group.add(m);
+    // Small physical contact shadow at actual feet, not part of the image.
+    shadow(group,0,0,.63,.42,.019);
+    group.position.set(rec.x,.16,rec.z);group.visible=false;scene.add(group);group.updateWorldMatrix(true,true);
+    return {group,m,baseUV:geometry.attributes.uv.array.slice(),angleIndex:-1};
+  }
+  function updateVisitors(active,cam){
+    let count=0;
+    for(let i=0;i<extraVisitors.length;i++){
+      const rec=extraVisitors[i],dist=Math.hypot(rec.x-cam.position.x,rec.z-cam.position.z);
+      if(active&&!visitorNodes[i]&&dist<40&&visitorMaps.has(rec.kind))visitorNodes[i]=makeVisitor(rec);
+      const n=visitorNodes[i];if(!n)continue;
+      const show=!!(active&&dist>4.5&&dist<38);n.group.visible=show;
+      if(!show)continue;
+      // Directional photographic impostors are static onlookers, never
+      // substituted for animated walking NPCs. Select their matching view
+      // by camera angle and turn the alpha plane toward the active camera.
+      count++;const angle=Math.atan2(cam.position.x-rec.x,cam.position.z-rec.z);
+      n.m.rotation.y=angle;
+      const raw=(angle-rec.heading)/(PI/2);
+      let idx=((Math.round(raw)%4)+4)%4;
+      // +90 sees the subject from their right, whose nose points left in
+      // a frontal photograph. The source right-facing profile is index 1,
+      // so use index 3 for the +90 camera side.
+      if(idx===1)idx=3;else if(idx===3)idx=1;
+      if(idx!==n.angleIndex){
+        let uv=n.m.geometry.attributes.uv;
+        for(let j=0;j<uv.count;j++)uv.setXY(j,(idx%2+.004+.992*n.baseUV[j*2])*.5,(idx<2?.5:0)+.002+.496*n.baseUV[j*2+1]);
+        uv.needsUpdate=true;n.angleIndex=idx;renderer.shadowMap.needsUpdate=true;
+      }
+      n.group.updateWorldMatrix(true,true);
+    }
+    state.photoVisitors=count;
+  }
+  function updateSkyline(active){
+    if(skylineTexture&&!skylineMaps){
+      skylineOriginal=skylineMats.map(m=>m.map);skylineMaps=skylineMats.map((m,i)=>{
+        const t=skylineTexture.clone(),id=[3,0,1,2,1][i];t.repeat.set(.495,.495);
+        t.offset.set((id%2)*.5+.0025,(id<2?.5:0)+.0025);t.needsUpdate=true;return t;
+      });
+    }
+    const show=!!(active&&skylineMaps);
+    if(show!==skylineOn){skylineMats.forEach((m,i)=>{m.map=show?skylineMaps[i]:skylineOriginal[i];m.needsUpdate=true;});skylineOn=show;}
+    state.skylinePhoto=show;
+  }
+  function buildStreetDetail(){
+    const g=new T.Group();scene.add(g);
+    if(pilotBusStop){
+      const rec=pilotBusStop,stop=group(g,rec.x,.16,rec.z,rec.ry);
+      const metal=new T.MeshStandardMaterial({color:0xa3a9a6,metalness:.67,roughness:.39,envMapIntensity:.35});
+      const enamel=new T.MeshStandardMaterial({color:0x1c4870,roughness:.25,metalness:.12});
+      // Slim galvanised pole, realistic enamel blade, backup route/timetable
+      // casing; dimensions and placement match the original stop.
+      rod(stop,metal,[0,0,0],[0,2.38,0],.029,.029,14);
+      rod(stop,0x777872,[0,0,0],[0,.08,0],.115,.087,18);
+      disk(stop,enamel,0,2.40,0,.279,.034,64);
+      ring(stop,0xe2e4db,0,2.4,.021,.253,.009,0,0,50);
+      const signMat=label('京都市バス','#1c4870','#f7f5e8',320,100,40,'sans-serif');
+      plane(stop,signMat,0,2.4,.024,.46,.142);
+      box(stop,metal,0,1.55,0,.345,.59,.041);
+      const timetable=canvas(320,520,(a,w,h)=>{
+        a.fillStyle='#f4f2e8';a.fillRect(0,0,w,h);
+        a.fillStyle='#234969';a.fillRect(0,0,w,98);
+        a.fillStyle='#fff9e6';a.font='bold 30px sans-serif';a.textAlign='center';a.fillText(rec.name,w/2,40);a.font='22px sans-serif';a.fillText('市バス　のりば',w/2,76);
+        a.textAlign='left';a.fillStyle='#39444b';a.font='20px sans-serif';
+        for(let i=0;i<11;i++){
+          a.fillStyle=i%2?'#dedfd9':'#eeeeea';a.fillRect(12,110+i*34,w-24,31);
+          a.fillStyle='#21333c';a.fillText(['3','12','31','46','201','203'][i%6],23,132+i*34);
+          a.fillStyle='#6b716e';a.fillRect(82,120+i*34,206,2);a.fillRect(82,127+i*34,170,2);
+        }
+        a.fillStyle='#314653';a.font='18px sans-serif';a.fillText('ご案内',16,511);
+      });
+      plane(stop,new T.MeshStandardMaterial({map:texture(timetable),color:0xffffff,roughness:.74,metalness:0}),0,1.55,.027,.325,.565);
+    }
+    // Narrow cast-iron street manholes and a strip of actual curbside
+    // tactile pavers add relief without changing any collision or road lines.
+    const iron=new T.MeshStandardMaterial({color:0x555952,metalness:.64,roughness:.61,envMapIntensity:.28});
+    for(const [x,z] of [[-3.45,-173.8],[3.1,-187.1],[-2.2,-203.5]]){
+      const cover=group(g,x,.035,z);rod(cover,iron,[0,0,0],[0,.018,0],.30,.30,38);
+      ring(cover,0x3a3d3a,0,.024,0,.274,.009,-PI/2,0,36);
+      ring(cover,0x666861,0,.023,0,.207,.005,-PI/2,0,28);
+      for(let j=-3;j<=3;j++){box(cover,0x333934,j*.063,.022,0,.015,.006,.37);}
+    }
+    // Small set of low relief pavers behind bus stop, not vehicle roadway.
+    const tactile=new T.MeshStandardMaterial({color:0xb99b3d,roughness:.87,metalness:0});
+    for(let j=0;j<5;j++){
+      const z=-175.35-j*.31;
+      box(g,tactile,-5.63,.165,z,.28,.018,.28);
+      for(let r=0;r<3;r++)for(let c=0;c<3;c++)rod(g,tactile,[-5.72+c*.09,.176,z-.09+r*.09],[-5.72+c*.09,.19,z-.09+r*.09],.014,.013,8);
+    }
+    bake(g);for(const m of g.children){m.castShadow=true;m.receiveShadow=true;}
+    g.visible=false;g.updateWorldMatrix(true,true);detailStreet=g;
+  }
+  function updateStreetDetail(active){
+    if(active&&!detailStreet)buildStreetDetail();
+    if(detailStreet){detailStreet.visible=!!active;if(pilotBusStop)pilotBusStop.old.visible=!active;}
+    state.streetDetail=!!(detailStreet&&active);
+  }
   const highActorKeys=new Set(['man-rig','woman-rig']);
   const PHOTO_CENTRES=[.43,.51,.40,.53];
   
@@ -35,6 +211,8 @@ const gionPilot = (() => {
       leafMat=new T.MeshStandardMaterial({map:t,alphaTest:.42,side:T.DoubleSide,
         roughness:.9,metalness:0,envMapIntensity:.04,emissiveMap:t,emissive:0xffffff,emissiveIntensity:.10});
     }).catch(e=>{console.warn('Maple photo fallback',e);loadErrors++});
+    tex('skyline-photo.webp').then(t=>{skylineTexture=t;}).catch(e=>{console.warn('Skyline photo fallback',e);loadErrors++});
+    for(const kind of ['kimono','casual'])tex('visitor-'+kind+'.webp').then(t=>visitorMaps.set(kind,t)).catch(e=>{console.warn('Visitor photo fallback',kind,e);loadErrors++});
   }
   // The photoreal generated storefront is divided into genuine, separately
   // projecting 3D wall, recessed glazing, tile eaves and hanging curtain.
@@ -335,6 +513,10 @@ const gionPilot = (() => {
     for(const rec of shops)updateShop(rec,active,cam);
     for(const rec of trees)updateTree(rec,active,cam);
     for(const rec of actors)updateActor(rec,active,cam);
+    updateCoach(enabled);
+    updateVisitors(active,cam);
+    updateSkyline(active);
+    updateStreetDetail(active);
     if(ground){
       ground.visible=!!active;
       if(road?.highMat&&road.active!==!!active){
@@ -361,15 +543,15 @@ const gionPilot = (() => {
     state.photoTrees=trees.filter(t=>t.active&&t.leafPhoto).length;
     state.photoShops=shops.filter(s=>s.active==='near'&&s.nearPhoto||s.active==='far'&&s.farPhoto).length;
     for(const m of [facadeMat,photoMat2])if(m)m.emissiveIntensity=currentAtmos==='dusk'?.24:currentAtmos==='rain'?.14:.095;
-    const good=[...loaded.keys()].filter(k=>!k.endsWith('-hi')).length+[...baked.values()].filter(a=>a.ready).length+(ground?1:0)+(facadeAtlas?1:0)+(photoAtlas2?1:0)+(leafAtlas?1:0);
-    state.ready=good===19;
+    const good=[...loaded.keys()].filter(k=>!k.endsWith('-hi')).length+[...baked.values()].filter(a=>a.ready).length+(ground?1:0)+(facadeAtlas?1:0)+(photoAtlas2?1:0)+(leafAtlas?1:0)+(skylineTexture?1:0)+visitorMaps.size;
+    state.ready=good===23;
     const badge=document.getElementById('gionPilotStatus');
     if(badge){
       const here=active&&cam.position.z<-135&&cam.position.z>-240;
       badge.hidden=!here;
-      const msg=state.ready?'高清示范街 · 资源已就绪':loadErrors?'高清示范街 · 部分资源回退':'高清示范街 · 加载 '+good+'/19';
+      const msg=state.ready?'高清示范街 · 资源已就绪':loadErrors?'高清示范街 · 部分资源回退':'高清示范街 · 加载 '+good+'/23';
       if(here&&badge.textContent!==msg)badge.textContent=msg;
     }
   }
-  return {registerRoad,registerShop,registerTree,registerActor,handlesShop,handlesTree,update,state};
+  return {registerRoad,registerShop,registerTree,registerActor,registerBusStop,handlesShop,handlesTree,update,state};
 })();

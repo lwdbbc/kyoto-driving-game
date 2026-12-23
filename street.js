@@ -704,6 +704,7 @@ function busStop(g, x, z, ry, name) {
   plane(s, label('京都市バス', '#1a5b88', '#ffffff', 256, 96, 42, 'sans-serif'), 0, 2.42, 0.032, 0.56, 0.21);
   box(s, 0xf2efe4, 0, 1.62, 0, 0.42, 0.62, 0.06);
   plane(s, label(name, '#1b4a6e', '#fff9e6', 256, 128, 48, 'sans-serif'), 0, 1.78, 0.036, 0.38, 0.2);
+  return s;
 }
 const scrollTeaMat = label('茶 道', '#f2e8cf', '#281d15', 128, 256, 62, 'serif', true),
   menuWallMat = label('抹 茶\n和 菓 子\n手 打 蕎 麦', '#eadbc0', '#332216', 192, 256, 36, 'serif');
@@ -1023,7 +1024,8 @@ for (let d of [-1, 1]) {
   }
 }
 // 京都市营公交站牌、日本经典红色「〒」邮筒与东岸街口白色行人护栏（全部合批进 props，远离车道不穿模）
-busStop(props, -5.35, -176, 0.12, '四条河原町');
+const pilotOriginalStop=busStop(scene,-5.35,-176,0.12,'四条河原町');
+bake(pilotOriginalStop);gionPilot.registerBusStop(pilotOriginalStop,-5.35,-176,0.12,'四条河原町');
 busStop(props, -32, -225.7, PI / 2, '祇　園');
 busStop(props, -110, -225.7, PI / 2, '東山安井');
 const postSymbol = label('〒', '#c62f26', '#ffffff', 128, 128, 86, 'sans-serif');

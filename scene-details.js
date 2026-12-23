@@ -113,7 +113,7 @@ const sceneDetails = (() => {
     }
   }
   function update(enabled, camera) {
-    shopLOD(enabled,camera);
+    // The new asset pilot owns its street segments; leave original fallback.
     if (enabled && stone && maps && stone.map !== maps.rock) {
       maps.rock.wrapS=maps.rock.wrapT=T.RepeatWrapping;
       maps.rock.repeat.set(2,4);
@@ -131,6 +131,7 @@ const sceneDetails = (() => {
       stone.color.setHex(wet ? 0xadafb2 : 0xffffff);
     }
     for (const item of entries) {
+      if (item.key==='stone'||(item.key.startsWith('shop')&&gionPilot.handlesShop(item.parent))||(item.key.startsWith('plant')&&gionPilot.handlesTree(item.parent)))continue;
       if (!enabled) {
         if (item.node) item.node.visible = false;
         if (item.replaces) for (const m of item.replaces) m.visible = true;

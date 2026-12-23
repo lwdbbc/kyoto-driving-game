@@ -110,6 +110,9 @@ const cinema = (() => {
   function draw(cam) {
     renderer.render(scene,cam);
     if (!context || disabled || qualityMode !== 'high' || context.isContextLost()) return;
+    // Show the pilot geometry itself, not a framebuffer filter. Native draw
+    // is also the safest path on constrained/browser-specific GPUs.
+    if (cam.position.z < -50 && cam.position.z > -300 && Math.abs(cam.position.x) < 60) return;
     const w = context.drawingBufferWidth, h = context.drawingBufferHeight;
     if (!w || !h) return;
     try {
@@ -128,6 +131,12 @@ const cinema = (() => {
       u.warmth.value = sunset ? 1.4 : currentAtmos === 'day' ? .8 : .22;
       u.bloom.value = currentAtmos === 'dusk' ? .62 : currentAtmos === 'day' ? .28 : .42;
       renderer.copyFramebufferToTexture(origin,frame);
+      // WebGL copy failure need not throw a JavaScript exception. Check once
+      // per allocated target and retain the direct render if unsupported.
+      if (!fx.copyChecked) {
+        if (context.getError() !== context.NO_ERROR) throw Error('Framebuffer copy unsupported');
+        fx.copyChecked = true;
+      }
       function pass(index,source,target) {
         u.lights.value = source;
         quad.material = passes[index];

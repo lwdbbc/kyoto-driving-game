@@ -210,7 +210,24 @@ function paving(g, x, z, w, d, top = 0.15) {
 }
 function street(x, z, len, cross = false) {
   let b = group(scene, x, 0, z, cross ? PI / 2 : 0);
-  floor(b, stretch(asphaltCanvas, 9.6, len, 5.2, true), 0, cross ? -0.004 : 0, 0, 9.6, len);
+  const roadMat=stretch(asphaltCanvas,9.6,len,5.2,true);
+  if(context&&!cross&&z===-162&&len===396){
+    // Split one continuous asphalt plane to swap the pilot surface material
+    // rather than stacking an overlay above driving markings. Preserve the
+    // original UVs in the standard tier and all road markings/collision.
+    const low=z-len/2,high=z+len/2,lo=-223.4,hi=-161;
+    function roadPiece(parent,a,c,pilot=false){
+      const m=floor(parent,roadMat,0,0,(a+c)/2-z,9.6,c-a);
+      const full=m.geometry,old=full.clone(),u=old.attributes.uv;
+      for(let j=0;j<u.count;j++)u.setY(j,(high-c)/len+u.getY(j)*(c-a)/len);
+      u.needsUpdate=true;m.geometry=old;
+      if(pilot)gionPilot.registerRoad(m,full);
+      return m;
+    }
+    roadPiece(b,low,lo);roadPiece(b,hi,high);
+    const pilotBase=group(scene,x,0,z);
+    roadPiece(pilotBase,lo,hi,true);
+  }else floor(b,roadMat,0,cross ? -0.004:0,0,9.6,len);
   for (let i = -len / 2 + 3; i < len / 2; i += 6) {
     if ((abs(i) < 13 && cross) || (!cross && abs(z + i + 232) < 13)) continue;
     floor(b, yellowStripe, 0, 0.008, i, 0.125, 3.5);
@@ -703,7 +720,7 @@ function shop(g, x, z, ry, w, idx, detail) {
     [name, tag, fabric, wall, hasAwning] = businesses[idx % businesses.length],
     h = rand(5.55, 6.75);
   sceneDetails.facade(g,x,z,ry,w,idx);
-  sceneDetails.storefront(g,x,z,ry,w,idx % businesses.length);
+  gionPilot.registerShop(g,x,z,ry,w,idx % businesses.length);
   box(b, wallMat(wall), 0, (h + 3.38) * 0.5, -4, w, h - 3.38, 8);
   // 下层木质腰板与墙裙明暗层次
   box(b, 0x4d382b, 0, 1.78, -6, w, 3.55, 1);
@@ -957,7 +974,9 @@ const props = group();
 for (let d of [-1, 1]) {
   for (let s of [166, 188, 211, 250, 277]) {
     let b = group();
-    tree(b, d * 6.33, -s, rand(5.7, 8), 0.16, s > 242);
+    const h=rand(5.7,8);
+    tree(b,d*6.33,-s,h,0.16,s>242);
+    gionPilot.registerTree(b,d*6.33,-s,h);
     segment(b, d * 6.33, -s, 139);
   }
   for (let x of [-113, -81, -54, -23, 20, 45]) {

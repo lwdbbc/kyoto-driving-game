@@ -501,7 +501,7 @@ for (let i = 0; i < 7; i++) {
     ? kimonoPalettes[(i / 2) % kimonoPalettes.length]
     : [pick([0x916948, 0xd7d4b4, 0xf5efcd, 0x698794]), 0x303739];
   let m = dressMan(scene, topC, botC, isKimono ? 4 : i % 4, false, true);
-  if (context) sceneDetails.portrait(m,i,isKimono,topC);
+  // High detail uses independent rigged and textured assets.
   const side = i % 2 ? 1 : -1;
   const x0 = side * 6.48;
   const s0 = 168 + i * 7.2;
@@ -522,6 +522,7 @@ for (let i = 0; i < 7; i++) {
     walkPhase: i * 1.1,
     lastT: null,
   });
+  gionPilot.registerActor(idlePeople[idlePeople.length-1],i);
 }
 // 四条大桥两侧花岗岩步道上撑和伞漫步的和服游人（修正正面朝向 + 按实际步距锁步不脚滑）
 const bridgeStrollers = [

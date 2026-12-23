@@ -509,10 +509,20 @@ for(const [name,kind,code] of phoneControls){
 if(nativeTouch){
   const opts={capture:true,passive:false};
   const touchId=t=>'touch:'+t.identifier;
+  // The browser may cancel several contacts but report only one changed ID.
+  function reconcile(e){
+    const live=new Set(Array.from(e.touches,touchId));
+    for(const id of touchLocks){
+      if(live.has(id))continue;
+      releasePhone(id);
+      touchLocks.delete(id);
+    }
+  }
   const cancel=e=>{if(e.cancelable)e.preventDefault()};
-  document.addEventListener('touchstart',e=>{
+  window.addEventListener('touchstart',e=>{
     // Identify the originating target, not the element under a moving finger.
     // Once acquired, a touch stays locked even if a pedal is released off-pad.
+    if(touchLocks.size)reconcile(e);
     let owns=touchLocks.size>0;
     const starts=[];
     for(const t of Array.from(e.changedTouches)){
@@ -528,8 +538,12 @@ if(nativeTouch){
     for(const t of Array.from(e.changedTouches))touchLocks.add(touchId(t));
     for(const args of starts)beginPhone(...args);
   },opts);
-  document.addEventListener('touchmove',e=>{
-    if(!touchLocks.size)return;
+  window.addEventListener('touchmove',e=>{
+    if(!touchLocks.size){
+      // After blur/rotation, suppress residual pans without restarting a pedal.
+      if(Array.from(e.touches).some(t=>phoneControls.some(([name])=>el(name).contains(t.target))))cancel(e);
+      return;
+    }
     cancel(e);
     for(const t of Array.from(e.changedTouches)){
       const id=touchId(t);
@@ -537,13 +551,12 @@ if(nativeTouch){
     }
   },opts);
   const end=e=>{
-    const changed=Array.from(e.changedTouches).filter(t=>touchLocks.has(touchId(t)));
-    if(!changed.length)return;
-    cancel(e); // no compatibility click on controls after a drag
-    for(const t of changed){const id=touchId(t);releasePhone(id);touchLocks.delete(id);}
+    if(!touchLocks.size)return;
+    if(Array.from(e.changedTouches).some(t=>touchLocks.has(touchId(t))))cancel(e);
+    reconcile(e);
   };
-  document.addEventListener('touchend',end,opts);
-  document.addEventListener('touchcancel',end,opts);
+  window.addEventListener('touchend',end,opts);
+  window.addEventListener('touchcancel',end,opts);
   // A page offset is never part of steering. Keep a defensive reset while
   // a game touch is active, but leave dialog scrolling and idle page alone.
   addEventListener('scroll',()=>{

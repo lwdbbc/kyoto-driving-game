@@ -2351,3 +2351,15 @@ nav button#menu {
   html:not(.force-landscape) #rimPad { left: max(24px, calc(env(safe-area-inset-left) + 12px)); }
   html:not(.force-landscape) #pedalPair { right: max(24px, calc(env(safe-area-inset-right) + 12px)); }
 }
+
+/* Leave a thumb margin above the home indicator, including rotated layout. */
+#rimPad * { pointer-events: none; }
+@media (orientation: landscape) and (any-pointer: coarse) {
+  html:not(.force-landscape) #rimPad {
+    bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  }
+}
+html.force-landscape #rimPad {
+  left: max(24px, calc(env(safe-area-inset-top, 0px) + 12px));
+  bottom: max(28px, calc(env(safe-area-inset-left, 0px) + 16px));
+}

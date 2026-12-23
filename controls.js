@@ -454,45 +454,104 @@ function syncTouchWheel(p){
   el('rim').style.transform='rotate('+(-p.steer*120/.619)+'deg)';
   el('driverBar').classList.toggle('turnReady',!p.guided&&assisted&&turnWindow(p));
 }
-for(const [name,kind,code] of [['rimPad','wheel',''],['footGas','gas','KeyW'],['footBrake','brake','KeyS']]){
- const node=el(name);
- node.oncontextmenu=e=>e.preventDefault();
- node.onpointerdown=e=>{
-  if(e.button!==0||paused||showingTour||trip.ended||touchDrive[kind])return;
-  e.preventDefault();
+// Use native Touch Events for touchscreen steering/pedals. Pointer capture
+// alone does not cancel Safari's viewport pan. Mouse/pen retain pointer capture.
+const phoneControls = [['rimPad','wheel',''],['footGas','gas','KeyW'],['footBrake','brake','KeyS']];
+const nativeTouch = 'ontouchstart' in window;
+const touchLocks = new Set();
+function phoneGestureActive(){ return phonePointers.size > 0 || touchLocks.size > 0; }
+function phoneAllowed(kind){
+  return !paused && !showingTour && !trip.ended && !document.querySelector('dialog[open]') && !touchDrive[kind];
+}
+function beginPhone(id,node,kind,code,e){
+  if(!phoneAllowed(kind)) return false;
   openKeys(false);
-  node.setPointerCapture(e.pointerId);
-  {
-    const pt=typeof mapPointerEvent==='function'?mapPointerEvent(e):{x:e.clientX,y:e.clientY};
-    phonePointers.set(e.pointerId,{node,kind,code,x:pt.x,y:pt.y});
-  }
+  const pt=typeof mapPointerEvent==='function'?mapPointerEvent(e):{x:e.clientX,y:e.clientY};
+  phonePointers.set(id,{node,kind,code,x:pt.x,y:pt.y});
   touchDrive[kind]=true;
   node.classList.add('down');
   if(code)KyotoControls.press(code);
   else {start();if(auto){auto=false;trip.mode='free'}}
- };
- node.onpointermove=e=>{
-  const h=phonePointers.get(e.pointerId);
+  return true;
+}
+function movePhone(id,e){
+  const h=phonePointers.get(id);
   if(!h)return;
-  const r=node.getBoundingClientRect();
   const pt=typeof mapPointerEvent==='function'?mapPointerEvent(e):{x:e.clientX,y:e.clientY};
-  if(kind==='wheel'){
+  if(h.kind==='wheel'){
     const spanSrc=typeof kyotoLogicalSize==='function'?kyotoLogicalSize().w:innerWidth;
     const distance=h.x-pt.x, span=sat(spanSrc*.082,54,86);
-    // mobileAxis already removes the first 5% of its input.
+    // Preserve the accepted steering response; keep ownership outside the pad.
     touchDrive.axis=abs(distance)<=2?0:Math.sign(distance)*(.05+.95*sat((abs(distance)-2)/(span-2)));
     return;
   }
-  // getBoundingClientRect 已是屏幕坐标；强制横屏时用映射后的点与旋转后的控件矩形比较。
-  if(pt.x<r.left||pt.x>r.right||pt.y<r.top||pt.y>r.bottom){
-    // 当 body 旋转后，rect 也是屏幕坐标，改用屏幕 client 判断更稳妥。
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return releasePhone(e.pointerId);
-  }
-
- };
- for(const event of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(event,e=>releasePhone(e.pointerId));
+  const r=h.node.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)releasePhone(id);
 }
-for(const ev of ['blur','pagehide','orientationchange'])addEventListener(ev,clearPhone);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPhone()});
+for(const [name,kind,code] of phoneControls){
+  const node=el(name);
+  node.oncontextmenu=e=>e.preventDefault();
+  node.onpointerdown=e=>{
+    if(nativeTouch && e.pointerType==='touch')return;
+    if(e.button!==0 || !phoneAllowed(kind))return;
+    e.preventDefault();
+    try {node.setPointerCapture(e.pointerId);} catch {}
+    beginPhone(e.pointerId,node,kind,code,e);
+  };
+  node.onpointermove=e=>{
+    if(nativeTouch && e.pointerType==='touch')return;
+    if(phonePointers.has(e.pointerId) && e.cancelable)e.preventDefault();
+    movePhone(e.pointerId,e);
+  };
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])
+    node.addEventListener(event,e=>{if(!nativeTouch || e.pointerType!=='touch')releasePhone(e.pointerId)});
+}
+if(nativeTouch){
+  const opts={capture:true,passive:false};
+  const touchId=t=>'touch:'+t.identifier;
+  const cancel=e=>{if(e.cancelable)e.preventDefault()};
+  document.addEventListener('touchstart',e=>{
+    // Identify the originating target, not the element under a moving finger.
+    // Once acquired, a touch stays locked even if a pedal is released off-pad.
+    let owns=touchLocks.size>0;
+    const starts=[];
+    for(const t of Array.from(e.changedTouches)){
+      const control=phoneControls.find(([name])=>el(name).contains(t.target));
+      if(!control || paused || showingTour || trip.ended || document.querySelector('dialog[open]'))continue;
+      const id=touchId(t);
+      touchLocks.add(id);
+      starts.push([id,el(control[0]),control[1],control[2],t]);
+      owns=true;
+    }
+    if(!owns)return;
+    cancel(e); // cancel on touchstart, before Safari commits the pan gesture
+    for(const t of Array.from(e.changedTouches))touchLocks.add(touchId(t));
+    for(const args of starts)beginPhone(...args);
+  },opts);
+  document.addEventListener('touchmove',e=>{
+    if(!touchLocks.size)return;
+    cancel(e);
+    for(const t of Array.from(e.changedTouches)){
+      const id=touchId(t);
+      if(touchLocks.has(id))movePhone(id,t);
+    }
+  },opts);
+  const end=e=>{
+    const changed=Array.from(e.changedTouches).filter(t=>touchLocks.has(touchId(t)));
+    if(!changed.length)return;
+    cancel(e); // no compatibility click on controls after a drag
+    for(const t of changed){const id=touchId(t);releasePhone(id);touchLocks.delete(id);}
+  };
+  document.addEventListener('touchend',end,opts);
+  document.addEventListener('touchcancel',end,opts);
+  // A page offset is never part of steering. Keep a defensive reset while
+  // a game touch is active, but leave dialog scrolling and idle page alone.
+  addEventListener('scroll',()=>{
+    if(touchLocks.size && (scrollX || scrollY))window.scrollTo(0,0);
+  },{passive:true});
+}
+function resetPhoneInput(){clearPhone();touchLocks.clear()}
+for(const ev of ['blur','pagehide','orientationchange'])addEventListener(ev,resetPhoneInput);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetPhoneInput()});
 document.addEventListener('gesturestart',e=>{if(!e.target.closest('dialog'))e.preventDefault()},{passive:false});
 new MutationObserver(()=>{if(document.querySelector('dialog[open]'))clearPhone()}).observe(document.body,{attributes:true,attributeFilter:['open'],subtree:true});

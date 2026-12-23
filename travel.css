@@ -2335,3 +2335,19 @@ nav button#menu {
   font-size: 16px;
   font-weight: bold;
 }
+
+/* Mobile driving is a fixed viewport, not a scrollable document.
+   Explicit native touch cancellation is in controls.js; keep actual iOS
+   system edge gestures outside the steering start area. */
+#rimPad, #pedalPair, #pedalPair button {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (orientation: landscape) and (any-pointer: coarse) {
+  html:not(.force-landscape) { overflow: hidden; overscroll-behavior: none; }
+  html:not(.force-landscape) body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; }
+  html:not(.force-landscape) #rimPad { left: max(24px, calc(env(safe-area-inset-left) + 12px)); }
+  html:not(.force-landscape) #pedalPair { right: max(24px, calc(env(safe-area-inset-right) + 12px)); }
+}

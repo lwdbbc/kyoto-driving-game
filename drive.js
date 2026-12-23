@@ -924,7 +924,7 @@ function bindSettings(buttons) {
     down.add(e.pointerId);
     tap = null;
     const button = buttons.find(b => b.contains(e.target));
-    if (!button || paused || document.hidden || button.disabled || !e.isPrimary || e.button !== 0 ||
+    if (!button || phoneGestureActive() || paused || document.hidden || button.disabled || !e.isPrimary || e.button !== 0 ||
         down.size !== 1 || !inside(e,button)) return;
     tap = {button,id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp};
   },true);
@@ -934,7 +934,7 @@ function bindSettings(buttons) {
   addEventListener('pointercancel', e => { down.delete(e.pointerId); tap = null; },true);
   addEventListener('pointerup', e => {
     down.delete(e.pointerId);
-    const open = valid(e) && !down.size && e.timeStamp-tap.time < 650 &&
+    const open = valid(e) && !phoneGestureActive() && !down.size && e.timeStamp-tap.time < 650 &&
       tap.button.contains(e.target);
     tap = null;
     if (open) toggleMenu(true);

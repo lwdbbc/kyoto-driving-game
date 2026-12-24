@@ -29,13 +29,19 @@ const glSettings = {
   powerPreference: 'high-performance',
   preserveDrawingBuffer: false,
 };
-const context = location.search.includes('compat=1')
-  ? null
-  : screenEl.getContext('webgl2', glSettings) || screenEl.getContext('webgl', glSettings);
+window.kyotoBoot?.setPhase('初始化 WebGL 图形');
+function tryInitialContext(type) {
+  try { return screenEl.getContext(type, glSettings); }
+  catch (e) { console.warn('WebGL context unavailable:', type, e); return null; }
+}
+const context = new URLSearchParams(location.search).get('compat') === '1'
+  ? null : tryInitialContext('webgl2') || tryInitialContext('webgl');
+window.kyotoBoot?.setPhase(context?'创建 WebGL 渲染器':'创建兼容渲染器');
 const renderer = context
   ? new T.WebGLRenderer({ canvas: screenEl, context, ...glSettings })
   : new ScenicCPU(screenEl);
 if (!context) document.getElementById('quality').textContent = '画质 · 兼容模式';
+window.kyotoBoot?.setPhase('准备场景与基本材质');
 renderer.outputColorSpace = T.SRGBColorSpace;
 if (context) {
   renderer.toneMapping = T.ACESFilmicToneMapping;

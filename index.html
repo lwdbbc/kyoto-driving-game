@@ -289,17 +289,122 @@
       <div id="musicTrackList" class="music-list"></div>
       <p class="music-tip">每首完整播放，播完自动按不重复顺序播放下一首；按需流式加载不占手机内存，点击任意曲目可立即切换（行车按 <kbd>X</kbd> 一键切歌）。</p>
     </dialog>
-    <div id="error" hidden>游戏未能加载。请确认已解压全部文件，并用电脑 Chrome 打开首页。</div>
+    <div id="error" hidden role="alert" aria-live="polite" style="position:fixed;z-index:1000;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(88vw,450px);max-height:85vh;overflow:auto;background:#17342f;color:#fff;border-radius:12px;padding:18px;box-shadow:0 8px 32px #0008">
+      <strong id="bootTitle">首次启动未完成</strong>
+      <p id="bootReason" style="margin:8px 0;font-size:14px">请重试本页。</p>
+      <p id="bootDetail" style="font-size:12px;overflow-wrap:anywhere;color:#d8e6e0"></p>
+      <div class="actions" style="display:flex;gap:6px;margin-top:10px">
+        <button type="button" id="bootRetry">重新加载</button>
+        <button type="button" id="bootCompat">兼容模式</button>
+        <button type="button" id="bootDismiss" hidden>关闭提示</button>
+      </div>
+    </div>
     <script>
-      window.addEventListener('error', () => {
-        document.getElementById('loading').hidden = true;
-        document.getElementById('error').hidden = false;
-      });
+      // Boot-only diagnostics. The render-ready marker is set by drive.js;
+      // the finalizer runs after all local scripts, including getout.js.
+      (function () {
+        var box=document.getElementById('error'), loading=document.getElementById('loading');
+        var title=document.getElementById('bootTitle'), reason=document.getElementById('bootReason');
+        var detail=document.getElementById('bootDetail'), dismiss=document.getElementById('bootDismiss');
+        var boot=window.kyotoBoot={phase:'载入本地脚本',coreReady:false,ready:false,failed:false,issues:[],contextLost:false};
+        function info(file,line,message) {
+          var name='';
+          try {name=file?new URL(file,location.href).pathname.split('/').pop():'';}catch(e){}
+          return [boot.phase,name+(line?':'+line:''),String(message||'未知异常').slice(0,180)].filter(Boolean).join(' · ');
+        }
+        function optionalPhoto(file) {
+          try{return /\/photos\/[^/]+\/config\.js$/.test(new URL(file,location.href).pathname);}catch(e){return false;}
+        }
+        function note(kind,value) {
+          if(boot.issues.length<16)boot.issues.push({kind:kind,detail:value});
+          console.warn('[Kyoto startup]',kind,value);
+        }
+        function present(kind,value) {
+          if(kind==='fatal')boot.failed=true;
+          box.hidden=false;
+          if(kind==='fatal'||kind==='slow'){
+            loading.hidden=true;
+            box.style.top='50%';box.style.transform='translate(-50%,-50%)';
+            title.textContent=kind==='slow'?'启动耗时较长':'首次启动未完成';
+            reason.textContent='可重新加载当前测试页；若仍失败，可选兼容模式（画质较低）。请保留下面的故障信息。';
+            dismiss.hidden=true;
+          }else{
+            box.style.top='auto';box.style.bottom='8px';box.style.transform='translateX(-50%)';
+            title.textContent='运行提示';
+            reason.textContent='游戏已启动；如画面停止，请重新加载。也可以关闭此提示继续。';
+            dismiss.hidden=false;
+          }
+          detail.textContent=value;
+          if(kind==='fatal')clearTimeout(watchdog);
+        }
+        function retry(compat) {
+          var u=new URL(location.href);u.searchParams.set('bootretry',String(Date.now()));
+          if(compat)u.searchParams.set('compat','1');else u.searchParams.delete('compat');
+          location.assign(u.href);
+        }
+        var retryBtn=document.getElementById('bootRetry');
+        if(new URLSearchParams(location.search).get('compat')==='1')retryBtn.textContent='重试正常模式';
+        retryBtn.onclick=function(){retry(false);};
+        document.getElementById('bootCompat').onclick=function(){retry(true);};
+        dismiss.onclick=function(){box.hidden=true;};
+        boot.setPhase=function(value){if(!boot.ready&&!boot.failed)boot.phase=value;};
+        boot.markCoreReady=function(){boot.coreReady=true;boot.setPhase('完成首帧，检查入口脚本');};
+        boot.finish=function(){
+          if(!boot.coreReady||boot.failed){
+            if(!boot.failed)present('fatal',info('drive.js',0,'入口初始化未完成'));
+            return;
+          }
+          if(boot.contextLost){present('slow',info('core.js',0,'正在等待 WebGL 恢复'));return;}
+          boot.ready=true;boot.phase='运行中';clearTimeout(watchdog);box.hidden=true;
+        };
+        // Resource errors do not bubble. Only a failed local script is a
+        // startup dependency failure; images, audio and analytics are optional.
+        window.addEventListener('error',function(e){
+          var target=e.target;
+          if(target&&target.tagName==='SCRIPT'){
+            var local=false;try{local=new URL(target.src,location.href).origin===location.origin;}catch(err){}
+            if(!local)return;
+            var msg=info(target.src,0,'脚本无法下载或解析');
+            if(optionalPhoto(target.src)){note('optional-photo',msg);return;}
+            note('script',msg);if(!boot.ready&&!boot.failed)present('fatal',msg);
+            return;
+          }
+          if(target&&target!==window&&target!==document)return;
+          var msg=info(e.filename,e.lineno,e.message||(e.error&&e.error.message)||'脚本异常');
+          if(optionalPhoto(e.filename)){note('optional-photo',msg);return;}
+          if(boot.ready&&e.filename&&new URL(e.filename,location.href).origin!==location.origin){note('external',msg);return;}
+          note(boot.ready?'runtime':'startup',msg);
+          if(!boot.ready&&!boot.failed)present('fatal',msg);
+          // An exception after initial success is no longer mislabeled as
+          // a first-open load failure; preserve the rendered scene.
+          else if(boot.ready&&box.hidden)present('runtime',msg);
+        },true);
+        window.addEventListener('unhandledrejection',function(e){
+          // Optional artwork can reject independently; do not hide a working
+          // game. The watchdog still catches a genuinely stalled startup.
+          note('promise',info('',0,e.reason&&e.reason.message||e.reason));
+        });
+        var canvas=document.getElementById('view');
+        canvas.addEventListener('webglcontextlost',function(e){
+          e.preventDefault();boot.contextLost=true;
+          var msg=info('core.js',0,'WebGL 图形上下文中断');
+          note('webgl',msg);if(!boot.ready&&!boot.failed)present('slow',msg);
+          else if(boot.ready)present('runtime',msg);
+        });
+        canvas.addEventListener('webglcontextrestored',function(){
+          boot.contextLost=false;
+          if(boot.ready&&!boot.failed)box.hidden=true;
+          else if(boot.coreReady&&!boot.failed)boot.finish();
+        });
+        var watchdog=setTimeout(function(){
+          if(!boot.ready&&!boot.failed)present('slow',info('',0,'超过45秒尚未完成首次初始化'));
+        },45000);
+      })();
     </script>
     <script src="./lib/three.min.js"></script>
     <script src="./lib/gltf-loader.js?v=20261223e"></script>
     <script src="./software.js"></script>
-    <script src="./core.js?v=20261223j"></script>
+    <script src="./core.js?v=20261223k"></script>
     <script src="./people-art.js?v=20261223j"></script>
     <script src="./gion-crowd.js?v=20261223j"></script>
     <script src="./gion-pilot.js?v=20261223j"></script>
@@ -337,10 +442,11 @@
     <script src="./controls.js?v=20261223f"></script>
     <script src="./cinema.js?v=20261223e"></script>
     <script src="./art-status.js?v=20261223j"></script>
-    <script src="./drive.js?v=20261223j"></script>
+    <script src="./drive.js?v=20261223k"></script>
     <script src="./getout.js?v=20261216s"></script>
     <script>
       (function () {
+        if(window.kyotoBoot)window.kyotoBoot.finish();
         if (location.protocol === 'file:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') return;
         var s = document.createElement('script');
         s.async = true;

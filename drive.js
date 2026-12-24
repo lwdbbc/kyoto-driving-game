@@ -1160,17 +1160,25 @@ for (const lot of forecourts) {
   lot.root.matrixAutoUpdate = false;
   lot.root.children[0].matrixWorldAutoUpdate = false;
 }
+window.kyotoBoot?.setPhase('设置视口与场景');
 resize();
 if (typeof pickRandomAtmosphere === 'function') pickRandomAtmosphere(false);
 else if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
+window.kyotoBoot?.setPhase('初始化驾驶状态');
 reset();
+window.kyotoBoot?.setPhase('渲染首帧');
 render();
-// Complete one small shared officer decode while the start screen is
-// still covered. A network failure never traps the player on loading.
+// Keep the initial police asset warm-up, but make even a synchronous
+// loader exception optional and guarantee the cover clears after 8 seconds.
 if(context){
   const finishLoading=()=>{$('loading').hidden=true;};
   const wait=setTimeout(finishLoading,8000);
-  peopleArt.preparePolice().then(()=>{clearTimeout(wait);if(!state.go)render();finishLoading();}).catch(()=>{clearTimeout(wait);finishLoading();});
+  Promise.resolve().then(()=>peopleArt.preparePolice())
+    .then(()=>{if(!state.go)render();})
+    .catch(e=>console.warn('Optional startup police art fallback',e))
+    .finally(()=>{clearTimeout(wait);finishLoading();});
 }else $('loading').hidden=true;
+window.kyotoBoot?.setPhase('初始化本地记录');
 journalInit();
+window.kyotoBoot?.markCoreReady();
 if (!recording) requestAnimationFrame(tick);

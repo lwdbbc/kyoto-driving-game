@@ -709,6 +709,7 @@ function render(audioTime) {
   gionPilot.update(qualityMode === 'high', cam);
   trafficArt.update(qualityMode,cam);
   routeLife.update(qualityMode,cam,p);
+  cinematicArt.update(qualityMode);
   artStatus.update();
   cinema.draw(cam);
   if (window._captureArrestSnap) {

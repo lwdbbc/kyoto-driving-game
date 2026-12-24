@@ -10,6 +10,7 @@ const skyUniforms = {
   cloudShade: { value: new T.Color(0x9cb9c9) },
   sunCol: { value: new T.Color(0xffe7aa) },
   nightAmt: { value: 0 },
+  r9Cloud: {value:null}, r9CloudReady:{value:0},
 };
 const dome = mesh(
   sky,
@@ -21,7 +22,8 @@ const dome = mesh(
     vertexShader:
       'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec3 dir;
- uniform float clock, nightAmt;
+ uniform float clock, nightAmt, r9CloudReady;
+ uniform sampler2D r9Cloud;
  uniform vec3 sunDir, zenithCol, horizonCol, cloudCol, cloudShade, sunCol;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*4375.5453);}
  float no(vec2 x){vec2 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
@@ -32,7 +34,7 @@ const dome = mesh(
   vec3 c=mix(horizonCol,zenithCol,smoothstep(-.02,.58,pow(h,.68)));
   float s=max(0.,dot(v,normalize(sunDir)));
   // 太阳周边 Mie 暖光晕与柔和日轮
-  c+=sunCol*(.30*pow(s,5.)+.52*pow(s,38.)+1.05*pow(s,300.))*(1.-nightAmt*.7);
+  c+=sunCol*(.14*pow(s,5.)+.28*pow(s,40.)+.85*pow(s,350.))*(1.-nightAmt*.7);
   // 暮蓝夜景：东山上空明月清辉与微闪星辰
   if(nightAmt>.05){
     vec3 moonDir=normalize(vec3(-.36,.34,-.86));
@@ -46,7 +48,17 @@ const dome = mesh(
     }
   }
   // 轻微地平线暖雾带
-  c=mix(c,mix(horizonCol,sunCol,.34*pow(s,2.)),smoothstep(.26,0.,h)*.58);
+  c=mix(c,mix(horizonCol,sunCol,.34*pow(s,2.)),(1.-smoothstep(0.,.26,h))*.48);
+  // Photo-derived fine cloud structure, projected onto the sky sphere.
+  // Native scene shader with one texture sample and no extra framebuffer.
+  if(r9CloudReady>.5){
+    vec2 puv=vec2(atan(v.x,-v.z)/3.14159265+.73+clock*.00009,clamp(.38+h*.69,0.,.999));
+    vec3 phot=texture2D(r9Cloud,puv).rgb;
+    float mask=smoothstep(.035,.58,phot.r)*smoothstep(.005,.10,h)*(.96-nightAmt*.18);
+    vec3 cl=mix(cloudShade,cloudCol,smoothstep(.18,.86,phot.g));
+    cl=mix(cl,cl+sunCol*.17*pow(s,2.),1.-nightAmt*.7);
+    c=mix(c,cl,mask);
+  }else{
   vec2 drift=vec2(clock*.0048,clock*.0019);
   vec2 uv=v.xz/(h+.085)*1.72+drift;
   float n=fbm(uv);
@@ -59,9 +71,10 @@ const dome = mesh(
   float silverLining=smoothstep(.44,.64,shape)*(1.-smoothstep(.64,.82,shape))*pow(s,4.)*0.52;
   vec3 cl=mix(cloudShade,cloudCol,rim)+sunCol*(.36*pow(s,3.2)*(1.-shape*.26)+silverLining);
   c=mix(c,cl,cloudMask);
+  }
   // 柔和微散射光晕（靠近太阳方向呈暖金通透空气感）
-  c+=sunCol*pow(s,7.)*smoothstep(.38,0.,h)*.16*(1.-nightAmt*.85);
-  gl_FragColor=vec4(c,1.);
+  c+=sunCol*pow(s,7.)*(1.-smoothstep(0.,.38,h))*.08*(1.-nightAmt*.85);
+  gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(.88)),1.);
  }`,
   }),
 );
@@ -932,6 +945,7 @@ const leaves = [
   // 京都五瓣染井吉野樱花树冠（轻盈雪粉层次）
   foliage(['#ffffff', '#ffeaf1', '#facad9', '#ea9fb9', '#ce7d9b'], 0x2a1820, 'sakura'),
 ];
+for(let i=0;i<leaves.length;i++)cinematicArt.registerFoliage(leaves[i],i<3?0:i-2);
 // 共享真 3D 4 瓣外拱穹顶叶簇几何体（带球面外向法线 + 真实逐顶点 3D 环境遮蔽色 AO：顶梢受光温暖、内腔底部深邃入影）
 const leafBoughGeo = (function () {
   const pos = [],
@@ -1245,21 +1259,21 @@ const ATMOS_PRESETS = {
     icon: '🌸',
     sunDir: [-0.62, 0.54, -0.56],
     sunOffset: [-48, 66, -40],
-    sunCol: 0xfff0ce,
-    sunInt: 3.15,
-    hemiSky: 0xbde2ff,
-    hemiGround: 0x4a5048,
-    hemiInt: 0.86,
+    sunCol: 0xfff3df,
+    sunInt: 2.72,
+    hemiSky: 0xc9dcea,
+    hemiGround: 0x60645a,
+    hemiInt: 1.00,
     rimCol: 0x8ec4ec,
     rimInt: 0.58,
-    zenith: 0x1a72c8,
-    horizon: 0xeaf4f0,
+    zenith: 0x4d88bd,
+    horizon: 0xdce7ec,
     cloud: 0xfffef9,
-    cloudShade: 0x99b8d2,
-    skySun: 0xffe49e,
+    cloudShade: 0xb1c2ce,
+    skySun: 0xffedd5,
     waterDeep: 0x164e58,
-    waterSky: 0x73bee6,
-    waterGlint: 0xfff3c8,
+    waterSky: 0x7dacc7,
+    waterGlint: 0xfff4de,
     fog: 0xdcebf2,
     fogDensity: 0.0025,
     exposure: 1.07,
@@ -1279,30 +1293,30 @@ const ATMOS_PRESETS = {
     icon: '🍁',
     sunDir: [-0.76, 0.21, -0.61],
     sunOffset: [-86, 24, -69],
-    sunCol: 0xffa85c,
-    sunInt: 3.25,
-    hemiSky: 0xffcfa0,
-    hemiGround: 0x5c463e,
-    hemiInt: 0.9,
-    rimCol: 0x93a8de,
-    rimInt: 0.62,
-    zenith: 0x283c78,
-    horizon: 0xffa868,
-    cloud: 0xffd8aa,
-    cloudShade: 0x8f6076,
-    skySun: 0xffb862,
-    waterDeep: 0x244248,
-    waterSky: 0xe0926c,
-    waterGlint: 0xffcc78,
-    fog: 0xe8b594,
-    fogDensity: 0.0032,
-    exposure: 1.11,
-    ridgeTint: [0xc98374, 0xa86f6b, 0x865d5d],
-    leafTint: 0xe3b489,
+    sunCol: 0xffd0a1,
+    sunInt: 2.68,
+    hemiSky: 0xb9cee3,
+    hemiGround: 0x756354,
+    hemiInt: 1.01,
+    rimCol: 0xadbfdc,
+    rimInt: 0.50,
+    zenith: 0x597da4,
+    horizon: 0xe3c1a2,
+    cloud: 0xf2d8be,
+    cloudShade: 0x8992a6,
+    skySun: 0xffd39a,
+    waterDeep: 0x34525f,
+    waterSky: 0x9faab6,
+    waterGlint: 0xffd7ad,
+    fog: 0xcdbfb5,
+    fogDensity: 0.0036,
+    exposure: 1.05,
+    ridgeTint: [0xc7b2a1, 0x99a1ab, 0x7b8990],
+    leafTint: 0xffdfbc,
     litCol: 0xffd275,
     moteCol: 0xea743b,
     moteSize: 0.3,
-    moteOpacity: 0.68,
+    moteOpacity: 0.38,
     beamOpacity: 0.26,
     glowOpacity: 0.58,
     wetRoad: false,
@@ -1313,32 +1327,32 @@ const ATMOS_PRESETS = {
     icon: '🏮',
     sunDir: [-0.72, 0.09, -0.68],
     sunOffset: [-81, 13, -77],
-    sunCol: 0x8fb4f2,
-    sunInt: 1.38,
+    sunCol: 0xa9c2ed,
+    sunInt: 1.22,
     hemiSky: 0x6b8ccc,
     hemiGround: 0x363c4d,
     hemiInt: 0.94,
     rimCol: 0xffbe7d,
     rimInt: 0.54,
-    zenith: 0x16244a,
-    horizon: 0x576999,
+    zenith: 0x334c76,
+    horizon: 0x8894a9,
     cloud: 0x8897bd,
     cloudShade: 0x324066,
     skySun: 0xee9e72,
     waterDeep: 0x172f44,
     waterSky: 0x455f8a,
     waterGlint: 0xffcc88,
-    fog: 0x38486b,
+    fog: 0x596681,
     fogDensity: 0.0038,
     exposure: 1.22,
     ridgeTint: [0x4c5d87, 0x3b4a70, 0x2d3b59],
-    leafTint: 0x5c7194,
+    leafTint: 0xa4b1cb,
     litCol: 0xffd87a,
     moteCol: 0xffe48f,
     moteSize: 0.23,
     moteOpacity: 0.72,
     beamOpacity: 0.72,
-    glowOpacity: 0.92,
+    glowOpacity: 0.68,
     wetRoad: false,
   },
   rain: {

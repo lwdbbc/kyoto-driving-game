@@ -9,13 +9,14 @@ const artStatus=(()=>{
     if(!panel){panel=document.createElement('pre');panel.id='artStatus';panel.style.cssText='position:fixed;right:4px;top:56px;max-width:48vw;color:white;background:#14211cdd;padding:6px;font:10px/1.35 monospace;white-space:pre-wrap;pointer-events:none;z-index:5;border-radius:5px';document.body.appendChild(panel);}
     const p=gionPilot.state,people=peopleArt.stats,t=trafficArt.state,s=p.shopLife||{},c=p.crowd||{};
     panel.textContent=[
-      'R8 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
+      'R9 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
       '巡警 '+people.policeBodies+'/'+people.policeRegistered+'  就绪 '+(people.policeReady?'Y':'N')+' 等待 '+people.policePending,
       '街段 '+Math.round(state?.s||0)+'m '+(p.ready?'资源就绪':'加载/未进入'),
       '新增人物 '+(c.total||0)+'  商铺 '+(s.activeShops||0),
+      '新材质 '+cinematicArt.stats.materials+' 门面 '+(cinematicArt.stats.upperReady?'Y':'N')+' 云 '+(cinematicArt.stats.skyReady?'Y':'N')+' 树 '+(cinematicArt.stats.foliageReady?'Y':'N'),
       '沿线 '+routeLife.stats.stage+' 商铺 '+routeLife.stats.activeShops+' 行人 '+routeLife.stats.walkers+'+'+routeLife.stats.portraits,
       '当前车辆 '+(t.activeKinds||[]).join(',')+' 已载 '+t.loaded+'/5',
-      '资源错误 '+((p.errors||0)+(people.errors||0)+(t.errors||0)+(s.errors||0)+(c.errors||0)+(routeLife.stats.errors||0)),
+      '资源错误 '+((p.errors||0)+(people.errors||0)+(t.errors||0)+(s.errors||0)+(c.errors||0)+(routeLife.stats.errors||0)+(cinematicArt.stats.errors||0)),
     ].join('\n');
   }
   return {update};

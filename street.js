@@ -199,6 +199,7 @@ function stretch(cv, w, h, sz, isRoad = false) {
       }),
     );
     if (isRoad) roadSurfaceMats.push(m);
+    if(isRoad||cv===stoneCv)cinematicArt.registerSurface(m,isRoad?'asphalt':'stone',w/(isRoad?3.0:1.9),h/(isRoad?3.0:1.9));
     return m;
   }
   return material(0xffffff, { map });
@@ -706,6 +707,7 @@ function busStop(g, x, z, ry, name) {
   plane(s, label(name, '#1b4a6e', '#fff9e6', 256, 128, 48, 'sans-serif'), 0, 1.78, 0.036, 0.38, 0.2);
   return s;
 }
+if(context){cinematicArt.registerSurface(tileMat,'tile',2.5,1.2);cinematicArt.registerSurface(wood,'wood',1,1.8);cinematicArt.registerSurface(cedar,'wood',1.7,1.4);}
 const scrollTeaMat = label('茶 道', '#f2e8cf', '#281d15', 128, 256, 62, 'serif', true),
   menuWallMat = label('抹 茶\n和 菓 子\n手 打 蕎 麦', '#eadbc0', '#332216', 192, 256, 36, 'serif');
 function addShopkeeper(parent, x, z, apronCol) {
@@ -724,6 +726,10 @@ function shop(g, x, z, ry, w, idx, detail) {
   gionPilot.registerShop(g,x,z,ry,w,idx % businesses.length);
   if(x!==0||z!==0)routeLife.registerShop(x,0,z,ry,w,idx);
   box(b, wallMat(wall), 0, (h + 3.38) * 0.5, -4, w, h - 3.38, 8);
+  // A new photographed upper story is integrated into the existing facade;
+  // roof and original storefront/door remain fully three dimensional.
+  cinematicArt.addUpper(b,0,(h+3.38)*.5,.286,w-.22,h-3.50,idx);
+  for(const side of [-1,1])cinematicArt.addSide(b,side*(w*.5+.009),(h+3.38)*.5,-3.9,7.68,h-3.5,side*PI/2);
   // 下层木质腰板与墙裙明暗层次
   box(b, 0x4d382b, 0, 1.78, -6, w, 3.55, 1);
   box(b, 0xb3a28a, 0, 0.15, -3, w, 0.31, 7.04);

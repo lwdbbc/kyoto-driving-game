@@ -34,11 +34,12 @@ const gionPilot = (() => {
       const m=o.material;
       o.castShadow=!m.transparent;o.receiveShadow=true;
       if(m.name==='green_coachwork'){
-        m.envMapIntensity=1.55;m.envMap=environment;registerEnvMat(m);
+        m.envMapIntensity=1.18;m.envMap=environment;if('clearcoat' in m){m.clearcoat=.90;m.clearcoatRoughness=.15;}m.roughness=.70;registerEnvMat(m);
       }else if(m.name==='rear_and_side_glazing'){
         m.envMapIntensity=1.0;m.envMap=environment;m.color.setHex(0x142a31);m.opacity=1;m.transparent=false;m.depthWrite=true;m.roughness=.13;registerEnvMat(m);
       }
     });
+    coachGlassR9.add(coach);
     const lens=new T.MeshPhysicalMaterial({color:0x481017,metalness:.15,roughness:.19,clearcoat:.95,clearcoatRoughness:.08,envMapIntensity:.7});
     const lights=[],turns=[];
     // Distinctive original paired horizontal tail-light signature + fictional
@@ -231,7 +232,12 @@ const gionPilot = (() => {
       }
       uv.needsUpdate=true;m.receiveShadow=true;m.castShadow=!far;return m;
     }
-    if(far){patch(0,1,0,1,z,z);return newArt?'v2':'v1';}
+    if(far){
+      patch(0,1,0,1,z,z);
+      const rh=newArt?[.55,.54,1,.61][art]:.61;
+      if(rh<.95)cinematicArt.addUpper(target,0,.06+(rh+1)*h*.5,z+.018,w-.10,(1-rh)*h-.02,rec.idx);
+      return newArt?'v2':'v1';
+    }
     const jamb=.075, bay=PHOTO_CENTRES[art];
     // Upper-story wall and separate cornice; middle tiled eave extends
     // 64 cm forward, front edge lower than wall edge just as a real roof.
@@ -239,7 +245,7 @@ const gionPilot = (() => {
     const roofHigh=newArt?[.55,.54,1,.61][art]:.61;
     const cloth=newArt?[.24,.28,.41,.40][art]:.40;
     const clothTop=newArt?[.44,.44,.54,.51][art]:.51;
-    if(roofHigh<1)patch(0,1,roofHigh,1,z,z);
+    if(roofHigh<1){patch(0,1,roofHigh,1,z,z);cinematicArt.addUpper(target,0,.06+(roofHigh+1)*h*.5,z+.018,w-.10,(1-roofHigh)*h-.02,rec.idx);}
     patch(0,1,roofLow,roofHigh,z+.62,z+.04);
     patch(0,1,clothTop,roofLow,z+.30,z+.34);
     patch(0,1,cloth,clothTop,z+.12,z+.12);
@@ -502,8 +508,8 @@ const gionPilot = (() => {
           envMapIntensity:.2});
       }
       const len=62.4,z=-192.2;
-      if(road)road.highMat=mat(9.6,len);
-      for(let d of [-1,1])floor(g,mat(3.02,len),d*6.34,.156,z,3.02,len);
+      if(road){road.highMat=mat(9.6,len);cinematicArt.registerSurface(road.highMat,'asphalt',9.6/3,len/3);}
+      for(let d of [-1,1]){const m=mat(3.02,len);cinematicArt.registerSurface(m,'stone',3.02/1.9,len/1.9);floor(g,m,d*6.34,.156,z,3.02,len);}
       for(const o of g.children){o.receiveShadow=true;o.castShadow=false;}
       ground=g;g.updateWorldMatrix(true,true);
     }).catch(e=>{console.warn('Gion paving fallback',e);loadErrors++});
@@ -524,7 +530,9 @@ const gionPilot = (() => {
     gionShopLife.update(lifeActive,cam);
     for(const rec of trees)updateTree(rec,active,cam);
     for(const rec of actors)updateActor(rec,active,cam);
-    updateCoach(enabled);
+    // The player is always close to the camera. Reuse the single fitted
+    // high-quality shell in standard and high; eco/cockpit retain originals.
+    updateCoach(enhanced);
     updateVisitors(active,cam);
     gionCrowd.update(lifeActive,cam,loaded);
     state.crowd=gionCrowd.stats;

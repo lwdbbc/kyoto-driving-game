@@ -9,7 +9,7 @@ const artStatus=(()=>{
     if(!panel){panel=document.createElement('pre');panel.id='artStatus';panel.style.cssText='position:fixed;right:4px;top:56px;max-width:48vw;color:white;background:#14211cdd;padding:6px;font:10px/1.35 monospace;white-space:pre-wrap;pointer-events:none;z-index:5;border-radius:5px';document.body.appendChild(panel);}
     const p=gionPilot.state,people=peopleArt.stats,t=trafficArt.state,s=p.shopLife||{},c=p.crowd||{};
     panel.textContent=[
-      'R13 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
+      'R14 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
       '巡警 '+people.policeBodies+'/'+people.policeRegistered+'  就绪 '+(people.policeReady?'Y':'N')+' 等待 '+people.policePending,
       '街段 '+Math.round(state?.s||0)+'m '+(p.ready?'资源就绪':'加载/未进入'),
       '活人 '+(c.total||0)+' 步行 '+(c.moving||0)+' 小动作 '+(c.gesturing||0)+' 静止 '+(c.static||0),
@@ -21,7 +21,8 @@ const artStatus=(()=>{
       '沿线 '+routeLife.stats.stage+' 商铺 '+routeLife.stats.activeShops+' 行人 '+routeLife.stats.walkers,
       '沿线可见衣着 '+(routeLife.stats.visibleWardrobeCombos||0)+' 年龄组 '+(routeLife.stats.ageGroups||0)+' 动作 '+(routeLife.stats.moving||0)+'+'+(routeLife.stats.gesturing||0),
       '沿线门面 '+(routeLife.stats.routeUniqueFacades||0)+' 类型 '+(routeLife.stats.routeShopTypes||0)+' 川床 '+(routeLife.stats.routeRiverVenues||0),
-      '当前车辆 '+(t.activeKinds||[]).join(',')+' 已载 '+t.loaded+'/5',
+      '当前车辆 '+(t.fleet||t.activeKinds||[]).join(',')+' 已载 '+t.loaded+'/5',
+      '近景车厢 '+(t.cabins||0)+' / 乘员 '+(t.occupants||0)+' 车门 '+(t.openDoors||0),
       '资源错误 '+((p.errors||0)+(people.errors||0)+(t.errors||0)+(s.errors||0)+(c.errors||0)+(routeLife.stats.errors||0)+(cinematicArt.stats.errors||0)),
     ].join('\n');
   }

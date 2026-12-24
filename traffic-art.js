@@ -12,6 +12,7 @@ const trafficArt=(()=>{
   };
   const records=[],loaded=new Map(),requested=new Set(),rimMats=new Map(),rimProtos=new Map();
   let initialized=false,loading=false,errorCount=0;
+  const hasR14=typeof trafficR14!=='undefined';
   const preloadOrder=['lead','opposite','bus','taxi','truck'];
   const state={active:0,activeKinds:[],loaded:0,requested:0,errors:0,originalsRestored:true,brakeActive:0,mode:'eco',detailed:0};
   function initialize(){
@@ -234,6 +235,7 @@ const trafficArt=(()=>{
   function build(rec){
     const asset=loaded.get(rec.kind);if(!asset||rec.node)return;
     const g=new T.Group(),body=asset.scene.clone(true),brakeMats=[],signalMats=[[],[]],surfaces=[];
+    if(hasR14)rec.r14u=trafficR14.uniforms(rec.kind);rec.glazing=[];rec.sourceMeshes=[];const openGlass=[];
     g.add(body);
     body.traverse(o=>{
       if(!o.isMesh)return;
@@ -245,7 +247,17 @@ const trafficArt=(()=>{
         emissive:m.emissive,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity
       });
       m.envMap=environment;m.envMapIntensity=1.15;
-      if(m.name==='traffic_body'){glassFinish(m,rec.kind,true);glassFinish(std,rec.kind,false);}
+      if(hasR14&&rec.kind==='opposite'){o.geometry=o.geometry.clone();o.userData.r14Base=o.geometry.attributes.position.array.slice();}
+      rec.sourceMeshes.push(o);
+      if(m.name==='traffic_body'){
+        glassFinish(m,rec.kind,true);glassFinish(std,rec.kind,false);
+        if(hasR14){
+        trafficR14.install(m,rec.kind,rec.r14u);trafficR14.install(std,rec.kind,rec.r14u);
+        const glassMat=new T.MeshStandardMaterial({name:'r14_glazing',map:m.map,color:0xffffff,roughness:.13,metalness:.08,envMap:environment,envMapIntensity:.85,transparent:true,opacity:1,depthWrite:false,side:T.FrontSide});
+        glassFinish(glassMat,rec.kind,false);trafficR14.install(glassMat,rec.kind,rec.r14u,true);registerEnvMat(glassMat);
+        const glassNode=new T.Mesh(trafficR14.glazingGeometry(o.geometry,rec.kind),glassMat);glassNode.frustumCulled=false;glassNode.position.copy(o.position);glassNode.quaternion.copy(o.quaternion);glassNode.scale.copy(o.scale);glassNode.visible=false;glassNode.renderOrder=3;openGlass.push([o.parent,glassNode]);rec.glazing.push(glassNode);
+        }
+      }
       registerEnvMat(m);registerEnvMat(std);
       o.material=std;o.castShadow=false;o.receiveShadow=true;
       surfaces.push({o,high:m,standard:std});
@@ -255,7 +267,14 @@ const trafficArt=(()=>{
         if(x.name==='traffic_signal_right')signalMats[1].push(x);
       }
     });
-    addPlate(rec,g);addVehicleExtras(rec,g);
+    for(const [host,glassNode] of openGlass)host.add(glassNode);
+    if(hasR14){
+      trafficR14.plates(rec,g);
+      rec.cabin=trafficR14.cabin(rec,g);
+      if(rec.kind==='opposite')rec.roofRails=trafficR14.rails(rec,g);
+      if(rec.kind==='bus')rec.door=trafficR14.busDoor(g);
+    }else addPlate(rec,g);
+    addVehicleExtras(rec,g);
     const c=rec.c,authored=[],blink=[[],[]],headGlows=[],lenses=[];
     // The bus and truck source rear textures lack usable red brake lenses;
     // this thin, actual rear fixture is positioned on the measured rear
@@ -269,13 +288,13 @@ const trafficArt=(()=>{
         authored.push(box(g,redLens,d*tx,ty+.008,tz+.023,w,h,.018));
         box(g,unlit(0xb26b27),d*tx,ty-h*.65,tz+.016,w*.85,.040,.012);
       }
-      if(rec.sedan){
+      if(true){
         // Only visible when an existing game's indicator is active; rear
         // signal is mounted on the actual lens rather than flashing a
         // new AI action or adding a persistent duplicated light.
-        const ry=d*.29;
-        let a=box(g,turnOn,d*tx,ty-.038,tz+.018,.105,.027,.010,ry);
-        let f=box(g,turnOn,d*hx,hy-.035,hz-.018,.10,.027,.010,-ry);
+        const ry=rec.sedan||rec.kind==='taxi'?d*.24:0;
+        let a=box(g,turnOn,d*tx,ty-.064,tz+.027,rec.kind==='bus'?.19:.112,.042,.020,ry);
+        let f=box(g,turnOn,d*hx,hy-.045,hz-.025,rec.kind==='bus'?.19:.108,.041,.020,-ry);
         a.visible=f.visible=false;blink[i].push(a,f);
       }
       const lens=frontLens(body,rec,d);if(lens){g.add(lens);lenses.push(lens);}
@@ -311,7 +330,8 @@ const trafficArt=(()=>{
     for(const m of rec.brakeMats){m.emissive.setHex(braking?0xff563c:0x8d1b13);m.emissiveIntensity=braking?1.6:.16;}
     for(const m of rec.authored)m.material=braking?lampOn:redLens;
     for(let i=0;i<2;i++){
-      const signal=rec.sedan&&rec.car.blink[i].some(m=>m.material===turnOn);
+      const service=extraTraffic.find(c=>c.mesh===rec.car);
+      const signal=rec.sedan?rec.car.blink[i].some(m=>m.material===turnOn):!!(service?.signalSide===i+1&&sin(((typeof trafficClock==='function'?trafficClock():0)+.001)*PI/.39)>0);
       for(const m of rec.signalMats[i]){m.emissive.setHex(signal?0xffbd42:0x573710);m.emissiveIntensity=signal?1.7:.08;}
       for(const o of rec.blink[i])o.visible=!!signal;
     }
@@ -336,6 +356,10 @@ const trafficArt=(()=>{
       if(next)getModel(next);
     }
     const activeKinds=[];let brakeActive=0,detailedCount=0;
+    const busService=extraTraffic.find(c=>c.kind==='bus');
+    if(hasR14&&typeof trafficDriverState==='function')trafficR14.servicePeople(busService,trafficDriverState(),enabled);
+    const nearCars=new Set(candidates.filter(({rec,d})=>enabled&&rec.car.root.visible&&(d<34||rec.kind==='bus'&&busService?.doorOpen>.01&&d<46)&&loaded.has(rec.kind)).sort((a,b)=>(b.rec.kind==='bus'&&busService?.doorOpen>.01?100:0)-(a.rec.kind==='bus'&&busService?.doorOpen>.01?100:0)+a.d-b.d).slice(0,mode==='high'?2:1).map(x=>x.rec));
+    const fleet=[];let cabinCount=0,occupantCount=0,openDoors=0;
     for(const {rec,d} of candidates){
       const threshold=mode==='high'?(rec.active?rec.c.exit:rec.c.entry):(rec.active?80:70);
       const show=!!(enabled&&rec.car.root.visible&&d<threshold&&loaded.has(rec.kind));
@@ -343,11 +367,18 @@ const trafficArt=(()=>{
       if(rec.node){
         setMode(rec,show);
         setDetail(rec,show&&mode==='high'&&d<(rec.detailed?42:34),show&&d<(rec.near?40:30));
+        if(hasR14&&typeof trafficDriverState==='function'){
+        const c=extraTraffic.find(x=>x.mesh===rec.car);
+        const serial=rec.kind==='opposite'?(trafficDriverState()?.passSerial||0):(c?.serial||0);
+        const near=show&&nearCars.has(rec);
+        trafficR14.sync(rec,serial,near,c,trafficClock());
+        if(show){fleet.push(rec.profile.name);if(near){cabinCount++;occupantCount+=rec.cabin.count;}if(rec.r14u.r14Door.value)openDoors++;}
+        }
       }
       if(rec.active){activeKinds.push(rec.kind);if(syncLamps(rec))brakeActive++;if(rec.detailed)detailedCount++;}
     }
     state.active=activeKinds.length;state.activeKinds=activeKinds;state.loaded=loaded.size;state.requested=requested.size;
-    state.errors=errorCount;state.originalsRestored=state.active===0;state.brakeActive=brakeActive;state.mode=mode;state.detailed=detailedCount;
+    state.errors=errorCount;state.originalsRestored=state.active===0;state.brakeActive=brakeActive;state.mode=mode;state.detailed=detailedCount;state.fleet=fleet;state.cabins=cabinCount;state.occupants=occupantCount;state.openDoors=openDoors;
   }
   return {update,state};
 })();

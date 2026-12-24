@@ -29,6 +29,8 @@ let assisted = true,
   ai,
   lastHUD = '',
   lastDash = '';
+const trafficDriverState=()=>state;
+const trafficClock=()=>state?.time||0;
 const recording = location.hash === '#capture';
 let baseFov = 60;
 function resize() {
@@ -656,14 +658,18 @@ function render(audioTime) {
     (frames === 0 || ((abs(p.v) > 0.03 || frames % 23 === 0) && frames % qualityModes[qualityMode].mirror === 0))
   ) {
     player.root.visible = false;
-    mirrorCam.position
-      .set(1.062, 1.031, -0.51)
-      .applyAxisAngle(V(0, 1, 0), p.a)
-      .add(root.position);
-    mirrorCam.rotation.set(-0.079 - incline(-p.x) * sin(p.a), p.a + PI + 0.093, 0, 'YXZ');
-    sky.position.copy(mirrorCam.position);
-    renderer.setRenderTarget(mirrorTarget);
-    renderer.render(scene, mirrorCam);
+    // One offscreen rear-view pass per scheduled mirror update. The two
+    // real camera angles alternate rather than doubling sustained GPU cost.
+    const mirrorAndCenter = typeof centerMirrorTarget!=='undefined';
+    const useCenter = mirrorAndCenter && Math.floor(frames/qualityModes[qualityMode].mirror)%2===0;
+    const drawMirror=(centre)=>{
+      const mc=centre?centerMirrorCam:mirrorCam,rt=centre?centerMirrorTarget:mirrorTarget;
+      mc.position.set(centre?0:1.062,centre?1.39:1.031,centre?.26:-.51)
+        .applyAxisAngle(V(0,1,0),p.a).add(root.position);
+      mc.rotation.set((centre?-.045:-.079)-incline(-p.x)*sin(p.a),p.a+PI+(centre?0:.093),0,'YXZ');
+      sky.position.copy(mc.position);renderer.setRenderTarget(rt);renderer.render(scene,mc);
+    };
+    drawMirror(useCenter);if(frames===0&&mirrorAndCenter)drawMirror(!useCenter);
     renderer.setRenderTarget(null);
     player.root.visible = true;
   }

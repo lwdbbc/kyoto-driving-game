@@ -1099,7 +1099,7 @@ function updateExtraTraffic(p,dt){
     extraTrafficOwner=p;trafficFlowStats.hardStops=trafficFlowStats.heldSpawns=0;trafficFlowStats.minimumClearance=Infinity;
     for(const c of extraTraffic){
       c.x=c.initialX;c.s=c.initialS;c.v=c.baseV;c.pending=Math.hypot(c.x-p.x,c.s-p.s)<9;
-      c.spawnHold=false;
+      c.spawnHold=false;c.serial=0;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';
     }
   }
   for(const c of extraTraffic){
@@ -1111,14 +1111,31 @@ function updateExtraTraffic(p,dt){
         syncExtraTrafficVisual(c,p,0,false);continue;
       }
       if(c.lane==='bridge')c.s=-spawn;else c.x=spawn;
-      c.v=c.baseV*.82;c.pending=false;c.spawnHold=false;
+      c.v=c.baseV*.82;c.pending=false;c.spawnHold=false;c.serial=(c.serial||0)+1;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';if(c.kind==='bus')c.x=2.15;if(c.kind==='taxi')c.s=234.4;
     }
     // Small smooth differences in road speed avoid mechanically synchronized
     // cars. Bus slowest, commercial sedan fastest; no random sudden braking.
     const desired=c.baseV*(.965+.035*sin(p.time*.24+c.phase));
     let next;
     if(c.lane==='bridge'){
-      next=bridgeFlowPlan(p,c.s,c.mesh.halfL,c.v,desired,c.kind).step(dt,4.5,1.8);
+      const plan=bridgeFlowPlan(p,c.s,c.mesh.halfL,c.v,desired,c.kind);
+      // A north-to-south bus has a curb on its local left (+world x).
+      // Approach and dwell remain in its own lane; trailing vehicles use
+      // the same bumper-clearance planner, including during the full stop.
+      if(typeof trafficR14!=='undefined'&&c.kind==='bus'&&!c.serviceDone&&c.s>170.8&&c.s<198){
+        c.stopPhase='approach';c.signalSide=1;
+        c.x=toward(c.x,3.24,dt*.42);plan.stopAt(-171.0);
+      }
+      if(typeof trafficR14!=='undefined'&&c.kind==='bus'&&!c.serviceDone&&(c.dwell>0||c.s<=171.24&&c.s>=170.8&&c.v<.42)){
+        c.stopPhase='dwell';c.x=toward(c.x,3.24,dt*.45);c.serviceAtX=c.x;c.dwell+=dt;c.v=0;
+        c.doorOpen=ease((c.dwell-.45)/.85)*(1-ease((c.dwell-6.8)/.85));
+        c.signalSide=0;
+        next={axis:-c.s,v:0,braking:true};
+        if(c.dwell>=8.0){c.serviceDone=true;c.serviceDepartTime=p.time;c.stopPhase='depart';c.doorOpen=0;c.signalSide=2;}
+      } else {
+        next=plan.step(dt,4.5,1.8);
+        if(c.kind==='bus'&&c.serviceDone){c.x=toward(c.x,2.15,dt*.32);if(abs(c.x-2.15)<.015){c.signalSide=0;c.stopPhase='cruise';}}
+      }
       c.s=-next.axis;c.v=next.v;
       if(c.s<-24){c.pending=true;c.v=0;}
     }else{
@@ -1127,7 +1144,18 @@ function updateExtraTraffic(p,dt){
       if(abs(p.s-c.s)<2.45)plan.follow(p.x,2.45,max(0,-(p.v||0)*sin(p.a||0)));
       const crossGreen=signalState.time>=4&&signalState.time<18;
       if(!crossGreen)plan.stopAt(-13.75-c.mesh.halfL);
-      next=plan.step(dt,4.6,1.95);c.x=next.axis;c.v=next.v;
+      if(typeof trafficR14!=='undefined'&&c.kind==='taxi'&&!c.serviceDone&&c.x>-111&&c.x<-98.0){
+        c.stopPhase='approach';c.signalSide=1;c.s=toward(c.s,235.34,dt*.35);plan.stopAt(-98.15);
+      }
+      if(typeof trafficR14!=='undefined'&&c.kind==='taxi'&&!c.serviceDone&&(c.dwell>0||c.x>=-98.4&&c.x<=-98.0&&c.v<.42)){
+        c.stopPhase='dwell';c.dwell+=dt;c.v=0;c.s=toward(c.s,235.34,dt*.30);c.signalSide=0;
+        next={axis:c.x,v:0,braking:true};
+        if(c.dwell>=4.3){c.serviceDone=true;c.stopPhase='depart';c.signalSide=2;}
+      } else {
+        next=plan.step(dt,4.6,1.95); 
+        if(c.kind==='taxi'&&c.serviceDone){c.s=toward(c.s,234.4,dt*.32);if(abs(c.s-234.4)<.015){c.stopPhase='cruise';c.signalSide=0;}}
+      }
+      c.x=next.axis;c.v=next.v;
       if(c.x>46){c.pending=true;c.v=0;}
     }
     syncExtraTrafficVisual(c,p,dt,next.braking);

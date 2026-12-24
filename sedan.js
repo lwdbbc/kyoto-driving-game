@@ -393,8 +393,12 @@ function moveCar(car, v, steer, braking, signal, dt) {
     for (let m of list) m.material = signal === (i ? -1 : 1) ? turnOn : lampLow;
   });
 }
-const mirrorTarget = new T.WebGLRenderTarget(320, 160),
+const mirrorTarget = new T.WebGLRenderTarget(384, 192),
   mirrorCam = new T.PerspectiveCamera(41, 2, 0.07, 225);
+const centerMirrorTarget=new T.WebGLRenderTarget(384,112),
+  centerMirrorCam=new T.PerspectiveCamera(31,384/112,.07,225);
+const centerMirrorSurface=unlit(0xe5edf3,{map:centerMirrorTarget.texture});
+centerMirrorTarget.texture.repeat.x=-1;centerMirrorTarget.texture.offset.x=1;
 const mirrorSurface = unlit(0xe6f2fe, { map: mirrorTarget.texture });
 mirrorTarget.texture.repeat.x = -1;
 mirrorTarget.texture.offset.x = 1;
@@ -434,6 +438,12 @@ steering.rotation.x = -0.357;
 const wheel = group(steering),
   outline = spec(0x333333, 12),
   stitch = 0xdab895;
+const wheelLeatherMat=context?new T.MeshStandardMaterial({
+  color:0x373132,map:texture(grain('a8a29a',256,256,12),3,1),
+  roughness:.57,metalness:.035,side:T.DoubleSide
+}):material(0x383230);
+const wheelSoftLeather=context?new T.MeshStandardMaterial({color:0x534640,map:texture(grain('afaba4',256,256,8),2,2),roughness:.66,side:T.DoubleSide}):material(0x534640);
+const wheelAluminum=registerEnvMat(context?new T.MeshStandardMaterial({color:0xbfc7c8,metalness:.83,roughness:.31,envMap:environment,envMapIntensity:.82,side:T.DoubleSide}):material(0xbfc7c8));
 function buildCabin() {
   // 两侧车门和 A 柱
   for (let side of [-1, 1]) {
@@ -515,16 +525,21 @@ function buildCabin() {
   plane(gauges, din, 0, 0.002, 0.091, 0.474, 0.179);
   // 真皮多功能方向盘
   rod(dash, black, [0.345, 0.823, -0.34], [0.345, 0.896, -0.132], 0.081, 0.047, 24);
-  ring(wheel, outline, 0, 0, 0, 0.182, 0.018, 0, 0, 96);
-  ring(wheel, leather, 0, 0, 0.0005, 0.184, 0.0169, 0, 0, 96);
-  ring(wheel, 0xd1a47e, 0, 0, 0.009, 0.17, 0.0014, 0, 0, 90);
+  ring(wheel, outline, 0, 0, 0, 0.182, 0.022, 0, 0, 96);
+  ring(wheel, wheelLeatherMat, 0, 0, .002, .184, .021, 0, 0, 96);
+  ring(wheel, wheelSoftLeather, 0, 0, .014, .171, .0044, 0, 0, 90);
+  // Tiny angled saddle stitches on the actual inner wheel face; bake merges
+  // these into existing wheel batches (no independent draw per stitch).
+  for(let j=0;j<86;j++){
+    const a=j*tau/86;rod(wheel,stitch,[.168*cos(a),.168*sin(a),.016],[.174*cos(a+.022),.174*sin(a+.022),.019],.00095,.00095,5);
+  }
   for (let d of [-1, 1]) {
     let pts = [];
     for (let j = 0; j <= 15; j++) {
       let t = -0.69 + j * 0.091;
       pts.push([d * 0.182 * cos(t), 0.182 * sin(t), 0.002]);
     }
-    path(wheel, 0x242324, pts, 0.0195, 30, 14);
+    path(wheel, wheelLeatherMat, pts, 0.0245, 30, 14);
     oval(wheel, vinyl, d * 0.151, 0.029, 0.001, 0.018, 0.034, 0.017, 0, -d * 0.51);
     path(
       wheel,
@@ -555,7 +570,12 @@ function buildCabin() {
     rod(dash, black, [0.345 + d * 0.04, 0.897, -0.22], [0.345 + d * 0.191, 0.93, -0.204], 0.009, 0.013);
   }
   oval(wheel, vinyl, 0, -0.007, 0.015, 0.087, 0.071, 0.037, 0, 0, 32);
-  oval(wheel, leather, 0, -0.009, 0.024, 0.079, 0.065, 0.036, 0, 0, 32);
+  oval(wheel,wheelSoftLeather,0,-.009,.026,.081,.066,.036,0,0,32);
+  for(let d of [-1,1]){
+    box(wheel,wheelAluminum,d*.105,-.035,.030,.088,.012,.012,0,0,d*.10);
+    const cv=canvas(256,96,(a)=>{a.fillStyle='#25272a';a.fillRect(0,0,256,96);a.fillStyle='#eef0e6';a.font='24px sans-serif';a.textAlign='center';a.fillText(d<0?'＋     −      MODE':'SET    RES    LIM',128,36);a.font='29px sans-serif';a.fillText(d<0?'◀      ●      ▶':'◀      ●      ▶',128,74);});
+    plane(wheel,unlit(0xffffff,{map:texture(cv)}),d*.109,.003,.031,.098,.038,0,0);
+  }
   disk(wheel, 0x113e33, 0, 0, 0.061, 0.022, 0.005);
   ring(wheel, silver, 0, 0, 0.065, 0.022, 0.002, 0, 0, 32);
   for (let i of [-1, 1])
@@ -636,11 +656,12 @@ function buildCabin() {
   };
   // 车内流媒体无框后视镜：精准置于主驾视觉正中空档（x=+0.29，左右避开导航与工具栏，支架无缝接入顶梁）+ 精致京都御守
   rod(dash, 0x1a1c1e, [0.29, 1.448, -0.252], [0.29, 1.414, -0.268], 0.007, 0.007, 8);
-  box(dash, 0x16181a, 0.29, 1.402, -0.272, 0.186, 0.044, 0.016);
+  box(dash, 0x131719, 0.29, 1.399, -0.272, 0.226, 0.064, 0.016);
+  box(dash,0x657071,.29,1.369,-.262,.216,.004,.005);
   rod(dash, 0xd4a44a, [0.29, 1.38, -0.272], [0.29, 1.355, -0.272], 0.002, 0.002, 6);
   box(dash, 0xa82824, 0.29, 1.341, -0.272, 0.02, 0.028, 0.007);
   box(dash, 0xe8c468, 0.29, 1.341, -0.268, 0.013, 0.0035, 0.003);
-  const cabinMirror = plane(cockpit, mirrorSurface, 0.29, 1.402, -0.263, 0.175, 0.036);
+  const cabinMirror = plane(cockpit, centerMirrorSurface, 0.29, 1.399, -0.262, 0.216, 0.053);
   cabinMirror.renderOrder = 2;
   bake(dash);
   bake(wheel);
@@ -652,13 +673,15 @@ function paintInstruments(v, gear, signal, meters, left) {
   const a = dashScreen.getContext('2d');
   let speed = Math.round(abs(v) * 3.6);
   let grad = a.createLinearGradient(0, 0, 0, 384);
-  grad.addColorStop(0, '#101613');
-  grad.addColorStop(0.48, '#1a2628');
-  grad.addColorStop(1, '#0b0c0e');
+  grad.addColorStop(0, '#0a1016');
+  grad.addColorStop(0.48, '#162733');
+  grad.addColorStop(1, '#080b10');
   a.fillStyle = grad;
   a.fillRect(0, 0, 1024, 384);
   a.textAlign = 'center';
   a.textBaseline = 'middle';
+  a.fillStyle='#1e323d';a.fillRect(381,43,262,294);
+  a.strokeStyle='#6f919e';a.lineWidth=2;a.strokeRect(381,43,262,294);
   function txt(c, s, t, x, y) {
     a.fillStyle = c;
     a.font = s + 'px Arial,sans-serif';
@@ -708,10 +731,10 @@ function paintInstruments(v, gear, signal, meters, left) {
     a.fill();
     txt('#dae7e3', 19, d < 0 ? 'km/h' : '×1000', cx, cy + 70);
   }
-  txt('#fcfffc', 100, speed, 512, 130);
-  txt('#d1ddde', 28, 'km/h', 512, 207);
-  txt('#9bc8be', 20, '京都 · 22°C', 512, 256);
-  txt('#ffdcb0', 58, gear === 0 ? 'P' : gear > 0 ? 'D' : 'R', 610, 164);
+  txt('#fcfffc', 116, speed, 512, 130);
+  txt('#acc9d5', 28, 'km/h', 512, 207);
+  txt('#91b6bc', 24, '京都  DRIVE', 512, 265);
+  txt('#f9d79d', 40, gear === 0 ? 'P' : gear > 0 ? 'D' : 'R', 615, 157);
   if (signal) {
     a.save();
     a.translate(512 - signal * 80, 93);

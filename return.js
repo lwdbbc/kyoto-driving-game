@@ -108,7 +108,7 @@ function trafficPosition(p, dt) {
   // occupied lane, and keep the original first-drive starting position.
   if(p.passPending){
     if(!trafficSpawnClear(p,'bridge',-257,2.47,'opposite'))return;
-    p.oncoming=257;p.passSpeed=7.6;p.passPending=false;
+    p.oncoming=257;p.passSpeed=7.6;p.passPending=false;p.passSerial=(p.passSerial||0)+1;
   }
   const pos=passingS(p),speed=p.passSpeed??8.62;
   const desired=8.62*(.975+.025*sin(p.time*.21+.6));

@@ -197,6 +197,13 @@ const crowdAppearanceR12=(()=>{
     const present=active.map(r=>r.appearance).filter(Boolean);
     return {appearances:new Set(present.map(p=>p.id)).size,individualLooks:new Set(present.map(p=>p.lookID)).size,ageGroups:new Set(present.map(p=>p.age)).size,wardrobeCombos:new Set(present.map(p=>[p.kind,p.top,p.bottom,p.pattern,p.hair,p.accent,p.trim].join('/'))).size,roleTypes:new Set(present.map(p=>p.role)).size,accessoryTypes:new Set(present.map(p=>p.accent)).size,accessoryDraws:active.reduce((n,r)=>n+(r.node.accessoryDraws||0),0),accessoryTriangles:active.reduce((n,r)=>n+(r.node.accessoryTriangles||0),0),ageCounts:present.reduce((o,p)=>(o[p.age]=(o[p.age]||0)+1,o),{})};
   }
-  return {profiles,dress,material,ageGeometry,accessories,stats};
+  // R13 owns route identity IDs >=10000. Their unique material uniforms
+  // can be dropped when a hidden pooled walker is retired. Existing Gion
+  // profile material cache and source texture objects are never touched.
+  function releaseRouteLook(id){
+    if(!(id>=10000))return;
+    for(const [key,m] of matCache){if(key.startsWith(id+':')){m.dispose();matCache.delete(key);}}
+  }
+  return {profiles,dress,material,ageGeometry,accessories,stats,releaseRouteLook};
 })();
 

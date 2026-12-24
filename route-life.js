@@ -12,7 +12,36 @@ const routeLife=(()=>{
   const stock=[5,6,1,2,0,4,3,7,6,3],inside=[0,0,2,1,0,2,3,2,0,3];
   const tones=[0x435d44,0x91483e,0x395b75,0x664e3e,0x7d5638,0x924d62,0x52436b,0x8c693f,0x527849,0x34556a];
   const kinds=['man-rig','woman-rig','business-rig'];
-  const vdir=new T.Vector3(),vpos=new T.Vector3(),proj=new T.Vector3();
+  const vdir=new T.Vector3(),vp=new T.Matrix4(),view=new T.Frustum(),personSphere=new T.Sphere(new T.Vector3(),.9);
+  const lookCounts=new Map(),outfitKeys=new Set();
+  const neutralTop=[0x987b69,0x59747d,0xa5a07c,0x536960,0x765c69,0xc1ad94,0x5b4c52,0x8f7765,0xb09776,0x4e6579,0x9c6260,0x788274];
+  const neutralBottom=[0x394b60,0x6a6161,0x4d5944,0x5c5061,0x424d52,0x867866,0x565065,0x77716a,0x455d67,0x796b53];
+  const regionProfiles={city:[8,20,7,17,14,24,26,30,22,4,21,31,29,27,28,15,11,10,12,13,16,19,3,2],hill:[15,4,21,16,11,30,29,6,27,10,31,19,22,28,1,25,12,2,13,3],river:[0,1,4,10,12,15,16,6,11,13,25,22,24,2,3,19,5,27,30,31,7,29,17,28],lookout:[4,11,13,22,28,1,27,16,21,25,30,10]};
+  const regionCounts=new Map();
+  function outfitKey(p){return [p.kind,p.top,p.bottom,p.pattern,p.hair,p.accent,p.trim].join('/');}
+  // Route variants have their own identity range; never touch the R12 Gion
+  // assignment state. Each scheduled anchor keeps the same appearance even
+  // when unloaded, revisited or rendered at a different camera distance.
+  function appearanceFor(region,role,force){
+    const k=regionCounts.get(region)||0;regionCounts.set(region,k+1);
+    const roster=regionProfiles[region]||regionProfiles.city;
+    const baseId=force??(role==='greet'?[9,18,23][k%3]:role==='photograph'?[0,5,25][k%3]:roster[k%roster.length]);
+    const base=crowdAppearanceR12.profiles[baseId],id=anchors.length,repeat=lookCounts.get(baseId)||0;lookCounts.set(baseId,repeat+1);
+    const ap={...base,lookID:10000+id};
+    // A palette is shared, but the combinations are non-repeating. The
+    // neutral tones stay readable in shade and remain distinct from Gion.
+    let n=0;do {
+      const t=id+repeat*7+n*3;
+      ap.top=neutralTop[(baseId*5+t)%neutralTop.length];ap.bottom=neutralBottom[(baseId*3+Math.floor(t/3)+n)%neutralBottom.length];
+      ap.pattern=(base.pattern+repeat+n)%3;ap.trim=[0x8c684c,0x506879,0xa89474,0x685459,0x53695c,0x837c73,0xa26c55,0x4e5677][(id+repeat+n)%8];
+      n++;if(n>70){ap.trim=(ap.trim+(id+1)*13)&0xffffff;break;}
+    }while(outfitKeys.has(outfitKey(ap)));
+    ap.h=base.h+(repeat%3-1)*.018;ap.w=base.w+(repeat%3-1)*.023;outfitKeys.add(outfitKey(ap));return ap;
+  }
+  function appendAnchor(a,region,force){
+    a.region=region;a.variant=anchors.length+10000;a.appearance=appearanceFor(region,a.role,force);
+    a.h=a.appearance.h;a.w=a.appearance.w;a.kind=a.appearance.kind;anchors.push(a);return a;
+  }
   function zone(key,x,z,label){
     if(!zones.has(key))zones.set(key,{key,x,z,label,shops:[],markers:[],built:null});
     return zones.get(key);
@@ -20,17 +49,18 @@ const routeLife=(()=>{
   function xy(rec,x,z){
     return [rec.x+Math.cos(rec.ry)*x+Math.sin(rec.ry)*z,rec.z-Math.sin(rec.ry)*x+Math.cos(rec.ry)*z];
   }
-  function portrait(x,y,z,heading,row,h=1.7){
+  function portrait(x,y,z,heading,row,h=1.7,opts={}){
     visitors.push({x,y,z,heading,row,h});
-    const isHill=x<-265&&x>-912,side=isHill?Math.sign(-z-centerS(-x)):0;
-    const dx=Math.cos(heading),dz=-Math.sin(heading),id=visitors.length;
-    // Former still photographs become short, frontage-parallel walks with
-    // genuine skeletal idle gestures. No walk out into traffic.
-    anchors.push({x,y,z,dx,dz,kind:kinds[(row+id)%3],h,w:.91+(id%5)*.045,phase:id*1.23,span:.65+(id%3)*.13,hill:isHill,side,variant:id%19,patron:true,role:['browse','photograph','meet','greet','queue','umbrella'][id%6]});
+    const isHill=opts.hill??(x<-130&&x>-912),side=isHill?(opts.side??Math.sign(-z-centerS(-x))):0;
+    const dx=Math.cos(heading),dz=-Math.sin(heading),id=anchors.length,region=opts.region||(isHill?'hill':'city');
+    return appendAnchor({x,y,z,dx:opts.dx??dx,dz:opts.dz??dz,phase:opts.phase??id*1.23,span:opts.span??(.75+(id%3)*.15),hill:isHill,side,off:opts.off??.58,patron:true,role:opts.role??['browse','photograph','meet','window','queue','shopping'][id%6],face:opts.face},region,opts.profile);
   }
-  function walker(x,y,z,dx,dz,kind,h,w,phase,span=4, hill=false, side=0){
-    anchors.push({x,y,z,dx,dz,kind,h,w,phase,span,hill,side,variant:phase%8});
+  function walker(x,y,z,dx,dz,kind,h,w,phase,span=4,hill=false,side=0,opts={}){
+    return appendAnchor({x,y,z,dx,dz,phase,span,hill,side,off:opts.off??.58,role:opts.role||'pause',face:opts.face},opts.region||(hill?'hill':'city'),opts.profile);
   }
+  // Keep companions on visibly connected but separate lanes. No crossing
+  // of the carriageway; the narrow hill footways never use paired lanes.
+  function companion(a,b){a.partner=b;b.partner=a;}
   function registerShop(x,y,z,ry,w,id,hill=false){
     // Ignore the prototypes, streets outside the driveable route and the
     // Gion pilot. East-west westbound storefronts are part of the journey.
@@ -39,17 +69,30 @@ const routeLife=(()=>{
     const key=hill?'hill-'+Math.floor(-x/35):Math.abs(x)<10?'city-'+Math.floor(-z/35):'cross-'+Math.floor(-x/35);
     const zn=zone(key,x,z,hill?'东山街巷':'四条商店街');
     const rec={x,y,z,ry,w,id:((id%10)+10)%10,hill};zn.shops.push(rec);shops.push(rec);
-    // Customers stop near (not in) the entrance/display. Avoid existing
-    // forecourt parking gaps (these storefronts were actually registered).
-    const [px,pz]=xy(rec,hill?w*.19:-w*.06,hill?.82:1.38);
-    portrait(px,y+(hill?.10:.165),pz,ry+Math.PI,(id+1)%4,[1.63,1.69,1.74][id%3]);
-    if(!hill&&id%2===0){
-      const [qx,qz]=xy(rec,w*.30,1.67);
-      portrait(qx,y+.165,qz,ry+Math.PI,id%4,1.68);
-    }
-    if(zn.shops.length%3===1){
-      const [wx,wz]=xy(rec,hill?-w*.21:0,hill?1.04:2.04);
-      walker(wx,y+(hill?.10:.165),wz,Math.cos(ry),-Math.sin(ry),kinds[id%3],1.62+.05*(id%4),.95+(id%3)*.04,id+shops.length,hill?1.1:1.65,hill,0);
+    // Three frontage roles where the urban pavement is wide. At the hill
+    // use a longitudinal sidewalk centerline (1.14m total width), not the
+    // shop recess/road or the steep bank. Keep distinct stop positions.
+    if(hill){
+      const d=-x,side=Math.sign(-z-centerS(d));
+      if(side&&d>133&&d<910){
+        for(const [i,delta] of [[0,-2.25],[1,2.15]]){
+          const dd=d+delta,[px,py,pz]=hillPoint(dd,side,.58);
+          portrait(px,py,pz,side>0?PI:0,(id+i)%4,1.7,{hill:true,side,dx:-1,dz:-slope(dd),span:.62,role:i===1&&id%3===0?'greet':i===0?'browse':'shopping',face:side>0?0:PI});
+        }
+      }
+    }else{
+      const roles=['window','shopping','photograph','browse','queue','greet'];
+      const [px,pz]=xy(rec,-w*.20,1.62);
+      portrait(px,y+.165,pz,ry+PI,(id+1)%4,1.68,{role:roles[id%roles.length],span:.62,face:ry+PI});
+      const [qx,qz]=xy(rec,w*.24,2.08);
+      portrait(qx,y+.165,qz,ry+PI,id%4,1.68,{role:id%3===1?'greet':'shopping',span:.69,face:ry+PI});
+      const [wx,wz]=xy(rec,w*.02,2.73);
+      const a=walker(wx,y+.165,wz,Math.cos(ry),-Math.sin(ry),kinds[id%3],1.7,1,id+shops.length,1.7,false,0,{role:'pause',profile:id%4===0?(id%8===0?10:11):undefined});
+      if(id%4===0){
+        const [cx,cz]=xy(rec,w*.02+.73,2.18);
+        const b=walker(cx,y+.165,cz,Math.cos(ry),-Math.sin(ry),kinds[1],1.2,1,a.phase,1.7,false,0,{role:'pause',profile:id%2===0?13:30});
+        companion(a,b);
+      }
     }
     stats.shopLocations=shops.length;
   }
@@ -57,19 +100,21 @@ const routeLife=(()=>{
     return [-d,gradeY(d)+.112,-centerS(d)-side*(roadSpan(d)+off)];
   }
   function registerSidewalk(d,sign,style){
-    // A person fits in the 1.14 m pavement only if not occupying the
-    // carriageway or the stone wall. Space visitors in islands of interest.
-    if(style==='house'||(Math.round((d-5)/10)%3!==0))return;
-    if(d<265||d>911||Math.abs(slope(d))>.22)return;
-    const [x,y,z]=hillPoint(d,sign,.59),ry=sign>0?Math.PI:0;
-    portrait(x,y,z,ry,style==='grove'?1:style==='garden'?2:0,style==='pine'?1.73:1.64);
+    // A person fits on the existing 1.14m pavement, not the road or wall.
+    // Every 20m on modest inclines (rather than sparse 30m islands); grove,
+    // garden and wall visitation retain varying density and actions.
+    if(style==='house'||(Math.round((d-5)/10)%2!==0))return;
+    if(d<175||d>911||Math.abs(slope(d))>.32)return;
+    const off=style==='grove'||style==='pine'?.39:.58;
+    const [x,y,z]=hillPoint(d,sign,off),ry=sign>0?PI:0;
+    portrait(x,y,z,ry,style==='grove'?1:style==='garden'?2:0,1.7,{hill:true,side:sign,dx:-1,dz:-slope(d),off,span:1.22,role:style==='garden'||style==='grove'?'photograph':'pause',face:sign>0?0:PI});
     if(style==='garden'||style==='grove'){
-      const [qx,qy,qz]=hillPoint(d+2.1,sign,.57);
-      portrait(qx,qy,qz,ry+Math.PI*.2,3,1.72);
+      const [qx,qy,qz]=hillPoint(d+3.1,sign,off);
+      portrait(qx,qy,qz,ry,3,1.72,{hill:true,side:sign,dx:-1,dz:-slope(d+3.1),off,span:.77,role:'meet',face:sign>0?0:PI});
     }
-    if(Math.round(d)%60===5){
-      const [wx,wy,wz]=hillPoint(d-2.2,sign,.52);
-      walker(wx,wy,wz,-1,-slope(d),kinds[Math.round(d/30)%3],1.67,1.01,d*.17,1.7,true,sign);
+    if(Math.round(d)%40===5){
+      const [wx,wy,wz]=hillPoint(d-3.4,sign,.57);
+      walker(wx,wy,wz,-1,-slope(d),kinds[Math.round(d/30)%3],1.67,1.01,d*.17,1.05,true,sign,{role:'pause'});
     }
     const zn=zone('scenic-'+Math.floor(d/40),x,z,sectionName(d));
     if(!zn.markers.length&&style!=='wall'){
@@ -78,18 +123,32 @@ const routeLife=(()=>{
     }
   }
   function registerFixed(){
-    // Bridge pedestrians stay inside the existing granite sidewalks.
-    for(const [s,side,row] of [[42,-1,1],[64,1,0],[88,-1,2],[109,1,1],[135,-1,3],[128,1,2]]){
-      portrait(side*7.03,.167,-s,side>0?PI/2:-PI/2,row,1.65+.035*row);
-      if(s%2===0)portrait(side*6.96,.167,-s-1.4,side>0?PI/2:-PI/2,(row+2)%4,1.71);
+    // Kamo bridge: granite pavements actually extend from x +/-4.95
+    // to the rail at x +/-7.65. Two separated walking/observing lanes,
+    // tourists pause to see the river, occasional families travel together.
+    for(const side of [-1,1]){
+      for(let i=0;i<9;i++){
+        const s=38+i*13.25+(side>0?1.85:0),phase=i*2.35+(side>0?1.1:0);
+        const parent=walker(side*5.56,.167,-s,0,-1,kinds[0],1.7,1,phase,2.2,false,0,{region:'river',profile:[11,15,4,17,10,16,2,19,28][(i+(side>0?3:0))%9]});
+        const mate=portrait(side*6.92,.167,-s-1.8,side>0?PI/2:-PI/2,i%4,1.7,{hill:false,region:'river',dx:0,dz:-1,span:.8,role:i===1||i===5?'pause':i%3===0?'photograph':'meet',face:side>0?-PI/2:PI/2,profile:i===1?12:i===5?13:undefined});
+        if(i===1||i===5){
+          mate.x=side*6.27;mate.z=parent.z-.16;mate.span=parent.span;mate.phase=parent.phase;mate.patron=false;mate.role='pause';
+          companion(parent,mate);
+        }
+      }
     }
-    walker(-5.67,.167,-52,0,-1,kinds[0],1.73,1.02,4,3.2);
-    walker(5.68,.167,-100,0,-1,kinds[1],1.62,.96,5,3.2);
-    // Actual lookout platform perimeter, away from bays and their approach.
+    // Both real riverbank sandy paths at y=-3.3. Existing seated groups
+    // and stilt tea terraces remain untouched; walkers stay on bank paths.
+    for(const z of [-36.8,-147.2])for(const side of [-1,1]){
+      for(let i=0;i<5;i++)walker(side*(12+i*7.8),-3.28,z+(i%2?.58:0),side,0,kinds[i%3],1.7,1,i*2.1+(side>0?3:0)+(z<-100?5:0),1.9,false,0,{region:'river',role:i%3===1?'photograph':'pause',profile:[15,25,6,29,19][(i+(side>0?2:0))%5]});
+    }
+    // Bridgehead pavement and upper viewpoint perimeter, away from
+    // approach lanes and parked cars.
+    for(let i=0;i<5;i++)walker(5.82,.167,-5-i*5.1,0,-1,kinds[i%3],1.7,1,i*1.4,1.6,false,0,{region:'river',role:'pause'});
     const Y=gradeY(LOT)+.03;
     for(const [dx,dz,row] of [[4,-10.3,0],[6,-10.3,1],[12,-10.3,2],[15,-10.3,3],[25,-10.3,1],[27,-10.3,2]])
-      portrait(-LOT-dx,Y,-LOT_S+dz,PI,row,1.66+.027*row);
-    walker(-LOT-19,Y,-LOT_S-10.1,-1,0,kinds[2],1.70,1.02,8,2.6);
+      portrait(-LOT-dx,Y,-LOT_S+dz,PI,row,1.66+.027*row,{hill:false,region:'lookout',role:row%2?'meet':'photograph',span:.72});
+    walker(-LOT-19,Y,-LOT_S-10.1,-1,0,kinds[2],1.70,1.02,8,2.6,false,0,{region:'lookout'});
   }
   function labelAtlas(){
     const map=texture(canvas(1280,512,(a,w,h)=>{
@@ -134,6 +193,7 @@ const routeLife=(()=>{
     const g=group(scene);g.name='route-life-'+zn.key;
     for(const rec of zn.shops){
       const {x,y,z,ry,w,id,hill}=rec,b=group(g,x,y,z,ry);
+      if(typeof routeShopR13!=='undefined'&&routeShopR13.decorate(b,rec))continue;
       const wz=hill?.25:.44;
       // Preserve actual doorway (-.215w). The old window stays behind the
       // two-layer retail display with a tangible sill and gold light strip.
@@ -174,50 +234,96 @@ const routeLife=(()=>{
   }
   function avoid(x,z){return typeof state!=='undefined'&&typeof pushOutOfCar==='function'&&pushOutOfCar(x,-z,state,1.42,2.9).pushed;}
   function sample(a,t){
-    const travel=2*a.span/(a.patron?.78:1.03),stop=a.patron?1.7+a.variant%4*.32:1.0;
-    const cycle=2*(travel+stop),clock=(t+a.phase)%cycle,repeat=Math.floor((t+a.phase)/cycle);
+    const age=a.appearance.age;
+    const nominal=a.patron?.78:1.07,pace=nominal*(age==='elder'?.76:age==='child'?.91:1);
+    // Paired adults/children keep exactly identical walk-cycle timing.
+    const travel=2*a.span/(a.partner?nominal:pace),stop=a.patron?1.7+a.variant%4*.32:1.0;
+    const cycle=2*(travel+stop),clock=((t+a.phase)%cycle+cycle)%cycle,repeat=Math.floor((t+a.phase)/cycle);
     const backwards=clock>travel+stop,u=backwards?clock-travel-stop:clock,f=Math.min(1,u/travel),smooth=f*f*(3-2*f),m=u<travel;
     const s=m?(backwards?1-2*smooth:2*smooth-1):(backwards?-1:1),motion=m&&f>.015&&f<.985;
     const dist=repeat*4*a.span+(backwards?2*a.span:0)+(m?2*a.span*smooth:2*a.span);
     let x=a.x+a.dx*a.span*s,z=a.z+a.dz*a.span*s,y=a.y;
-    if(a.hill&&a.side&&Math.abs(a.dx)>.6){const pt=hillPoint(-x,a.side,.59);y=pt[1];z=pt[2];}
-    else if(a.hill)y=gradeY(-x)+.17;
-    return {x,y,z,motion,speed:m?2*a.span/travel*6*f*(1-f):0,travel:dist,action:motion?'stroll':a.role||'pause',heading:Math.atan2(-a.dx,-a.dz)+(backwards?PI:0)};
+    if(a.hill&&a.side&&Math.abs(a.dx)>.6){const pt=hillPoint(-x,a.side,a.off);y=pt[1];z=pt[2];}
+    else if(a.hill)y=gradeY(-x)+.112;
+    let heading=Math.atan2(-a.dx,-a.dz)+(backwards?PI:0);
+    if(!motion&&Number.isFinite(a.face))heading=a.face;
+    return {x,y,z,motion,speed:m?2*a.span/travel*6*f*(1-f):0,travel:dist,action:motion?'stroll':a.role||'pause',heading};
   }
-  let lastT=null;
-  function updateWalkers(active,cam,t){
-    const dt=lastT===null||t<lastT||t-lastT>.6?.18:Math.max(0,t-lastT);lastT=t;
-    const limit=touchDevice?18:23,nearLimit=touchDevice?4:6;
-    let selection=active?anchors.map(a=>({a,p:sample(a,t)})).filter(({p})=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<47&&!avoid(p.x,p.z))
-      .sort((a,b)=>relevance(a.p.x,a.p.z,cam)-relevance(b.p.x,b.p.z,cam)).slice(0,limit):[];
-    const chosen=new Map(selection.map((q,i)=>[q.a,{p:q.p,lite:i>=nearLimit}]));
-    for(const n of pool){n.current=null;if(n.a&&active&&chosen.has(n.a))n.current=chosen.get(n.a).p;}
-    let budget=3;
-    // Reuse only hidden rigs, same character kind and detail tier. Avoid
-    // any swapping within a visible person, retain individual timing.
+  // Dispose only per-instance resources. Shared GLB geometry, age shape
+  // cache, source textures and materials remain valid for Gion/other rigs.
+  function release(n){
+    const rig=n.rig;crowdMotionR10.hide(rig);scene.remove(rig.g);
+    rig.mixer?.stopAllAction();if(rig.mixer)rig.mixer.uncacheRoot(rig.model);
+    rig.g.traverse(o=>{if(o.isSkinnedMesh)o.skeleton?.dispose?.();if(o.isMesh&&o.name?.startsWith('R12 '))o.geometry.dispose();});
+    for(const prop of Object.values(rig.props||{})){scene.remove(prop);prop.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});}
+    crowdAppearanceR12.releaseRouteLook?.(n.a.appearance.lookID);
+  }
+  let lastT=null,frame=0;
+  function visibleAt(p,h){personSphere.center.set(p.x,p.y+h*.56,p.z);return view.intersectsSphere(personSphere);}
+  function updateWalkers(active,cam,t,mode){
+    frame++;const dt=lastT===null||t<lastT||t-lastT>.6?.18:Math.max(0,t-lastT);lastT=t;
+    const weak=typeof shadowRes==='number'&&shadowRes<=512;
+    const seam=(gionCrowd.stats.total||0)>25,mainLimit=touchDevice?(weak?26:mode==='high'?38:32):44;
+    const limit=seam?Math.min(mainLimit,24):mainLimit,nearLimit=touchDevice?(weak?4:mode==='high'?8:6):10;
+    const poolLimit=limit+10;cam.updateMatrixWorld(true);view.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    let selection=active?anchors.filter(a=>Math.hypot(a.x-cam.position.x,a.z-cam.position.z)<63).map(a=>({a,p:sample(a,t)})).filter(({p})=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<56&&!avoid(p.x,p.z)):[];
+    selection.forEach(q=>{q.dist=Math.hypot(q.p.x-cam.position.x,q.p.z-cam.position.z);q.inView=visibleAt(q.p,q.a.h);q.score=relevance(q.p.x,q.p.z,cam)+(q.inView?0:9);});
+    selection.sort((a,b)=>a.score-b.score);selection=selection.slice(0,limit);
+    const chosen=new Map(selection.map((q,i)=>[q.a,{...q,lite:i>=nearLimit||q.dist>22}]));
+    let budget=4,nearActive=0;for(const n of pool){n.current=null;if(active&&chosen.has(n.a)){n.current=chosen.get(n.a).p;n.q=chosen.get(n.a);n.used=frame;if(!n.lite)nearActive++;}}
     for(const [a,q] of chosen){
-      if(pool.some(n=>n.a===a&&n.current))continue;
-      let lite=q.lite;if(lite&&!gionCrowd.sharedLite?.(a.kind))continue;
-      let n=pool.find(n=>!n.current&&n.kind===a.kind&&n.lite===lite);
-      if(!n&&pool.length<limit+6&&budget>0){
-        const rig=gionCrowd.cloneWalker?.({kind:a.kind,h:a.h,w:a.w,variant:a.variant,offset:a.phase},lite);
-        if(rig){n={rig,kind:a.kind,lite,a:null,current:null,last:null,heading:q.p.heading,phase:a.phase,fitHeight:a.h};pool.push(n);budget--;}
+      const existing=pool.find(n=>n.a===a&&n.current);
+      // Preserve same exact identity on camera, not a recycled model.
+      // Only change detail tier while offscreen and with available budget.
+      if(existing){
+        if(existing.lite===q.lite||q.inView||budget<=0||(!q.lite&&nearActive>=nearLimit))continue;
+        if(!gionCrowd.sharedRig?.(a.kind)||!gionCrowd.sharedLite?.(a.kind))continue;
+        release(existing);pool.splice(pool.indexOf(existing),1);if(!existing.lite)nearActive--;
       }
-      if(!n)continue;n.a=a;n.current=q.p;n.last=null;n.heading=q.p.heading;n.phase=a.phase;n.rig.lastPoseTime=null;n.rig.animTime=null;
-      n.rig.g.scale.setScalar(a.h/n.fitHeight);
+      if(budget<=0)continue;
+      let lite=q.lite||nearActive>=nearLimit;const avail=lite?gionCrowd.sharedLite?.(a.kind):gionCrowd.sharedRig?.(a.kind);
+      if(!avail){if(!lite&&gionCrowd.sharedLite?.(a.kind))lite=true;else continue;}
+      if(pool.length>=poolLimit){const stale=pool.filter(n=>!n.current).sort((a,b)=>a.used-b.used)[0];if(!stale)continue;release(stale);pool.splice(pool.indexOf(stale),1);}
+      const rig=gionCrowd.cloneWalker?.({kind:a.kind,h:a.h,w:a.w,variant:a.variant,offset:a.phase,appearance:a.appearance},lite);
+      if(!rig)continue;pool.push({rig,kind:a.kind,lite,a,current:q.p,q,last:null,heading:q.p.heading,phase:a.phase,used:frame});if(!lite)nearActive++;budget--;
     }
-    Object.assign(stats,{walkers:0,portraits:0,moving:0,gesturing:0,static:0,nearRigs:0,farRigs:0});
-    for(const n of pool){const rig=n.rig,p=n.current;rig.g.visible=!!(active&&p&&!avoid(p.x,p.z));if(!rig.g.visible){n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
-      // Gentle clearance along the sidewalk, not into the road.
-      let x=p.x,z=p.z;for(const o of pool){if(o===n||!o.current)continue;const dx=x-o.current.x,dz=z-o.current.z,d=Math.hypot(dx,dz);if(d<.48&&d>.01){const shift=.10*(.48-d)/.48;x+=n.a.dx*shift*Math.sign(dx*n.a.dx+dz*n.a.dz);z+=n.a.dz*shift*Math.sign(dx*n.a.dx+dz*n.a.dz);}}
-      let speed=p.speed; if(n.last&&dt>.0001){const ds=Math.hypot(n.last.x-x,n.last.z-z);if(ds<2){n.phase+=ds/rig.stride;speed=ds/dt;}}else n.phase=p.travel/rig.stride+n.a.phase*.17;
-      const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=sat(da,-Math.max(.02,dt*2.6),Math.max(.02,dt*2.6));rig.g.rotation.y=n.heading;rig.g.position.set(x,p.y,z);
-      const act=(n.a.role==='umbrella'||(currentAtmos==='rain'&&n.a.variant%7===0))?'umbrella':p.action;
+    // Budget can shrink when quality changes. Evict oldest hidden nodes.
+    while(pool.length>poolLimit){const stale=pool.filter(n=>!n.current).sort((a,b)=>a.used-b.used)[0];if(!stale)break;release(stale);pool.splice(pool.indexOf(stale),1);}
+    Object.assign(stats,{walkers:0,portraits:0,moving:0,gesturing:0,static:0,nearRigs:0,farRigs:0,visible:0,visibleIndividualLooks:0,visibleWardrobeCombos:0,visibleAgeCounts:{},behaviors:{},headSamples:0,maxHeadJoint:0,headOver45:0,maxHeadOffset:0,poolSize:pool.length,anchorCount:anchors.length});
+    const activeLooks=[],visibleLooks=[];
+    for(const n of pool){
+      const rig=n.rig,p=n.current;rig.g.visible=!!(active&&p&&!avoid(p.x,p.z));if(!rig.g.visible){n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
+      let x=p.x,z=p.z,y=p.y;
+      // Gentle longitudinal clearance; never push sideways off a narrow
+      // footway. Preserve the connected parent/child route.
+      for(const o of pool){if(o===n||o.a===n.a.partner||!o.current)continue;const dx=x-o.current.x,dz=z-o.current.z,d=Math.hypot(dx,dz);if(d<.48&&d>.01){const shift=.07*(.48-d)/.48;x+=n.a.dx*shift*Math.sign(dx*n.a.dx+dz*n.a.dz);z+=n.a.dz*shift*Math.sign(dx*n.a.dx+dz*n.a.dz);}}
+      if(n.a.region==='river'&&n.a.y>0&&typeof bridgeStrollers!=='undefined')for(const old of bridgeStrollers){
+        if(!old.m.root.visible)continue;const o=old.m.root.position,dx=x-o.x,dz=z-o.z,d=Math.hypot(dx,dz);
+        if(d<.65&&d>.001){z+=Math.sign(dz||1)*Math.min(.18,.65-d);}
+      }
+      if(n.a.hill&&n.a.side){const pt=hillPoint(-x,n.a.side,n.a.off);y=pt[1];z=pt[2];}
+      let speed=p.speed;if(n.last&&dt>.0001&&dt<.5){const ds=Math.hypot(n.last.x-x,n.last.z-z);if(ds<2){n.phase+=ds/rig.stride;speed=ds/dt;}}else n.phase=p.travel/rig.stride+n.a.phase*.17;
+      if(!n.last){n.heading=p.heading;rig.lastPoseTime=null;}
+      const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=sat(da,-Math.max(.02,dt*2.6),Math.max(.02,dt*2.6));rig.g.rotation.y=n.heading;rig.g.position.set(x,y,z);
+      let act=(currentAtmos==='rain'&&n.a.variant%9===0&&n.a.appearance.age!=='child')?'umbrella':p.action,partner=null;
+      const mate=n.a.partner&&chosen.get(n.a.partner)?.p;
+      if(mate&&Math.hypot(x-mate.x,z-mate.z)<1.05){partner=new T.Vector3((x+mate.x)*.5,y+Math.min(n.a.h,n.a.partner.h)*.56,(z+mate.z)*.5);act=speed>.12?'pair':'meet';}
       const interval=n.lite&&Math.hypot(x-cam.position.x,z-cam.position.z)>19&&act!=='umbrella'?.058:0;
-      if(rig.animTime===null||rig.animTime===undefined||t<rig.animTime||t-rig.animTime>=interval-.00001){rig.animated=crowdMotionR10.pose(rig,t,speed,act,n.phase,p.y);rig.animTime=t;}else rig.g.position.y=p.y+rig.ground;
-      const animated=rig.animated;n.last={x,z};stats.walkers++;if(n.lite)stats.farRigs++;else stats.nearRigs++;
-      if(speed>.10)stats.moving++;else if(animated)stats.gesturing++;else stats.static++;
+      if(rig.animTime===null||rig.animTime===undefined||t<rig.animTime||t-rig.animTime>=interval-.00001){rig.animated=crowdMotionR10.pose(rig,t,speed,act,n.phase,y,partner);rig.animTime=t;}else rig.g.position.y=y+rig.ground;
+      n.last={x,z};stats.walkers++;if(n.lite)stats.farRigs++;else stats.nearRigs++;
+      if(speed>.10)stats.moving++;else if(rig.animated)stats.gesturing++;else stats.static++;
+      stats.behaviors[act]=(stats.behaviors[act]||0)+1;
+      const look={appearance:n.a.appearance,node:rig};activeLooks.push(look);
+      if(visibleAt({x,y,z},n.a.h))visibleLooks.push(look);
+      if(rig.head&&rig.rest?.Head){const a=rig.head.quaternion.angleTo(rig.rest.Head.q)*180/Math.PI;stats.headSamples++;stats.maxHeadJoint=Math.max(stats.maxHeadJoint,a);if(a>45)stats.headOver45++;stats.maxHeadOffset=Math.max(stats.maxHeadOffset,rig.head.position.distanceTo(rig.rest.Head.p));}
     }
+    Object.assign(stats,crowdAppearanceR12.stats(activeLooks));const v=crowdAppearanceR12.stats(visibleLooks);
+    stats.visible=visibleLooks.length;stats.visibleIndividualLooks=v.individualLooks;stats.visibleWardrobeCombos=v.wardrobeCombos;stats.visibleAgeCounts=v.ageCounts;stats.visibleAppearances=v.appearances;
+    // The two legacy kimono strollers preserve local flavor; the four
+    // generic bank walkers are replaced only once new bank rigs are live.
+    // In Eco or before the optional assets are ready they remain intact.
+    if(active&&typeof riverBankStrollers!=='undefined'&&pool.some(n=>n.rig.g.visible&&n.a.region==='river'&&n.a.y<-2))
+      for(const old of riverBankStrollers)old.m.root.visible=false;
   }
   function update(mode,cam,p){
     if(!context||!p)return;
@@ -226,7 +332,8 @@ const routeLife=(()=>{
     // Do not compete for the accepted pilot street's budget. Other sections
     // use capped separate geometry; eco and CPU preserve original visuals.
     const pilot=p.s>148&&p.s<224&&Math.abs(p.x)<14, active=mode!=='eco';
-    if(active){gionCrowd.preloadShared?.();gionShopLife.preloadShared?.();}
+    if(active){gionCrowd.preloadShared?.();gionShopLife.preloadShared?.();if(typeof routeShopR13!=='undefined')routeShopR13.start(shops);}
+    if(typeof routeShopR13!=='undefined')routeShopR13.update(currentAtmos,cam,mode);
     materialize();
     if(mats&&lastAtmos!==currentAtmos){lastAtmos=currentAtmos;
       const dusk=lastAtmos==='dusk',sunset=lastAtmos==='sunset';
@@ -239,10 +346,11 @@ const routeLife=(()=>{
     const nearby=[...zones.values()].filter(z=>active&&Math.hypot(z.x-cam.position.x,z.z-cam.position.z)<71)
       .sort((a,b)=>relevance(a.x,a.z,cam)-relevance(b.x,b.z,cam)).slice(0,pilot?2:3);
     let made=false;stats.activeShops=stats.scenic=stats.zones=0;
-    for(const z of nearby)if(mats&&!z.built&&!z.failed&&!made){made=true;try{buildZone(z);}catch(e){z.failed=true;stats.errors++;console.warn('route art optional',e);}}
+    for(const z of nearby)if(mats&&(typeof routeShopR13==='undefined'||routeShopR13.state.settled)&&!z.built&&!z.failed&&!made){made=true;try{buildZone(z);}catch(e){z.failed=true;stats.errors++;console.warn('route art optional',e);}}
     for(const z of zones.values())if(z.built){z.built.visible=nearby.includes(z);if(z.built.visible){stats.zones++;stats.activeShops+=z.shops.length;stats.scenic+=z.markers.length;}}
+    if(typeof routeShopR13!=='undefined'){const sum=routeShopR13.summarize(nearby.filter(z=>z.built?.visible).flatMap(z=>z.shops));if(sum&&typeof sum==='object')Object.assign(stats,sum);}
     stats.stage=p.x>-15?(p.s<153?'鸭川桥':'祇园周边'):sectionName(-p.x);
-    updateWalkers(active&&!pilot,cam,p.time);
+    updateWalkers(active&&!pilot,cam,p.time,mode);
   }
-  return {registerShop,registerSidewalk,update,stats,shops,visitors,anchors,zones};
+  return {registerShop,registerSidewalk,update,stats,shops,visitors,anchors,zones,activeRigs:()=>pool.filter(n=>n.rig.g.visible).map(n=>({rig:n.rig,a:n.a,p:n.current,lite:n.lite}))};
 })();

@@ -433,17 +433,17 @@ const gionShopLife=(()=>{
   const categoryEN=['TEA ROOM','WAGASHI','CERAMICS','TEXTILES','COFFEE','BOOKS','RYOKAN','RAMEN','FLOWERS','SAKE','CRAFTS','BAKERY','WASHI','KISSATEN','PICKLES','KIMONO'];
   const doorCenters=[-.13,-.19,.18,-.10,.36,.03,-.07,-.15,.21,.31,.15,.32,.17,.33,.25,-.34];
   const r12={ready:false,active:false,error:false};
-  let frontTexture=null,frontMats=null,r12Sign=null,r12Cover=null,r12Stock=new Map(),r12Layer=null,r12Spill=null,r12Palette=null;
+  let frontTexture=null,frontTexturePromise=null,frontMats=null,r12Sign=null,r12Cover=null,r12Stock=new Map(),r12Layer=null,r12Spill=null,r12Palette=null;
   const hex=n=>'#'+n.toString(16).padStart(6,'0');
   function startVaried(){
-    new T.TextureLoader().loadAsync('./assets/gion/shopfronts-r12.webp?v=1').then(t=>{
+    frontTexturePromise=new T.TextureLoader().loadAsync('./assets/gion/shopfronts-r12.webp?v=1').then(t=>{
       t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
       frontTexture=t;
       frontMats={};
       for(const [key,color] of [['warm',0xffe7d5],['honey',0xffe5c0],['neutral',0xf0f4ff]])
         frontMats[key]=materialStd(0xffffff,.88,{map:t,emissiveMap:t,emissive:color,emissiveIntensity:.085});
-      r12.ready=true;state.r12AtlasReady=true;weather='';renderer.shadowMap.needsUpdate=true;
-    }).catch(e=>{r12.error=true;state.r12AtlasError=true;state.errors++;console.warn('R12 shop atlas fallback',e);});
+      r12.ready=true;state.r12AtlasReady=true;weather='';renderer.shadowMap.needsUpdate=true;return t;
+    }).catch(e=>{r12.error=true;state.r12AtlasError=true;state.errors++;console.warn('R12 shop atlas fallback',e);return null;});
   }
   function frontPatch(g,s,x0,x1,v0,v1,w,h,z){
     const m=grid(g,frontMats[s.light],1,1,(u,v)=>[(x0+(x1-x0)*u-.5)*w,.17+h*(v0+(v1-v0)*v),z]);
@@ -779,5 +779,5 @@ const gionShopLife=(()=>{
     const shown=streetLayer.visible?entries.size:0;
     state.activeShops=state.litShops=state.displayCases=state.interiorWindows=shown;
   }
-  return {register,decorate,update,state,preloadShared:artLoad,sharedStockMaterial:()=>mats?.backing,sharedInteriorMaterial:()=>mats?.interior};
+  return {register,decorate,update,state,preloadShared:artLoad,sharedStockMaterial:()=>mats?.backing,sharedInteriorMaterial:()=>mats?.interior,sharedFrontTexture:()=>frontTexture,sharedFrontTextureReady:()=>frontTexturePromise||Promise.resolve(frontTexture)};
 })();

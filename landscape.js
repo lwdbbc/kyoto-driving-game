@@ -674,6 +674,7 @@ for (let [zEdge, dir] of [
     const thZ = zEdge - dir * 3.8;
     const thH = 6.2 + (abs(x0) % 2.1);
     box(kawadoko, teahouseFacadeMat, x0, thH * 0.5 - 0.3, thZ, w * 0.94, thH, 5.4);
+    if(typeof routeShopR13!=='undefined')routeShopR13.registerRiver(x0,thZ,w*.94,thH,dir); // existing water-facing façade only
     // 二层外挑木质高栏与红白和风灯笼串
     box(kawadoko, 0x3b271c, x0, 2.92, thZ + dir * 2.92, w * 0.92, 0.12, 0.42);
     for (let lx = -w * 0.36; lx <= w * 0.36; lx += 2.2) {

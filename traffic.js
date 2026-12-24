@@ -1007,58 +1007,125 @@ function buildKeiTruck() {
   return { root, wheels, brakeLamps, halfL: 2.05, halfW: 0.95 };
 }
 const extraTraffic = [
-  // 京都市营巴士：沿鸭川大桥对向南行车道（x=2.15）匀速行驶，避开 opposite/unitCar 与红灯
-  { kind: 'bus', mesh: buildKyotoBus(), lane: 'bridge', x: 2.15, s: 256, a: PI, v: 6.4, baseV: 6.4 },
-  // 京都出租车：沿四条商店街对向东行车道（s=234.4）行驶，遇路口红灯停车
-  { kind: 'taxi', mesh: buildKyotoTaxi(), lane: 'cross', x: -116, s: 234.4, a: -PI / 2, v: 7.4, baseV: 7.4 },
-  // 轻型小货车：沿四条商店街对向东行车道（s=234.4）保持车距跟行
-  { kind: 'truck', mesh: buildKeiTruck(), lane: 'cross', x: -64, s: 234.4, a: -PI / 2, v: 6.6, baseV: 6.6 },
+  // Keep the same three distinct extra vehicles that the iPhone user
+  // already accepted. Safer, continuous flow is preferable to multiplying
+  // collidable cars and making the driving tutorial impossible.
+  { kind:'bus', mesh:buildKyotoBus(), lane:'bridge', x:2.15,s:256,a:PI,v:6.4,baseV:6.4,initialX:2.15,initialS:256,phase:1.3,pending:false },
+  { kind:'taxi', mesh:buildKyotoTaxi(), lane:'cross', x:-116,s:234.4,a:-PI/2,v:7.4,baseV:7.4,initialX:-116,initialS:234.4,phase:2.1,pending:false },
+  { kind:'truck', mesh:buildKeiTruck(), lane:'cross', x:-64,s:234.4,a:-PI/2,v:6.6,baseV:6.6,initialX:-64,initialS:234.4,phase:4.6,pending:false },
 ];
-function updateExtraTraffic(p, dt) {
-  for (let c of extraTraffic) {
-    let target = c.baseV;
-    if (c.lane === 'bridge') {
-      // 路口北侧红灯前排队，并与对向 opposite / 警车保持安全车距
-      if (c.s > 243 && c.s < 262 && signalState.phase !== 0) target = min(target, max(0, (c.s - 245.5) * 0.95));
-      for (let otherS of [passingS(p), p.unit ?? 106]) {
-        let gap = c.s - otherS;
-        if (gap > 0 && gap < 24) target = min(target, max(0, (gap - 12.5) * 0.65));
-      }
-      if (abs(p.x - c.x) < 2.35 && c.s - p.s > 0 && c.s - p.s < 20)
-        target = min(target, max(0, (c.s - p.s - 9.5) * 0.7));
-      c.v = toward(c.v, target, dt * (target < c.v ? 4.4 : 2.1));
-      c.s -= c.v * dt;
-      if (c.s < -36) c.s = 278;
-    } else {
-      // 四条东行车道：红灯（signalState.time < 4 或 >= 18）在 x=-15.5 前礼让停稳
-      const crossGreen = signalState.time >= 4 && signalState.time < 18;
-      if (c.x < -14 && c.x > -34 && !crossGreen) target = min(target, max(0, (-16.2 - c.x) * 0.95));
-      // 同车道前车保持车距
-      for (let o of extraTraffic) {
-        if (o !== c && o.lane === 'cross') {
-          let gap = o.x - c.x;
-          if (gap > 0 && gap < 22) target = min(target, max(0, (gap - 10) * 0.72));
-        }
-      }
-      if (abs(p.s - c.s) < 2.25 && p.x - c.x > 0 && p.x - c.x < 18)
-        target = min(target, max(0, (p.x - c.x - 8.5) * 0.75));
-      c.v = toward(c.v, target, dt * (target < c.v ? 4.6 : 2.2));
-      c.x += c.v * dt;
-      if (c.x > 46) c.x = -126;
+let extraTrafficOwner=null;
+const trafficFlowStats={hardStops:0,heldSpawns:0,minimumClearance:Infinity};
+// The axis always increases in the vehicle's forward direction: -s on the
+// bridge and +x on the cross street. Distances below remove actual vehicle
+// half lengths; they are bumper clearances, not center-to-center guesses.
+function flowPlan(axis,halfL,speed,desired){
+  let target=desired,limit=Infinity,clearance=Infinity;
+  function follow(otherAxis,otherHalf,otherSpeed,margin=.78){
+    const distance=otherAxis-axis;
+    if(distance<=0||distance>66)return;
+    const gap=distance-halfL-otherHalf;
+    clearance=min(clearance,gap);
+    const free=max(0,gap-margin),v=max(0,otherSpeed||0);
+    const comfortable=max(2.2,speed*1.10);
+    target=min(target,sqrt(v*v+2*3.5*free),max(0,v+(free-comfortable)*.72));
+    limit=min(limit,free);
+  }
+  function stopAt(stopAxis){
+    const free=stopAxis-axis;
+    if(free<0||free>43)return; // already committed through the signal
+    limit=min(limit,free);
+    target=min(target,sqrt(2*3.2*free),max(0,free)*1.05);
+  }
+  function step(dt,brake=4.6,accel=1.9){
+    let v=toward(speed,max(0,target),dt*(target<speed?brake:accel));
+    let advance=v*dt;
+    if(advance>limit){advance=max(0,limit);v=dt>0?advance/dt:0;trafficFlowStats.hardStops++;}
+    if(Number.isFinite(clearance))trafficFlowStats.minimumClearance=min(trafficFlowStats.minimumClearance,clearance);
+    return {axis:axis+advance,v,braking:target<speed-.14||v<.85,target};
+  }
+  return {follow,stopAt,step};
+}
+function bridgeFlowPlan(p,s,halfL,speed,desired,kind){
+  const plan=flowPlan(-s,halfL,speed,desired);
+  // Both the blue sedan and the bus now see the same lane vehicles. The
+  // patrol is normally ahead and leaves the south end, never made to yield
+  // the original gameplay role by a change to its police logic.
+  if(kind!=='opposite'&&!p.passPending){
+    const pos=passingS(p);if(pos>-36&&pos<270)plan.follow(-pos,2.47,p.passSpeed??8.62);
+  }
+  for(const c of extraTraffic)if(c.kind!==kind&&c.lane==='bridge'&&!c.pending)
+    plan.follow(-c.s,c.mesh.halfL,c.v);
+  if((p.unit??106)>-31)plan.follow(-(p.unit??106),2.47,p.unitSpeed??8.27);
+  if(abs(p.x-2.15)<2.45)plan.follow(-p.s,2.45,max(0,-(p.v||0)*cos(p.a||0)));
+  if(signalState.phase!==0)plan.stopAt(-(kind==='bus'?245.5:249));
+  return plan;
+}
+function trafficSpawnClear(p,lane,axis,halfL,kind){
+  const x=lane==='bridge'?2.15:axis,s=lane==='bridge'?-axis:234.4;
+  // Don't materialize a new car right next to the player (or directly into
+  // their field of travel). A queued spawn retries at the physical portal.
+  if(Math.hypot(x-p.x,s-p.s)<48)return false;
+  const clear=(pos,l)=>abs(pos-axis)>halfL+l+8;
+  for(const c of extraTraffic)if(c.kind!==kind&&c.lane===lane&&!c.pending){
+    if(!clear(lane==='bridge'?-c.s:c.x,c.mesh.halfL))return false;
+  }
+  if(lane==='bridge'){
+    if(kind!=='opposite'&&!p.passPending&&!clear(-passingS(p),2.47))return false;
+    if((p.unit??106)>-31&&!clear(-(p.unit??106),2.47))return false;
+  }
+  return true;
+}
+function syncExtraTrafficVisual(c,p,dt,braking){
+  const visible=!c.pending&&Math.hypot(c.x-p.x,c.s-p.s)<118;
+  c.mesh.root.visible=visible;
+  if(!visible)return;
+  // Align the fitted shell and all original rotating wheels to the actual
+  // road slope, rather than flattening them across a grade.
+  if(typeof positionCar==='function')positionCar(c.mesh,c.x,c.s,c.a);
+  else {c.mesh.root.position.set(c.x,gradeY(-c.x)+.005,-c.s);c.mesh.root.rotation.set(0,c.a,0,'YXZ');}
+  if(c.mesh.wheels&&dt)for(const w of c.mesh.wheels)w.rotation.x-=(c.v*dt)/(w.userData.r||.33);
+  if(c.mesh.brakeLamps)for(const bl of c.mesh.brakeLamps)bl.material=braking?lampOn:redLens;
+}
+function updateExtraTraffic(p,dt){
+  // The new/restarted drive must not retain traffic halfway through the last
+  // session. Preserve the accepted first journey's initial encounter timing.
+  if(extraTrafficOwner!==p){
+    extraTrafficOwner=p;trafficFlowStats.hardStops=trafficFlowStats.heldSpawns=0;trafficFlowStats.minimumClearance=Infinity;
+    for(const c of extraTraffic){
+      c.x=c.initialX;c.s=c.initialS;c.v=c.baseV;c.pending=Math.hypot(c.x-p.x,c.s-p.s)<9;
+      c.spawnHold=false;
     }
-    const visible = Math.hypot(c.x - p.x, c.s - p.s) < 118;
-    c.mesh.root.visible = visible;
-    if (visible) {
-      c.mesh.root.position.set(c.x, gradeY(-c.x) + 0.005, -c.s);
-      c.mesh.root.rotation.set(0, c.a, 0, 'YXZ');
-      if (c.mesh.wheels && dt) {
-        for (let w of c.mesh.wheels) w.rotation.x -= (c.v * dt) / (w.userData.r || 0.33);
+  }
+  for(const c of extraTraffic){
+    if(!dt){syncExtraTrafficVisual(c,p,0,false);continue;}
+    if(c.pending){
+      const spawn=c.lane==='bridge'?-257:-126;
+      if(!trafficSpawnClear(p,c.lane,spawn,c.mesh.halfL,c.kind)){
+        if(!c.spawnHold){trafficFlowStats.heldSpawns++;c.spawnHold=true;}
+        syncExtraTrafficVisual(c,p,0,false);continue;
       }
-      if (c.mesh.brakeLamps) {
-        const braking = target < c.v - 0.15 || c.v < 0.85;
-        for (let bl of c.mesh.brakeLamps) bl.material = braking ? lampOn : redLens;
-      }
+      if(c.lane==='bridge')c.s=-spawn;else c.x=spawn;
+      c.v=c.baseV*.82;c.pending=false;c.spawnHold=false;
     }
+    // Small smooth differences in road speed avoid mechanically synchronized
+    // cars. Bus slowest, commercial sedan fastest; no random sudden braking.
+    const desired=c.baseV*(.965+.035*sin(p.time*.24+c.phase));
+    let next;
+    if(c.lane==='bridge'){
+      next=bridgeFlowPlan(p,c.s,c.mesh.halfL,c.v,desired,c.kind).step(dt,4.5,1.8);
+      c.s=-next.axis;c.v=next.v;
+      if(c.s<-24){c.pending=true;c.v=0;}
+    }else{
+      const plan=flowPlan(c.x,c.mesh.halfL,c.v,desired);
+      for(const o of extraTraffic)if(o!==c&&o.lane==='cross'&&!o.pending)plan.follow(o.x,o.mesh.halfL,o.v);
+      if(abs(p.s-c.s)<2.45)plan.follow(p.x,2.45,max(0,-(p.v||0)*sin(p.a||0)));
+      const crossGreen=signalState.time>=4&&signalState.time<18;
+      if(!crossGreen)plan.stopAt(-13.75-c.mesh.halfL);
+      next=plan.step(dt,4.6,1.95);c.x=next.axis;c.v=next.v;
+      if(c.x>46){c.pending=true;c.v=0;}
+    }
+    syncExtraTrafficVisual(c,p,dt,next.braking);
   }
 }
 // 移动端优先降阴影分辨率以保帧率，不删除场景内容

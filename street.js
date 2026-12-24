@@ -722,6 +722,7 @@ function shop(g, x, z, ry, w, idx, detail) {
     h = rand(5.55, 6.75);
   sceneDetails.facade(g,x,z,ry,w,idx);
   gionPilot.registerShop(g,x,z,ry,w,idx % businesses.length);
+  if(x!==0||z!==0)routeLife.registerShop(x,0,z,ry,w,idx);
   box(b, wallMat(wall), 0, (h + 3.38) * 0.5, -4, w, h - 3.38, 8);
   // 下层木质腰板与墙裙明暗层次
   box(b, 0x4d382b, 0, 1.78, -6, w, 3.55, 1);

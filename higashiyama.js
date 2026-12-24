@@ -64,10 +64,26 @@ const stoneFace = (function () {
   gardenStone = ink(crag),
   capStone = 0x757367;
 const paleWall = (function () {
-  const map = texture(grain('e4d8bf', 256, 256, 9), 4, 1);
+  // Keep the original seeded grain generation so surrounding scenery is
+  // deterministic. Add weathered lime-plaster value variation and a
+  // real tangent-space relief map, reused by every existing white wall.
+  const base=grain('e4d8bf',256,256,9);
+  const stucco=canvas(512,256,(a,w,h)=>{
+    a.drawImage(base,0,0,w,h);
+    const grad=a.createLinearGradient(0,0,0,h);
+    grad.addColorStop(0,'rgba(89,72,47,.17)');grad.addColorStop(.13,'rgba(255,245,219,.10)');
+    grad.addColorStop(.60,'rgba(255,245,219,0)');grad.addColorStop(.90,'rgba(95,81,57,.10)');grad.addColorStop(1,'rgba(85,68,48,.22)');
+    a.fillStyle=grad;a.fillRect(0,0,w,h);
+    for(let i=0;i<140;i++){
+      const x=((i*71.39)%w),y=((i*i*19.7)%h);
+      a.fillStyle=i%3?'rgba(117,106,77,.045)':'rgba(251,242,214,.13)';
+      a.beginPath();a.ellipse(x,y,3+(i%11),1+(i%5),i*.37,0,Math.PI*2);a.fill();
+    }
+  });
+  const map=texture(stucco,4,1);
   return context
-    ? new T.MeshStandardMaterial({ color: 0xffffff, map, bumpMap: map, bumpScale: 0.018, roughness: 0.9, side: T.DoubleSide })
-    : material(0xffffff, { map });
+    ? new T.MeshStandardMaterial({ color:0xffffff,map,normalMap:normalMapFromCanvas(stucco,2.0,4,1),normalScale:new T.Vector2(.46,.46),roughness:.93,side:T.DoubleSide })
+    : material(0xffffff,{map});
 })();
 const bambooMat = (function () {
   // 正宗京都岚山/东山孟宗竹纹理（青翠竖纤维 + 淡金竹节环 + 轻微漆面光泽）
@@ -445,11 +461,14 @@ function roadside(g, d0, d1, sign, style) {
       );
     }
   } else if (style === 'house') {
-    gardenSide(g, houses[(Math.floor(d / 10) + (sign === 1 ? 2 : 5)) % 6], d, sign, 1.51);
+    const id=(Math.floor(d / 10) + (sign === 1 ? 2 : 5)) % 6;
+    const building=gardenSide(g, houses[id], d, sign, 1.51);
+    routeLife.registerShop(building.position.x,building.position.y,building.position.z,building.rotation.y,9.75,id,true);
   } else {
     gardenStops.push([d, sign]);
     gardenSide(g, courtyards[(Math.floor(d / 10) + (sign === 1 ? 0 : 1)) % 2], d, sign, 1.55);
   }
+  routeLife.registerSidewalk(d,sign,style);
   if ((d0 / 10 + (sign > 0 ? 1 : 0)) % 3 === 0)
     lamp(g, -d, 0.109 + gradeY(d), -centerS(d) - sign * (roadSpan(d) + 0.505), 1.667, style === 'house');
 }

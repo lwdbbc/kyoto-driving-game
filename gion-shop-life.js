@@ -4,7 +4,7 @@
 // photographic facade remain underneath as a fail-open fallback.
 const gionShopLife=(()=>{
   const entries=new Map();
-  const state={activeShops:0,litShops:0,displayCases:0,interiorWindows:0,ready:false,errors:0};
+  const state={activeShops:0,litShops:0,displayCases:0,interiorWindows:0,ready:false,errors:0,solidDisplays:0,windowCustomers:0,lightPools:0};
   const types=[
     {name:'祇園茶寮',noren:'茶 寮',menu:'抹茶\n煎茶\n和菓子',goods:'tea',cloth:0x4c5140,interior:0},
     {name:'清水陶器',noren:'京 焼',menu:'清水焼\n茶碗\n小皿',goods:'pottery',cloth:0x38506a,interior:2},
@@ -261,30 +261,93 @@ const gionShopLife=(()=>{
   // Standalone shopfronts: active from the bridge, not gated by a
   // near-GLB swap. Category signs project out toward approaching drivers.
   // Everything static is baked across the demonstration street.
-  const registered=[],signColors=['#3d6345','#304e72','#8b3425','#263c5d','#9b6b36','#52794f','#914851','#714333'];
-  let streetLayer=null,signAtlas=null,clothAtlas=null;
+  const registered=[],nearDisplays=new Map(),signColors=['#3d6345','#304e72','#8b3425','#263c5d','#9b6b36','#52794f','#914851','#714333'];
+  let streetLayer=null,spillLayer=null,signAtlas=null,clothAtlas=null;
+  const romaji=['CHAYA','POTTERY','RAMEN','KIMONO','KYO-YAKI','UJI TEA','WAGASHI','SAKE'];
+  // Category symbols read at driving distance even if a device lacks a
+  // Japanese font. Deliberately use the whole sign rather than tiny text.
+  function categoryIcon(a,id,cx,cy,k=1){
+    a.save();a.translate(cx,cy);a.scale(k,k);a.strokeStyle='#fff1d3';a.fillStyle='#fff1d3';a.lineWidth=7;a.lineJoin='round';a.lineCap='round';
+    const kind=types[id].goods;
+    const path=(pts,fill=false)=>{a.beginPath();pts.forEach(([x,y],i)=>i?a.lineTo(x,y):a.moveTo(x,y));if(fill){a.closePath();a.fill();}else a.stroke();};
+    if(kind==='tea'||kind==='ramen'){
+      a.beginPath();a.moveTo(-51,-8);a.quadraticCurveTo(-38,40,0,40);a.quadraticCurveTo(37,40,51,-8);a.closePath();a.fill();
+      path([[-49,-8],[49,-8]]);path([[-27,47],[27,47]]);
+      for(const x of [-28,0,28]){a.beginPath();a.moveTo(x,-19);a.bezierCurveTo(x-15,-32,x+15,-39,x,-53);a.stroke();}
+      if(kind==='ramen'){path([[10,-5],[66,-49]]);path([[19,-5],[76,-42]]);}
+    }else if(kind==='pottery'||kind==='sake'){
+      path([[-17,-52],[17,-52],[18,-26],[34,-12],[40,34],[25,48],[-25,48],[-40,34],[-34,-12],[-18,-26]],true);
+      a.strokeStyle=signColors[id];a.lineWidth=4;path([[-27,3],[27,3]]);path([[-23,14],[23,14]]);
+    }else if(kind==='textile'){
+      path([[-18,-50],[-52,-34],[-67,4],[-35,20],[-23,0],[-29,50],[29,50],[23,0],[35,20],[67,4],[52,-34],[18,-50],[0,-29]],true);
+      a.strokeStyle=signColors[id];a.lineWidth=5;path([[-18,-49],[19,7],[0,50]]);path([[-26,17],[26,17]]);
+    }else{
+      for(const [x,y] of [[-28,10],[0,-18],[28,10]]){a.beginPath();a.arc(x,y,23,0,Math.PI*2);a.fill();}
+      path([[-52,38],[52,38]]);
+    }
+    a.restore();
+  }
   function labelAtlas(noren=false){
     const map=texture(canvas(1024,512,(a,w,h)=>{
       for(let id=0;id<8;id++){
         const x=id%4*256,y=Math.floor(id/4)*256,t=types[id];
         a.fillStyle=signColors[id];a.fillRect(x,y,256,256);
-        a.strokeStyle='#e7cea3';a.lineWidth=4;a.strokeRect(x+12,y+12,232,232);
+        const g=a.createLinearGradient(x,y,x+256,y+256);g.addColorStop(0,'rgba(255,255,255,.10)');g.addColorStop(1,'rgba(0,0,0,.20)');a.fillStyle=g;a.fillRect(x,y,256,256);
+        a.strokeStyle='#e7cea3';a.lineWidth=4;a.strokeRect(x+10,y+10,236,236);
         a.fillStyle='#fff0d3';a.textAlign='center';a.textBaseline='middle';
-        if(noren){a.font='bold 44px serif';a.fillText(t.noren,x+128,y+121);}
-        else{
-          a.font='bold 50px serif';
-          for(const [j,ch] of [...t.name].entries())a.fillText(ch,x+128,y+31+j*40);
+        if(noren){
+          categoryIcon(a,id,x+54,y+125,.47);categoryIcon(a,id,x+202,y+125,.47);
+          a.font='bold 52px serif';a.fillText(t.noren,x+128,y+95,120);
+          a.font='bold 36px sans-serif';a.fillText(romaji[id],x+128,y+175,160);
+        }else{
+          categoryIcon(a,id,x+128,y+72,.94);
+          a.font='bold 45px serif';a.fillText(t.noren,x+128,y+150,222);
+          a.font='bold 35px sans-serif';a.fillText(romaji[id],x+128,y+211,224);
         }
-        a.font='15px serif';a.fillText('KYOTO',x+128,y+238);
       }
     }));
     return materialStd(0xffffff,.85,{map,emissive:0xffdfbc,emissiveMap:map,emissiveIntensity:.14});
+  }
+  function splitNoren(g,id,x,w,z,h,y){
+    const n=3;
+    for(let k=0;k<n;k++){
+      const g0=new T.PlaneGeometry(1,1,4,1),uv=g0.attributes.uv,pos=g0.attributes.position;
+      for(let i=0;i<uv.count;i++){
+        const u=uv.getX(i),v=uv.getY(i);
+        uv.setXY(i,(id%4+.008+.984*(k+u)/n)/4,(1-Math.floor(id/4)+.008+.984*v)/2);
+        pos.setZ(i,.018*Math.sin(u*Math.PI*2)+.008*Math.sin(v*Math.PI));
+      }
+      const m=mesh(g,g0,clothAtlas,x+(k-(n-1)/2)*w/n,y,z);m.scale.set(w/n-.026,h,1);
+    }
+    rod(g,mats.lightWood,[x-w*.52,y+h*.53,z],[x+w*.52,y+h*.53,z],.026,.026,8);
+  }
+  function nearStock(rec,e){
+    const g=group(scene,rec.x,0,rec.z,rec.angle);g.name='gion-r8-near-products';
+    const id=e.id,w=rec.w,sx=w*.28,wx=-w*.06,ww=w*.30;
+    // Eye-level merchandise with real bowls/vases/bottles/fabrics.
+    // Shelf protrudes only a further 10cm toward walkway, preserving
+    // the entry opening and stationary customer lane.
+    const stand=group(g,sx,0,0);
+    for(const [i,y] of [.56,1.08,1.59].entries()){
+      box(stand,mats.lightWood,0,y-.025,1.34,ww-.16,.05,.20);
+      productShelf(stand,id,ww-.25,y,1.38,i);
+    }
+    // Additional window shopper cutout layered behind a physically
+    // projecting counter and window frame. It is not animated 3D.
+    const pm=gionCrowd.sharedPortraitMaterial?.();
+    if(pm){
+      const row=(id+1)%4,px=wx+(id%2?-.45:.45);
+      atlasPlane(g,pm,px,1.33,1.228,.83,1.59,row*4,4,4);
+      e.customer=true;
+    }
+    finishGroup(g,false);g.visible=false;return g;
   }
   function register(rec){registered.push(rec);}
   function decorate(){} // compatibility with the former near facade hook
   function buildStreet(){
     if(streetLayer||!registered.length)return;
-    streetLayer=group(scene);streetLayer.name='gion-shop-life-r6';
+    streetLayer=group(scene);streetLayer.name='gion-shop-life-r8';
+    spillLayer=group(scene);spillLayer.name='gion-r8-warm-spill';
     signAtlas=labelAtlas();clothAtlas=labelAtlas(true);
     const labels=[0,1,2,3,4,5,6,7];
     for(const rec of registered){
@@ -309,8 +372,20 @@ const gionShopLife=(()=>{
       // Differing banners: some fabric awnings, some broad Japanese-style
       // noren. In all cases large projecting vertical sign readable along road.
       const nx=-w*.33;
-      atlasPlane(bay,clothAtlas,nx,2.36,1.34,2.06,.62,id,4,2);
-      rod(bay,mats.wood,[nx-1.12,2.70,1.34],[nx+1.12,2.70,1.34],.032,.032,8);
+      splitNoren(bay,id,nx,2.15,1.37,id===3?.80:.66,2.33);
+      // Real awning volume over businesses with different profiles.
+      if(id===0||id===5||id===6||id===3){
+        const awn=atlasPlane(bay,clothAtlas,nx,2.96,1.42,2.65,.84,id,4,2);
+        awn.rotation.x=-Math.PI*.38;
+        rod(bay,mats.wood,[nx-1.34,2.78,1.79],[nx+1.34,2.78,1.79],.028,.028,6);
+      }
+      // Large category title plate against facade, separate from roadside sign.
+      atlasPlane(bay,clothAtlas,wx+w*.13,2.53,1.40,2.10,.52,id,4,2);
+      box(bay,mats.warmBar,wx,2.14,1.30,ww*.91,.025,.06);
+      box(bay,mats.warmBar,sx,2.09,1.32,ww*.90,.028,.065);
+      const spillBay=group(spillLayer,rec.x,0,rec.z,rec.angle);
+      floor(spillBay,mats.lightSpill,.20,.178,1.90,w*.82,2.28);
+
       const px=(id%2?1:-1)*w*.42;
       box(bay,mats.wood,px,3.20,1.69,.14,1.69,.81);
       for(const v of [-1,1]){
@@ -324,10 +399,12 @@ const gionShopLife=(()=>{
       }
       // A real open door remains; flower boxes are tight against the front.
       if(id!==2&&id!==6)planter(bay,id,w*.43,1.32);
+      if(id===0||id===3||id===5||id===6)planter(bay,id,-w*.46,1.25);
       if(id===0||id===2||id===6||id===7)menuBoard(bay,id,-w*.32,1.38);
       entries.set(rec,{id});
     }
     finishGroup(streetLayer,false);streetLayer.visible=false;
+    finishGroup(spillLayer,false);spillLayer.visible=false;
   }
   function update(active,cam){
     if(active){artLoad();buildStreet();}
@@ -340,10 +417,35 @@ const gionShopLife=(()=>{
       for(const m of [mats.backing,mats.interior])m.emissiveIntensity=em;
       for(const m of lanternMats)if(m)m.emissiveIntensity=night?2:sunset?1.24:rain?.7:.35;
       for(const m of [signAtlas,clothAtlas])m.emissiveIntensity=night?.66:sunset?.34:.14;
+      mats.warmBar.emissiveIntensity=night?2.1:sunset?1.23:.32;
+      mats.lightSpill.opacity=night?.60:sunset?.36:rain?.18:0;
     }
     streetLayer.visible=!!(active&&cam&&cam.position.z<-87&&cam.position.z>-282);
+    spillLayer.visible=streetLayer.visible&&mats.lightSpill.opacity>.01;
+    const near=[];
+    if(streetLayer.visible){
+      for(const [rec,e] of entries){
+        const d=Math.hypot(rec.x-cam.position.x,rec.z-cam.position.z);
+        if(d<24+(nearDisplays.get(rec)?.visible?2:0))near.push({rec,e,d});
+      }
+      near.sort((a,b)=>a.d-b.d);
+    }
+    // Never put 16 full product cabinets on a mobile frame. Limit to
+    // closest three in standard, four in high (same furniture silhouette).
+    const chosen=new Set(near.slice(0,qualityMode==='high'?4:3).map(k=>k.rec));
+    let buildBudget=1;
+    for(const [rec,e] of entries){
+      let g=nearDisplays.get(rec);
+      if(buildBudget>0&&chosen.has(rec)&&!g&&state.ready&&gionCrowd.sharedPortraitMaterial?.()){
+        g=nearStock(rec,e);nearDisplays.set(rec,g);buildBudget--;
+      }
+      if(g)g.visible=chosen.has(rec);
+    }
+    state.solidDisplays=[...nearDisplays.values()].filter(g=>g.visible).length;
+    state.windowCustomers=[...entries].filter(([r,e])=>e.customer&&nearDisplays.get(r)?.visible).length;
+    state.lightPools=spillLayer.visible?entries.size:0;
     const shown=streetLayer.visible?entries.size:0;
     state.activeShops=state.litShops=state.displayCases=state.interiorWindows=shown;
   }
-  return {register,decorate,update,state};
+  return {register,decorate,update,state,preloadShared:artLoad,sharedStockMaterial:()=>mats?.backing,sharedInteriorMaterial:()=>mats?.interior};
 })();

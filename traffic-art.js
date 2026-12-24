@@ -10,7 +10,7 @@ const trafficArt=(()=>{
     bus:{entry:94,exit:110,plate:'京都200 か20-71',plateY:.52,fp:-3.682,rp:3.804,plateW:.52,head:[.84,.55,-3.658],tail:[.91,.53,3.798],wheelX:1.0,commercial:true,authoredBrake:true},
     truck:{entry:82,exit:96,plate:'京都480 つ12-84',plateY:.46,fp:-1.736,rp:1.71,plateW:.37,head:[.56,.77,-1.721],tail:[.54,.47,1.713],wheelX:.65,kei:true,authoredBrake:true}
   };
-  const records=[],loaded=new Map(),requested=new Set(),rimMats=new Map();
+  const records=[],loaded=new Map(),requested=new Set(),rimMats=new Map(),rimProtos=new Map();
   let initialized=false,loading=false,errorCount=0;
   const preloadOrder=['lead','opposite','bus','taxi','truck'];
   const state={active:0,activeKinds:[],loaded:0,requested:0,errors:0,originalsRestored:true,brakeActive:0,mode:'eco',detailed:0};
@@ -76,32 +76,46 @@ const trafficArt=(()=>{
       rod(g,0x254463,[-.49,.865,1.18],[.49,.865,1.18],.102,.102,12);
     }
   }
-  // Use the original source's curved coachwork geometry and color UVs in
-  // both modes. Only near high adds the normal/roughness and glass reflection
-  // shading. Continuous per-pixel dark window masking avoids polygon seams;
-  // glass remains opaque/tinted, not fake transparency over a missing cabin.
-  function glassFinish(m,kind){
-    const bottom=kind==='bus'?1.12:kind==='truck'?.89:.88;
-    const top=kind==='bus'?2.52:kind==='truck'?1.58:1.45;
-    const span=kind==='bus'?3.78:kind==='truck'?1.76:1.73;
+  // Automotive glazing follows the actual curved body, rather than a
+  // screen-space overlay. Sample the same world environment as the rest of
+  // Kyoto with view-dependent Fresnel reflection, but retain the dark source
+  // albedo and window silhouettes. These meshes lack complete interiors, so
+  // do not pretend that the reflective, tinted glass is transparent.
+  function glassFinish(m,kind,detailed){
+    const category=kind==='bus'?'bus':kind==='truck'?'truck':'sedan';
+    const bottom=category==='bus'?1.10:category==='truck'?.87:.86;
+    const top=category==='bus'?2.54:category==='truck'?1.60:1.46;
+    const span=category==='bus'?3.81:category==='truck'?1.77:1.78;
     m.onBeforeCompile=shader=>{
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 trafficP;').replace('#include <begin_vertex>','#include <begin_vertex>\ntrafficP=position;');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 trafficP;').replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 trafficP;\nvarying vec3 trafficN;').replace('#include <begin_vertex>','#include <begin_vertex>\ntrafficP=position;trafficN=normal;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 trafficP;\nvarying vec3 trafficN;').replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         vec3 tx=diffuseColor.rgb;
         float brightness=max(tx.r,max(tx.g,tx.b));
-        float neutral=1.0-smoothstep(.10,.34,max(tx.r,max(tx.g,tx.b))-min(tx.r,min(tx.g,tx.b)));
-        float tm=smoothstep(${(bottom-.04).toFixed(3)},${(bottom+.10).toFixed(3)},trafficP.y)
-          *(1.0-smoothstep(${(top-.07).toFixed(3)},${top.toFixed(3)},trafficP.y))
+        float neutral=1.0-smoothstep(.12,.38,max(tx.r,max(tx.g,tx.b))-min(tx.r,min(tx.g,tx.b)));
+        // Soft, continuous texture and surface-normal mask: leave the roof,
+        // pale paint, bright lamps and chrome out of the glass treatment.
+        float tm=smoothstep(${(bottom-.05).toFixed(3)},${(bottom+.085).toFixed(3)},trafficP.y)
+          *(1.0-smoothstep(${(top-.055).toFixed(3)},${top.toFixed(3)},trafficP.y))
           *(1.0-smoothstep(${(span-.14).toFixed(3)},${span.toFixed(3)},abs(trafficP.z)))
-          *(1.0-smoothstep(.055,.29,brightness))*neutral;
-        roughnessFactor=mix(roughnessFactor,.095,tm*.92);
+          *(1.0-smoothstep(.06,.30,brightness))*neutral
+          *(1.0-smoothstep(.78,.96,abs(normalize(trafficN).y)));
+        roughnessFactor=mix(roughnessFactor,${detailed?'.060':'.17'},tm*.92);
       `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
-        metalnessFactor=mix(metalnessFactor,.38,tm*.82);
-      `);
+        metalnessFactor=mix(metalnessFactor,.12,tm*.90);
+      `).replace('#include <opaque_fragment>',`
+        #ifdef USE_ENVMAP
+          vec3 eyeR8=normalize(vViewPosition);
+          float frR8=pow(1.0-clamp(dot(normal,eyeR8),0.0,1.0),3.0);
+          vec3 glR8=getIBLRadiance(eyeR8,normal,${detailed?'.065':'.18'});
+          // The reflected landscape moves with the vehicle/view, not with a
+          // painted stripe. A cool tint and a small dark base preserve depth.
+          outgoingLight=mix(outgoingLight,glR8*vec3(.68,.80,.93),tm*(${detailed?'.31+.55*frR8':'.18+.36*frR8'}));
+        #endif
+        #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey=()=> 'trafficGlass-v2-'+kind;
-    if('clearcoat' in m){m.clearcoat=.62;m.clearcoatRoughness=.17;}
-    m.envMapIntensity=1.15;
+    m.customProgramCacheKey=()=> 'trafficGlass-v3-'+category+'-'+(detailed?'high':'standard');
+    if('clearcoat' in m&&detailed){m.clearcoat=.76;m.clearcoatRoughness=.11;}
+    m.envMapIntensity=detailed?1.26:.76;
   }
   // Wheel faces are perspective-correct rotating meshes, not a screen HUD.
   // The existing wheel, tire, brake/suspension and spin transforms remain;
@@ -128,21 +142,94 @@ const trafficArt=(()=>{
     const mat=new T.MeshStandardMaterial({map:texture(cv),roughness:.42,metalness:.58,envMap:environment,envMapIntensity:1.12});
     registerEnvMat(mat);rimMats.set(kind,mat);return mat;
   }
+  // True relief alloy/pressed-steel rims for close high mode. Each
+  // prototype is baked by material, cloned with shared geometry, and rotates
+  // on the original wheel joint. No change to tire radius/contact or steering.
+  function rimPrototype(kind){
+    if(rimProtos.has(kind))return rimProtos.get(kind);
+    const g=new T.Group(),steel=kind==='bus'||kind==='truck';
+    const metal=registerEnvMat(new T.MeshStandardMaterial({color:steel?0x9aa3a8:0xc4ccd1,metalness:.8,roughness:steel?.48:.29,envMap:environment,envMapIntensity:1.3}));
+    const dark=new T.MeshStandardMaterial({color:0x161c22,roughness:.57,metalness:.24});
+    const rotor=new T.MeshStandardMaterial({color:0x565d62,roughness:.75,metalness:.60});
+    const put=(geo,mat,x=0,y=0,z=0)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
+    const disc=(r,z,h,mat,n=28)=>{const m=put(new T.CylinderGeometry(r,r,h,n),mat,0,0,z);m.rotation.x=PI/2;return m;};
+    disc(.86,-.022,.025,dark,32);
+    disc(.69,-.006,.012,rotor,28);
+    put(new T.TorusGeometry(.916,.033,6,36),metal,0,0,.014);
+    put(new T.TorusGeometry(.853,.015,6,36),metal,0,0,.027);
+    const n={lead:10,opposite:5,taxi:8,bus:8,truck:6}[kind];
+    if(steel){
+      // Stamped steel vents are genuine spaces between ring segments.
+      for(let i=0;i<n;i++){
+        const a=i*tau/n;
+        const m=put(new T.RingGeometry(.36,.86,4,1,a+.12,tau/n-.24),metal,0,0,.014);
+        m.material.side=T.DoubleSide;
+      }
+    }else{
+      for(let i=0;i<n;i++){
+        const a=i*tau/n,sw=kind==='opposite'?.118:.075;
+        const corners=[[-sw*.72,.26],[sw*.68,.26],[sw*1.22+.07,.84],[-sw*.80+.045,.84]];
+        const pv=[];for(const z of [-.008,.036])for(const [x,y] of corners)pv.push(x*cos(a)-y*sin(a),x*sin(a)+y*cos(a),z);
+        const ix=[0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7];
+        const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pv,3));geo.setAttribute('uv',new T.Float32BufferAttribute(new Array(16).fill(0),2));geo.setIndex(ix);geo.computeVertexNormals();
+        put(geo,metal);
+      }
+    }
+    disc(steel?.34:.30,.032,.055,metal,24);
+    disc(.12,.070,.024,dark,16);
+    for(let i=0;i<5;i++){
+      const q=i*tau/5;
+      const bolt=put(new T.CylinderGeometry(.046,.046,.045,6),metal,.213*cos(q),.213*sin(q),.056);
+      bolt.rotation.x=PI/2;
+    }
+    bake(g);rimProtos.set(kind,g);return g;
+  }
   function addRims(rec){
-    const mat=rimMaterial(rec.kind),faces=[];
+    const mat=rimMaterial(rec.kind),faces=[],relief=[],proto=rimPrototype(rec.kind);
     const r=rec.sedan?.269:rec.kind==='bus'?.252:rec.kind==='taxi'?.19:.162;
     const off=rec.sedan?.162:rec.kind==='bus'?.157:rec.kind==='taxi'?.124:.102;
     for(let i=0;i<rec.wheels.length;i++){
       const parent=rec.sedan?rec.car.wheels[i].m:rec.wheels[i],side=Math.sign(rec.originalWheelX[i]);
       const m=new T.Mesh(new T.CircleGeometry(r,32),mat);
       m.position.x=side*off;m.rotation.y=side*PI/2;m.visible=false;parent.add(m);faces.push(m);
+      const v=proto.clone(true);v.scale.setScalar(r);v.position.x=side*off;
+      v.rotation.y=side*PI/2;v.visible=false;parent.add(v);relief.push(v);
     }
-    rec.rims=faces;
+    rec.rims=faces;rec.rimRelief=relief;
   }
-  function setDetail(rec,detailed){
-    if(rec.detailed===detailed)return;rec.detailed=detailed;
-    for(const x of rec.surfaces){x.o.material=detailed?x.high:x.standard;x.o.castShadow=detailed;}
-    for(const m of rec.rims)m.visible=detailed&&rec.active;
+  // Small lens strips follow the actual front surface via bounded geometric
+  // ray sampling. No detached billboard/box or geometry through the body.
+  // Existing source headlights remain; the strip adds a daytime running
+  // detail and a physically located emitter when the weather is dark.
+  function frontLens(body,rec,side){
+    const [hx,hy,hz]=rec.c.head,kind=rec.kind;
+    const width=kind==='truck'?.105:kind==='bus'?.19:.19;
+    const height=kind==='truck'?.033:kind==='bus'?.049:.035;
+    const ray=new T.Raycaster(),pts=[],uv=[],idx=[];
+    body.updateWorldMatrix(true,true);
+    for(let j=0;j<=2;j++)for(let i=0;i<=4;i++){
+      const x=side*hx+(i/4-.5)*width,y=hy+(j/2-.5)*height;
+      ray.set(V(x,y,hz-1.4),V(0,0,1));ray.far=2.5;
+      const hit=ray.intersectObject(body,true)[0];if(!hit)return null;
+      if(abs(hit.point.z-hz)>.48)return null;
+      pts.push(hit.point.x,hit.point.y,hit.point.z-.004);uv.push(i/4,j/2);
+    }
+    for(let j=0;j<2;j++)for(let i=0;i<4;i++){const a=j*5+i,b=a+1,c=a+5,d=c+1;idx.push(a,c,b,b,c,d);}
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+    const mat=registerEnvMat(new T.MeshStandardMaterial({color:0xf0efdc,envMap:environment,envMapIntensity:1.0,metalness:.25,roughness:.19,emissive:0xfff1db,emissiveIntensity:.07,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    const m=new T.Mesh(geo,mat);m.visible=false;return m;
+  }
+  function setDetail(rec,detailed,near){
+    if(rec.detailed!==detailed){
+      rec.detailed=detailed;
+      for(const x of rec.surfaces){x.o.material=detailed?x.high:x.standard;x.o.castShadow=detailed;}
+    }
+    if(rec.near!==near||rec.rimDetail!==detailed||rec.visualActive!==rec.active){
+      rec.near=near;rec.rimDetail=detailed;rec.visualActive=rec.active;
+      for(const m of rec.rims)m.visible=rec.active&&near&&!detailed;
+      for(const m of rec.rimRelief)m.visible=rec.active&&detailed;
+      for(const m of rec.lenses)m.visible=rec.active&&near;
+    }
   }
   function build(rec){
     const asset=loaded.get(rec.kind);if(!asset||rec.node)return;
@@ -158,7 +245,7 @@ const trafficArt=(()=>{
         emissive:m.emissive,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity
       });
       m.envMap=environment;m.envMapIntensity=1.15;
-      if(m.name==='traffic_body')glassFinish(m,rec.kind);
+      if(m.name==='traffic_body'){glassFinish(m,rec.kind,true);glassFinish(std,rec.kind,false);}
       registerEnvMat(m);registerEnvMat(std);
       o.material=std;o.castShadow=false;o.receiveShadow=true;
       surfaces.push({o,high:m,standard:std});
@@ -169,7 +256,7 @@ const trafficArt=(()=>{
       }
     });
     addPlate(rec,g);addVehicleExtras(rec,g);
-    const c=rec.c,authored=[],blink=[[],[]],headGlows=[];
+    const c=rec.c,authored=[],blink=[[],[]],headGlows=[],lenses=[];
     // The bus and truck source rear textures lack usable red brake lenses;
     // this thin, actual rear fixture is positioned on the measured rear
     // body surface. Sedan brake patches instead use the original texture
@@ -191,6 +278,7 @@ const trafficArt=(()=>{
         let f=box(g,turnOn,d*hx,hy-.035,hz-.018,.10,.027,.010,-ry);
         a.visible=f.visible=false;blink[i].push(a,f);
       }
+      const lens=frontLens(body,rec,d);if(lens){g.add(lens);lenses.push(lens);}
       if(context){
         const hh=new T.Sprite(headHaloMat);hh.position.set(d*hx,hy,hz-.033);
         hh.scale.set(rec.kind==='bus'?.66:.50,.27,1);hh.visible=false;g.add(hh);headGlows.push(hh);
@@ -198,7 +286,7 @@ const trafficArt=(()=>{
     }
     g.visible=false;rec.host.add(g);g.updateWorldMatrix(true,true);
     rec.surfaces=surfaces;rec.detailed=false;addRims(rec);
-    rec.node=g;rec.brakeMats=brakeMats;rec.signalMats=signalMats;rec.authored=authored;rec.blink=blink;rec.headGlows=headGlows;
+    rec.node=g;rec.lenses=lenses;rec.brakeMats=brakeMats;rec.signalMats=signalMats;rec.authored=authored;rec.blink=blink;rec.headGlows=headGlows;
   }
   function setMode(rec,show){
     if(!rec.node||rec.active===show)return;
@@ -213,7 +301,7 @@ const trafficArt=(()=>{
       w.updateMatrixWorld(true);
     }
     rec.active=show;
-    for(const m of rec.rims)m.visible=show&&rec.detailed;
+    // Detail visibility is reconciled after switching body shells.
     renderer.shadowMap.needsUpdate=true;
   }
   function syncLamps(rec){
@@ -228,7 +316,8 @@ const trafficArt=(()=>{
       for(const o of rec.blink[i])o.visible=!!signal;
     }
     const glow=typeof currentAtmos==='string'&&currentAtmos!=='day';
-    for(const h of rec.headGlows)h.visible=glow&&rec.detailed;
+    for(const h of rec.headGlows)h.visible=glow&&rec.near;
+    for(const h of rec.lenses){h.material.emissiveIntensity=glow?1.45:.095;h.material.emissive.setHex(glow?0xffecd1:0xfff8e8);}
     return braking;
   }
   function update(mode,cam){
@@ -253,7 +342,7 @@ const trafficArt=(()=>{
       if(show&&!rec.node)build(rec);
       if(rec.node){
         setMode(rec,show);
-        setDetail(rec,show&&mode==='high'&&d<(rec.detailed?42:34));
+        setDetail(rec,show&&mode==='high'&&d<(rec.detailed?42:34),show&&d<(rec.near?40:30));
       }
       if(rec.active){activeKinds.push(rec.kind);if(syncLamps(rec))brakeActive++;if(rec.detailed)detailedCount++;}
     }

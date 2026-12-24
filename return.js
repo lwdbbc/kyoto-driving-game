@@ -91,14 +91,30 @@ function passingS(p) {
   return p.oncoming ?? 172 - ((p.time * 8.62) % 202);
 }
 function trafficPosition(p, dt) {
-  let pos = passingS(p),
-    dist = pos - p.s;
-  let target = 8.62;
-  if (dist > 0 && abs(p.x - 2.15) < 2.2) target = min(target, max(0, dist - 7) * 0.81);
-  if (pos > 247 && signalState.phase !== 0) target = min(target, max(0, pos - 249) * 0.95);
-  p.passSpeed = toward(p.passSpeed ?? 8.62, target, dt * 4.6);
-  p.oncoming = pos - p.passSpeed * dt;
-  if (p.oncoming < -30) p.oncoming = trip.leg === 1 ? 305 : 172;
+  // A partially cached older traffic.js must not stop the driver's game.
+  // The versioned R8 entry loads the shared flow helpers; only mixed-cache
+  // recovery uses this previous safe-to-run fallback until reloading.
+  if(typeof bridgeFlowPlan!=='function'||typeof trafficSpawnClear!=='function'){
+    const pos=passingS(p),dist=pos-p.s;let target=8.62;
+    if(dist>0&&abs(p.x-2.15)<2.2)target=min(target,max(0,dist-7)*.81);
+    if(pos>247&&signalState.phase!==0)target=min(target,max(0,pos-249)*.95);
+    p.passSpeed=toward(p.passSpeed??8.62,target,dt*4.6);
+    p.oncoming=pos-p.passSpeed*dt;
+    if(p.oncoming<-30)p.oncoming=trip.leg===1?305:172;
+    return;
+  }
+  // A returning or repeated oncoming sedan uses the same real bridge
+  // entrance as the bus. Wait for a safe gap instead of jumping into an
+  // occupied lane, and keep the original first-drive starting position.
+  if(p.passPending){
+    if(!trafficSpawnClear(p,'bridge',-257,2.47,'opposite'))return;
+    p.oncoming=257;p.passSpeed=7.6;p.passPending=false;
+  }
+  const pos=passingS(p),speed=p.passSpeed??8.62;
+  const desired=8.62*(.975+.025*sin(p.time*.21+.6));
+  const next=bridgeFlowPlan(p,pos,2.47,speed,desired,'opposite').step(dt,4.6,2.1);
+  p.passSpeed=next.v;p.oncoming=-next.axis;
+  if(p.oncoming<-30){p.passPending=true;p.passSpeed=0;p.oncoming=-9999;}
 }
 function logStep(p, dt) {
   let b = namedPlace(p);

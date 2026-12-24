@@ -433,7 +433,7 @@ const gionShopLife=(()=>{
   const categoryEN=['TEA ROOM','WAGASHI','CERAMICS','TEXTILES','COFFEE','BOOKS','RYOKAN','RAMEN','FLOWERS','SAKE','CRAFTS','BAKERY','WASHI','KISSATEN','PICKLES','KIMONO'];
   const doorCenters=[-.13,-.19,.18,-.10,.36,.03,-.07,-.15,.21,.31,.15,.32,.17,.33,.25,-.34];
   const r12={ready:false,active:false,error:false};
-  let frontTexture=null,frontTexturePromise=null,frontMats=null,r12Sign=null,r12Cover=null,r12Stock=new Map(),r12Layer=null,r12Spill=null,r12Palette=null;
+  let frontTexture=null,frontTexturePromise=null,frontMats=null,r12Sign=null,r12Cover=null,r15Noren=null,r12Stock=new Map(),r12Layer=null,r12Spill=null,r12Palette=null;
   const hex=n=>'#'+n.toString(16).padStart(6,'0');
   function startVaried(){
     frontTexturePromise=new T.TextureLoader().loadAsync('./assets/gion/shopfronts-r12.webp?v=1').then(t=>{
@@ -521,6 +521,7 @@ const gionShopLife=(()=>{
       paleLamp:materialStd(0xf1d5a2,.6,{emissive:0xffdbad,emissiveIntensity:.16})
     };
     r12Sign=variedLabelAtlas();r12Cover=variedLabelAtlas(true);
+    r15Noren=streetAtmosR15.clothShader(r12Cover.clone());
   }
   function r12Lantern(g,s,x,y,z,style){
     const m=r12Palette[s.light==='neutral'?'coldLamp':s.light==='warm'?'amberLamp':'paleLamp'];
@@ -564,13 +565,13 @@ const gionShopLife=(()=>{
     }else{
       const width=s.cover==='short'?1.53:(s.id===3?2.25:1.75),h=s.cover==='short'?.39:.56,n=s.id===3?4:3;
       for(let j=0;j<n;j++){
-        const geom=new T.PlaneGeometry(1,1,3,1),uv=geom.attributes.uv,pos=geom.attributes.position;
+        const geom=new T.PlaneGeometry(1,1,4,4),uv=geom.attributes.uv,pos=geom.attributes.position;
         for(let k=0;k<uv.count;k++){
           const u=uv.getX(k),v=uv.getY(k);
           uv.setXY(k,(s.id%4+.014+.972*(j+u)/n)/4,(3-Math.floor(s.id/4)+.014+.972*v)/4);
-          pos.setZ(k,.021*Math.sin(u*2*Math.PI));
+          pos.setZ(k,.021*Math.sin(u*2*Math.PI)*(1-v));
         }
-        const m=mesh(g,geom,r12Cover,x+(j-(n-1)*.5)*width/n,2.22+(s.id%2)*.15,1.33);m.scale.set(width/n-.026,h,1);
+        const m=mesh(g,geom,r15Noren,x+(j-(n-1)*.5)*width/n,2.22+(s.id%2)*.15,1.33);m.scale.set(width/n-.026,h,1);
       }
       rod(g,r12Palette.edgeDark,[x-width*.51,2.22+(s.id%2)*.15+h*.51,1.33],[x+width*.51,2.22+(s.id%2)*.15+h*.51,1.33],.021,.021,6);
     }
@@ -685,6 +686,7 @@ const gionShopLife=(()=>{
       if(s.id===7){for(let j=0;j<3;j++)r12Lantern(bay,s,-w*.33+j*.55,2.65,1.48,'wide');}
       else if(s.id!==4&&s.id!==5&&s.id!==11&&s.id!==13)r12Lantern(bay,s,w*.17,2.58,1.38,s.id%3===0?'box':'tall');
       variedProps(bay,s,w);
+      streetAtmosR15.registerGion(bay,rec,s,doorCenters[s.id],w);
       const spillBay=group(r12Spill,rec.x,0,rec.z,rec.angle);floor(spillBay,mats.lightSpill,.12,.178,1.93,w*.69,1.72);
       records.push({rec,s});r12Stock.set(rec,{s,node:null});
     }
@@ -722,10 +724,11 @@ const gionShopLife=(()=>{
       if(e.node)e.node.visible=chosen.has(rec);
     }
     const now=typeof currentAtmos==='string'?currentAtmos:'day',dark=now==='dusk',sunset=now==='sunset';
-    const emi=dark?.38:sunset?.18:.065;
+    const life=streetAtmosR15.brightness();
+    const emi=.065+life*.34;
     for(const k of Object.keys(frontMats))frontMats[k].emissiveIntensity=emi*(k==='neutral'?.8:k==='honey'?1.08:1);
-    r12Sign.emissiveIntensity=dark?.36:sunset?.19:.06;
-    for(const k of ['coldLamp','amberLamp','paleLamp'])r12Palette[k].emissiveIntensity=dark?1.25:sunset?.75:.12;
+    r12Sign.emissiveIntensity=.055+life*.39;
+    for(const k of ['coldLamp','amberLamp','paleLamp'])r12Palette[k].emissiveIntensity=.12+life*1.25;
     state.activeShops=state.litShops=r12.active?r12Stock.size:0;
     state.displayCases=r12.active?[...r12Stock.values()].filter(e=>e.s.layout!=='lattice'&&e.s.layout!=='cafe').length:0;
     state.interiorWindows=r12.active?[...r12Stock.values()].filter(e=>e.s.layout!=='lattice').length:0;

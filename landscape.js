@@ -1394,6 +1394,8 @@ const ATMOS_PRESETS = {
 const ATMOS_ORDER = ['day', 'sunset', 'dusk', 'rain'];
 let currentAtmos = 'day';
 function applyAtmosphere(id, announce = false) {
+  const previousAtmos=currentAtmos;
+  const r15Before=announce&&context?streetAtmosR15.snapshot():null;
   const cfg = ATMOS_PRESETS[id] || ATMOS_PRESETS.day;
   currentAtmos = ATMOS_PRESETS[id] ? id : 'day';
   skyUniforms.sunDir.value.set(...cfg.sunDir).normalize();
@@ -1454,6 +1456,7 @@ function applyAtmosphere(id, announce = false) {
       rm.needsUpdate = true;
     }
   }
+  streetAtmosR15.setMood(currentAtmos,previousAtmos,r15Before,announce);
   document.body.classList.toggle('weather-rain', currentAtmos === 'rain');
   if (rainFX) rainFX.lines.visible = currentAtmos === 'rain';
   if (airMotes) {

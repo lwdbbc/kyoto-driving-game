@@ -999,6 +999,7 @@ for (let d of [-1, 1]) {
       s = 158 + j * 25;
     rod(props, 0x797975, [x, 0.14, -s], [x, 9, -s], 0.151, 0.094);
     for (let y of [7, 8.23]) box(props, 0x534d43, x, y, -s, 2.38, 0.11, 0.13);
+    if(context)streetAtmosR15.decoratePole(props,x,s,j,d);
     // 商店街电线杆悬挂京都「祇園・東山」竖幅街旗
     if (j % 2 === 1 && s < 285) {
       const bx = x - d * 0.52;

@@ -627,6 +627,7 @@ function updateHUD() {
 }
 function render(audioTime) {
   let p = state;
+  streetAtmosR15.tick(p.time,driverCam);
   waterUniforms.clock.value = p.time;
   if (typeof foliageWind !== 'undefined') foliageWind.value = p.time;
   if (typeof skyUniforms !== 'undefined') skyUniforms.clock.value = p.time;
@@ -715,6 +716,7 @@ function render(audioTime) {
   gionPilot.update(qualityMode === 'high', cam);
   trafficArt.update(qualityMode,cam);
   routeLife.update(qualityMode,cam,p);
+  streetAtmosR15.update(qualityMode,cam);
   cinematicArt.update(qualityMode);
   artStatus.update();
   cinema.draw(cam);

@@ -216,6 +216,7 @@ const routeShopR13=(()=>{
     // A modest real display detail hugs the wall (never a platform on the
     // sidewalk), and is removed visually with the zone at distance.
     goods(b,d,display,d.fixture==='lantern'?2.36:.63,depth+.055,rec.hill);
+    streetAtmosR15.registerRoute(b,rec,d,depth,w);
     decorated.add(rec);return true;
   }
   function buildRiver(){
@@ -224,6 +225,7 @@ const routeShopR13=(()=>{
     for(const [id,r] of riverRecords.entries()){
       const b=group(riverLayer,r.x,-.30,r.z+r.dir*2.714,r.dir>0?0:PI);
       const w=r.w-.04,h=r.h-.03;
+      streetAtmosR15.registerRiver(r);
       patch(b,materials.river[id%3===0?'neutral':id%3===1?'honey':'warm'],atlasSpecs.river,id,0,1,0,1,-w/2,w/2,0,h,0);
       // Existing building shell, balcony, deck/rail, eaves remain in place;
       // a narrower physical edge helps differentiated timber/plaster read.
@@ -234,9 +236,9 @@ const routeShopR13=(()=>{
     riverLayer.visible=false;state.riverReady=true;
   }
   function update(atmos,cam,mode){
-    if(lastAtmos!==atmos){
+    {
       lastAtmos=atmos;
-      const value=atmos==='dusk'?.30:atmos==='sunset'?.17:atmos==='rain'?.12:.065;
+      const value=.055+streetAtmosR15.brightness()*.28;
       for(const [name,m] of Object.entries(materials))for(const [k,x] of Object.entries(m))x.emissiveIntensity=value*(name==='river'?1.8:1)*(k==='neutral'?.8:k==='honey'?1.08:1);
       if(signMat)signMat.emissiveIntensity=value*.8;
     }

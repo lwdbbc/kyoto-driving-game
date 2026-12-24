@@ -1,5 +1,5 @@
 'use strict';
-// R10: shared motion controller for real skinned pedestrians. All poses
+// R11: shared motion controller; absolute clip evaluation and bounded gaze. All poses
 // derive from the existing walk clip and rest skeleton, never from a moving
 // flat picture. Constrain the added figures to the walkways; no traffic AI,
 // steering, camera or collision authority is changed.
@@ -9,14 +9,82 @@ const crowdMotionR10=(()=>{
   const names=['Hips','Spine02','Spine01','Spine','neck','Head','LeftShoulder','RightShoulder','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftHand','RightHand','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot','LeftToeBase','RightToeBase'];
   const lower=['Hips','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot','LeftToeBase','RightToeBase'];
   const strides=new Map(),target=V(),from=V(),to=V(),rot=Q(),delta=Q(),a=V(),b=V();
-  const stance=(x)=>x*x*(3-2*x);
+  const stance=(x)=>x*x*(3-2*x),DEG=Math.PI/180;
+  const gazeLimits=Object.freeze({yaw:32*DEG,pitch:12*DEG,roll:3*DEG,walkYaw:6*DEG,walkPitch:3*DEG,walkRoll:1*DEG,yawRate:24*DEG,pitchRate:12*DEG,rollRate:6*DEG});
+  const headParentQ=Q(),headParentInv=Q(),rootQ=Q(),yawQ=Q(),pitchQ=Q(),rollQ=Q(),worldQ=Q(),localQ=Q(),upAxis=V(),rightAxis=V(),frontAxis=V();
+  const baseUp=new T.Vector3(0,1,0),baseRight=new T.Vector3(1,0,0),baseFront=new T.Vector3(0,0,-1);
+  // AnimationMixer has change detection: a repeated clip time can legally
+  // leave properties untouched. Additive rotateY/rotateX after setTime()
+  // therefore accumulated during R10 pauses. Evaluate the original tracks
+  // directly and write their absolute pose EVERY evaluation, including
+  // repeated timestamps. No body/limb/head transforms inherit last frame.
+  function setupTracks(n){
+    n.poseTracks=[];n.missingTracks=0;
+    for(const tr of n.clip?.tracks||[]){
+      const dot=tr.name.lastIndexOf('.');if(dot<1){n.missingTracks++;continue;}
+      const name=tr.name.slice(0,dot),prop=tr.name.slice(dot+1),obj=n.model.getObjectByName(name)||n.model.getObjectByProperty?.('uuid',name);
+      if(!obj||!['position','quaternion','scale'].includes(prop)||!obj[prop]?.fromArray){n.missingTracks++;continue;}
+      n.poseTracks.push({obj,prop,sampler:tr.createInterpolant()});
+    }
+  }
+  function sampleClip(n,t){
+    if(!n.poseTracks)setupTracks(n);
+    if(n.missingTracks)n.mixer.setTime(t); // only for an unexpected external rig's unmapped tracks
+    for(const tr of n.poseTracks){tr.obj[tr.prop].fromArray(tr.sampler.evaluate(t));if(tr.prop==='quaternion')tr.obj.quaternion.normalize();}
+  }
+  function newGaze(){return {yaw:0,pitch:0,roll:0};}
+  function moveAngle(value,goal,dt,rate){
+    // Exponential ease followed by angular velocity limit. Targets also
+    // use a smooth entrance/exit envelope, avoiding a mechanical sweep.
+    return value+clamp((goal-value)*(1-Math.exp(-4.2*dt)),-rate*dt,rate*dt);
+  }
+  function boundedGaze(n,time,dt,idle,action,partner){
+    const head=n.bones.Head,neck=n.bones.neck,hr=n.rest.Head,nr=n.rest.neck;if(!head||!hr||!head.parent)return;
+    if(neck&&nr){neck.quaternion.copy(nr.q);neck.position.copy(nr.p);neck.scale.copy(nr.s);}
+    // Preserve original neck/head attachment and rest orientation. A
+    // bounded anatomical quaternion is composed once from the current
+    // body heading; never rotate an already modified head incrementally.
+    head.quaternion.copy(hr.q);head.position.copy(hr.p);head.scale.copy(hr.s);
+    n.look??=newGaze();const seed=Math.abs(Math.floor(n.variant||0)),period=7.1+(seed%5)*.72;
+    const clock=(time+seed*.917)%period,slot=Math.floor((time+seed*.917)/period),dir=(slot+seed)%2?-1:1;
+    const dur=1.9+(seed%3)*.24,k=clamp(clock/dur,0,1),env=clock<dur?Math.sin(Math.PI*k)**2:0;
+    // Most time facing forwards or the shop/partner: occasional eased
+    // glance. Walking uses very small gaze angles; no continuous sine wag.
+    const browse=['browse','shopping','window'].includes(action),talk=['meet','greet','pair','queue'].includes(action);
+    let glance=dir*(browse?22:talk?20:15)*DEG;
+    if(partner&&talk){const p=n.g.worldToLocal(partner.clone());glance=clamp(Math.atan2(-p.x,-p.z),-25*DEG,25*DEG);}
+    const moving=1-idle,walkBias=dir*4*DEG*env;
+    const goalYaw=clamp(idle*glance*env+moving*walkBias,-gazeLimits.yaw,gazeLimits.yaw);
+    const pitchBase=action==='photograph'?-4:browse?-3:action==='umbrella'?-1:0;
+    const goalPitch=clamp(idle*(pitchBase-3*env)*DEG+moving*(-1.0*DEG),-gazeLimits.pitch,gazeLimits.pitch);
+    const goalRoll=idle*dir*1.5*DEG*env;
+    const yawRate=(12+12*idle)*DEG,pitchRate=(8+4*idle)*DEG;
+    n.look.yaw=clamp(moveAngle(n.look.yaw,goalYaw,dt,yawRate),-gazeLimits.yaw,gazeLimits.yaw);
+    n.look.pitch=clamp(moveAngle(n.look.pitch,goalPitch,dt,pitchRate),-gazeLimits.pitch,gazeLimits.pitch);
+    n.look.roll=clamp(moveAngle(n.look.roll,goalRoll,dt,gazeLimits.rollRate),-gazeLimits.roll,gazeLimits.roll);
+    // Anatomical axes use the actor's body, not glTF's arbitrary joint
+    // local axes. Parent-space application preserves bind neck position.
+    n.g.updateWorldMatrix(true,true);n.g.getWorldQuaternion(rootQ);
+    upAxis.copy(baseUp).applyQuaternion(rootQ);rightAxis.copy(baseRight).applyQuaternion(rootQ);frontAxis.copy(baseFront).applyQuaternion(rootQ);
+    yawQ.setFromAxisAngle(upAxis,n.look.yaw);rightAxis.applyQuaternion(yawQ);frontAxis.applyQuaternion(yawQ);
+    pitchQ.setFromAxisAngle(rightAxis,n.look.pitch);frontAxis.applyQuaternion(pitchQ);rollQ.setFromAxisAngle(frontAxis,n.look.roll);
+    worldQ.copy(rollQ).multiply(pitchQ).multiply(yawQ);
+    head.parent.getWorldQuaternion(headParentQ);headParentInv.copy(headParentQ).invert();
+    localQ.copy(headParentInv).multiply(worldQ).multiply(headParentQ);head.quaternion.copy(hr.q).premultiply(localQ).normalize();
+    // Defense in depth: even an invalid source axis cannot exceed a safe
+    // combined local joint rotation. Rest scale and translation never move.
+    const angle=head.quaternion.angleTo(hr.q),maxAngle=35*DEG;
+    if(!Number.isFinite(angle)){head.quaternion.copy(hr.q);n.look=newGaze();}
+    else if(angle>maxAngle)head.quaternion.slerp(hr.q,1-maxAngle/angle).normalize();
+    n.lookInfo={yaw:n.look.yaw,pitch:n.look.pitch,roll:n.look.roll,joint:head.quaternion.angleTo(hr.q),moving:moving>.65,env,dt};
+  }
   function capture(n){
     n.bones={};n.rest={};
-    for(const k of names){const bone=n.model.getObjectByName(k);if(bone){n.bones[k]=bone;n.rest[k]={q:bone.quaternion.clone(),p:bone.position.clone()};}}
+    for(const k of names){const bone=n.model.getObjectByName(k);if(bone){n.bones[k]=bone;n.rest[k]={q:bone.quaternion.clone(),p:bone.position.clone(),s:bone.scale.clone()};}}
     n.g.updateMatrixWorld(true);
     const toes=[n.bones.LeftToeBase,n.bones.RightToeBase].filter(Boolean);
     n.footRest=toes.length?Math.min(...toes.map(o=>o.getWorldPosition(V()).y))-n.g.position.y:0;
-    n.walkWeight=0;n.posePhase=0;n.ground=0;n.lastPoseTime=null;n.baseY=0;
+    n.walkWeight=0;n.posePhase=0;n.ground=0;n.lastPoseTime=null;n.baseY=0;n.look=newGaze();setupTracks(n);
     return n;
   }
   function stride(n,h,kind){
@@ -25,13 +93,13 @@ const crowdMotionR10=(()=>{
     const foot=n.bones.LeftToeBase||n.bones.LeftFoot;if(!foot)return 1.08*h/1.7;
     let lo=Infinity,hi=-Infinity;
     for(let i=0;i<20;i++){
-      n.mixer.setTime(n.clip.duration*i/20);n.g.updateMatrixWorld(true);
+      sampleClip(n,n.clip.duration*i/20);n.g.updateMatrixWorld(true);
       const p=n.g.worldToLocal(foot.getWorldPosition(V()));lo=Math.min(lo,p.z);hi=Math.max(hi,p.z);
     }
     // One supportive half-cycle carries the body over roughly the toe's
     // backward range. A full two-step cycle is twice that distance.
     const distance=clamp(2*(hi-lo),.78*h/1.7,1.5*h/1.7);strides.set(key,distance/h);
-    for(const [k,r] of Object.entries(n.rest)){const bone=n.bones[k];bone.quaternion.copy(r.q);bone.position.copy(r.p);}
+    for(const [k,r] of Object.entries(n.rest)){const bone=n.bones[k];bone.quaternion.copy(r.q);bone.position.copy(r.p);bone.scale.copy(r.s);}
     n.g.updateMatrixWorld(true);return distance;
   }
   function aim(bone,child,world,weight){
@@ -87,17 +155,21 @@ const crowdMotionR10=(()=>{
   function pose(n,time,speed,action,phase,baseY,partner=null){
     if(!n.bones)capture(n);if(!n.mixer||!n.clip)return false;
     const dt=n.lastPoseTime===null||time<n.lastPoseTime||time-n.lastPoseTime>.5?.15:Math.max(0,time-n.lastPoseTime);
+    if(n.lastPoseTime===null||time<n.lastPoseTime)n.look=newGaze();
     n.lastPoseTime=time;n.baseY=baseY;
     n.walkWeight=lerp(n.walkWeight,stance(clamp(speed/.38,0,1)),Math.min(1,dt*8));
     const idle=1-n.walkWeight;const bs=n.bones;
-    n.mixer.setTime((((phase%1)+1)%1)*n.clip.duration);
+    sampleClip(n,(((phase%1)+1)%1)*n.clip.duration);
     // Neutral stance from authored bind bones. Do not leave the walk clip
     // frozen on a mid-step pose when somebody waits or greets a shopper.
     for(const k of lower){const bone=bs[k],r=n.rest[k];if(!bone||!r)continue;bone.quaternion.slerp(r.q,idle);bone.position.lerp(r.p,idle);}
     const f=time*.82+n.variant*1.13,gesture=['browse','shopping','window','queue','meet','greet','photograph','pause','pair','umbrella'].includes(action);
-    if(bs.Head){bs.Head.rotateY((.10+.19*idle)*Math.sin(f));bs.Head.rotateX((action==='window'||action==='browse'?-.11:action==='photograph'?-.06:.035*Math.sin(f*1.4))*idle);}
-    if(bs.Spine02){bs.Spine02.rotateY(.095*idle*Math.sin(f*.83));bs.Spine02.rotateZ(.033*idle*Math.sin(f*.7));}
+
+    // These torso offsets are layered on the freshly sampled clip, not
+    // the prior modifier. Small weight shift keeps the head coordinated.
+    if(bs.Spine02){bs.Spine02.rotateY(.045*idle*Math.sin(f*.43));bs.Spine02.rotateZ(.017*idle*Math.sin(f*.39));}
     n.g.position.y=baseY;n.g.updateMatrixWorld(true);
+    boundedGaze(n,time,dt,idle,action,partner);
     // Follow the lowest toe at the planted point with a bounded pelvis
     // correction. This is clip-based grounding, not full environment IK.
     const feet=[bs.LeftToeBase,bs.RightToeBase].filter(Boolean);
@@ -105,5 +177,5 @@ const crowdMotionR10=(()=>{
     if(gesture||partner){gest(n,action,time,action==='umbrella'?.92:idle,partner);}else hide(n);
     return true;
   }
-  return {capture,stride,pose,hide};
+  return {capture,stride,pose,hide,gazeLimits};
 })();

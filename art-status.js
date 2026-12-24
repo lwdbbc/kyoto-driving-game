@@ -9,10 +9,11 @@ const artStatus=(()=>{
     if(!panel){panel=document.createElement('pre');panel.id='artStatus';panel.style.cssText='position:fixed;right:4px;top:56px;max-width:48vw;color:white;background:#14211cdd;padding:6px;font:10px/1.35 monospace;white-space:pre-wrap;pointer-events:none;z-index:5;border-radius:5px';document.body.appendChild(panel);}
     const p=gionPilot.state,people=peopleArt.stats,t=trafficArt.state,s=p.shopLife||{},c=p.crowd||{};
     panel.textContent=[
-      'R10 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
+      'R11 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
       '巡警 '+people.policeBodies+'/'+people.policeRegistered+'  就绪 '+(people.policeReady?'Y':'N')+' 等待 '+people.policePending,
       '街段 '+Math.round(state?.s||0)+'m '+(p.ready?'资源就绪':'加载/未进入'),
       '活人 '+(c.total||0)+' 步行 '+(c.moving||0)+' 小动作 '+(c.gesturing||0)+' 静止 '+(c.static||0),
+      '头部限幅 ±32°/±12°（行走小幅）',
       '远/近骨骼 '+(c.farRigs||0)+'/'+(c.nearRigs||0)+' 店铺 '+(s.activeShops||0),
       '新材质 '+cinematicArt.stats.materials+' 门面 '+(cinematicArt.stats.upperReady?'Y':'N')+' 云 '+(cinematicArt.stats.skyReady?'Y':'N')+' 树 '+(cinematicArt.stats.foliageReady?'Y':'N'),
       '沿线 '+routeLife.stats.stage+' 商铺 '+routeLife.stats.activeShops+' 行人 '+routeLife.stats.walkers+'+'+routeLife.stats.portraits,

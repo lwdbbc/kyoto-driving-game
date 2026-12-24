@@ -92,6 +92,8 @@ function newTrip(mode = 'standard') {
     ended: '',
     route: [],
     photos: {},
+    r17Checkins: {},
+    r17Plan: typeof tourR17==='undefined'?'free':tourR17.startPlan(),
     leg: 0,
   };
 }
@@ -239,13 +241,7 @@ function visitStep(p, dt) {
   p.leaving = false;
   if (!trip.stops.includes(b.id)) trip.stops.push(b.id);
   if (!settleStop(b) || trip.ended) return;
-  if (!trip.visited.includes(b.id)) {
-    if (typeof localSet === 'function' && localSet(b.id).length) {
-      flash('已停稳 · 点「下车」查看景点照片', 3.2);
-    } else {
-      requestTour(b, true);
-    }
-  } else flash('已游览 · 点「下车」或按 O 再次欣赏');
+  flash(trip.visited.includes(b.id)?'已游览 · 点「下车」重温或拍照打卡':'已停稳 · 点「下车」查看相册、讲解及打卡',3.2);
 }
 
 function garagePitch(d, s) {

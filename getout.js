@@ -11,10 +11,12 @@
     slideTimer = 0,
     chromeTimer = 0,
     slideToken = 0;
-  const preloaded = new Set();
+  const preloaded = new Set(), getOutURLs=[];
+  let loadedPhoto=false,panelWasPaused=false,panelSeq=0;
 
   function photoUrl(src) {
     if (!src) return '';
+    if(src.startsWith('blob:'))return src;
     return src + (src.includes('?') ? '&' : '?') + 'v=' + PHOTO_VER;
   }
   function preloadSrc(src) {
@@ -28,7 +30,7 @@
     if (typeof localSet !== 'function') return;
     const list = localSet(id);
     if (list && list.length) {
-      list.forEach((item) => preloadSrc(item.src));
+      if(list[0]?.src)preloadSrc(list[0].src);
     }
   };
 
@@ -44,7 +46,6 @@
     <div class="go-topbar" id="goTopbar">
       <div id="goStamp" class="go-stamp"></div>
     </div>
-    <button type="button" id="goBack" class="go-back" aria-label="退出看图，回到车上">✕ 回到车上</button>
     <div class="go-overlay" id="goOverlay">
       <div class="go-meta-pill">
         <p id="goSpot" class="go-spot"></p>
@@ -58,8 +59,16 @@
       </div>
       <p id="goPage" class="go-page"></p>
     </div>
+      <div class="go-visit-actions" id="goVisitActions">
+        <button type="button" id="goGuide">景点讲解</button>
+        <button type="button" id="goCheckin" class="r17-check" disabled>📷 拍照打卡</button>
+      </div>
   </div>
   <p id="goEmpty" class="go-empty" hidden></p>
+  <button type="button" id="goBack" class="go-back" aria-label="退出看图，回到车上">✕ 回到车上</button>
+  <section id="r17TourPanel" class="r17-tour-dialog" hidden aria-label="景点讲解或打卡纪念照">
+    <div class="r17-tour-inner"><button type="button" class="r17-tour-close" id="r17PanelClose">关闭</button><div id="r17TourBody"></div></div>
+  </section>
 </div>`,
   );
   const btn = el('getOut'),
@@ -74,7 +83,7 @@
   function showChrome(autoHideMs = 2600) {
     clearChromeTimer();
     dlg.classList.remove('chrome-hidden');
-    if (autoHideMs > 0 && getOutOpen && photos.length) {
+    if (autoHideMs > 0 && getOutOpen && photos.length && el('r17TourPanel').hidden) {
       chromeTimer = setTimeout(() => {
         if (getOutOpen && !pausedSlide) dlg.classList.add('chrome-hidden');
       }, autoHideMs);
@@ -96,6 +105,7 @@
     if (!b) return null;
     if (b.id === 'gas' && !(typeof kyotoPhotos !== 'undefined' && kyotoPhotos.gas && kyotoPhotos.gas.length)) return null;
     if (!(p.stopTime >= 3 && p.hand && p.gear === 0)) return null;
+    if(b.id!=='gas'&&!tourR17.legal(b,p,trip))return null;
     if (b.id === 'peak' && !p.reverseOK) return null;
     return b;
   }
@@ -121,7 +131,7 @@
     if (show && b) {
       const seen = trip.visited.includes(b.id);
       const sub = btn.querySelector('small');
-      const txt = seen ? b.name + ' · 重温实景' : b.name + ' · 实景相册';
+      const txt = b.id!=='gas'&&tourR17.has(b.id)?b.name+' · 已打卡':seen ? b.name + ' · 重温/打卡' : b.name + ' · 实景/打卡';
       if (sub && sub.textContent !== txt) sub.textContent = txt;
     }
     requestAnimationFrame(updateButton);
@@ -141,7 +151,7 @@
         ),
       );
       if (!m) return false;
-      const list = new Function('return (' + m[1] + ')')();
+      const list = JSON.parse(m[1]);
       if (Array.isArray(list)) {
         kyotoPhotos[id] = list;
         return true;
@@ -187,17 +197,48 @@
       .join('');
   }
   function updateStamp() {
-    const stamp = el('goStamp');
-    if (!stamp || !spot) return;
-    const cnt = trip?.visited?.length || 0;
-    const total = typeof sights !== 'undefined' ? sights.length : 8;
-    stamp.textContent =
-      cnt >= total
-        ? '✓ 京都 8 景已集齐 · ' + spot.name
-        : '京都实景 · ' + cnt + ' / ' + total + ' 景';
+    const stamp = el('goStamp');if (!stamp || !spot) return;
+    const cnt = trip?.visited?.length || 0,total=sights.length,checked=tourR17.count();
+    stamp.textContent='实景 '+cnt+'/'+total+' · 打卡 '+checked+'/'+total;
+    const b=el('goCheckin');b.hidden=spot.id==='gas';
+    b.disabled=!(loadedPhoto&&tourR17.legal(spot));
+    b.textContent=tourR17.has(spot.id)?'✓ 查看纪念照':'📷 拍照打卡';
+  }
+  function markViewed(item){
+    if(!spot||!trip?.photos)return;
+    const id=spot.id;
+    // A broken/undecoded photo never earns the original discovery record.
+    if(id!=='gas'&&!tourR17.legal(spot))return;
+    const seen=trip.photos[id]??=[];if(!seen.includes(item.file))seen.push(item.file);
+    if(id!=='gas'&&!trip.visited.includes(id)){trip.visited.push(id);trip.log.push({t:trip.time,what:'观光 · '+spot.name});saveTrip();}
+    else if(id==='gas'&&!trip.log.some(row=>row.what==='加油赏图 · '+spot.name)){trip.log.push({t:trip.time,what:'加油赏图 · '+spot.name});saveTrip();}
+  }
+  function showPanel(){
+    if(!getOutOpen)return false;
+    const panel=el('r17TourPanel');if(panel.hidden)panelWasPaused=pausedSlide;
+    pausedSlide=true;stopSlideshow();clearChromeTimer();syncPauseBtn();showChrome(0);
+    panel.hidden=false;dlg.classList.add('r17-panel-open');return true;
+  }
+  function closePanel(resume=true){
+    panelSeq++;tourR17.resetViewer();el('r17TourPanel').hidden=true;dlg.classList.remove('r17-panel-open');
+    if(resume&&getOutOpen){pausedSlide=panelWasPaused;syncPauseBtn();if(photos.length&&!loadedPhoto)showPhoto(current<0?0:current);else if(!pausedSlide&&photos.length)scheduleNext(slideToken);showChrome(pausedSlide?0:3500);}
+  }
+  function showGuide(){
+    if(!spot||!showPanel())return;panelSeq++;tourR17.resetViewer();
+    el('r17TourBody').className='';el('r17TourBody').innerHTML=tourR17.html(spot);
+  }
+  async function checkIn(){
+    if(!spot||!loadedPhoto||!tourR17.legal(spot)||!photos[current])return;
+    const b=spot,item=photos[current],img=el('goImage');
+    if(!showPanel())return;const seq=++panelSeq;const host=el('r17TourBody');
+    host.className='r17-card-body';host.textContent='正在制作游戏内打卡纪念照…';
+    const result=tourR17.has(b.id)?await tourR17.read(b.id):await tourR17.capture(b,img,item);
+    if(!getOutOpen||spot!==b||seq!==panelSeq)return;
+    tourR17.fillCard(host,result);updateStamp();
   }
   function showPhoto(i) {
-    if (!photos.length) return;
+    if (!photos.length||!el('r17TourPanel').hidden) return;
+    loadedPhoto=false;updateStamp();
     stopSlideshow();
     const token = slideToken;
     current = (i + photos.length) % photos.length;
@@ -213,7 +254,8 @@
       settled = true;
       if (busy) busy.hidden = true;
       img.classList.remove('loading');
-      scheduleNext(token);
+      loadedPhoto=img.naturalWidth>0;
+      if(loadedPhoto)markViewed(item);updateStamp();scheduleNext(token);
     };
 
     const url = photoUrl(item.src);
@@ -253,28 +295,16 @@
     el('goViewer').hidden = false;
     renderDots();
 
-    if (spot && trip?.photos) {
-      const id = spot.id;
-      const seen = (trip.photos[id] ??= []);
-      if (!seen.includes(item.file)) seen.push(item.file);
-      if (id !== 'gas' && !trip.visited.includes(id)) {
-        trip.visited.push(id);
-        trip.log.push({ t: trip.time, what: '观光 · ' + spot.name });
-        if (typeof saveTrip === 'function') saveTrip();
-      } else if (id === 'gas' && !trip.log.some((row) => row.what === '加油赏图 · ' + spot.name)) {
-        trip.log.push({ t: trip.time, what: '加油赏图 · ' + spot.name });
-        if (typeof saveTrip === 'function') saveTrip();
-      }
-    }
     updateStamp();
   }
 
   async function openGetOut(forcedSpot = null) {
-    const b = forcedSpot && forcedSpot.id ? forcedSpot : parkedSpot();
-    if (!b || getOutOpen) return;
-    dismissTourIfNeeded();
+    const b = forcedSpot?.id==='gas'&&state.go&&!trip.ended&&inBay(state,forcedSpot)&&Math.abs(state.v)<.001&&state.gear===0 ? forcedSpot : parkedSpot();
+    if (!b || getOutOpen || showingTour || (forcedSpot&&forcedSpot.id!==b.id)) return;
     if (typeof kyotoSyncViewport === 'function') kyotoSyncViewport();
     getOutOpen = true;
+    showingTour=true;
+    loadedPhoto=false;closePanel(false);
     pausedSlide = false;
     syncPauseBtn();
     spot = b;
@@ -297,21 +327,23 @@
     dlg.hidden = false;
     dlg.setAttribute('open', '');
     updateStamp();
-    await freshConfig(b.id);
+    soundMix(state,true,external);
+    await albumsReady;
+    const custom=b.id==='gas'?null:await storage('photos/'+b.id).catch(()=>null);
+    if(!Array.isArray(custom))await freshConfig(b.id);
     if (spot !== b || !getOutOpen) return;
-    photos = localSet(b.id);
+    const list=Array.isArray(custom)?custom:localSet(b.id);
+    if(b.id!=='gas')albums[b.id]=list;
+    photos=list.map(item=>({...item,src:photoURL(item,getOutURLs)}));
     if (photos.length) {
-      photos.forEach((p) => preloadSrc(p.src));
       el('goEmpty').hidden = true;
       showPhoto(0);
-      showChrome(2200);
+      showChrome(5500);
     } else {
       el('goViewer').hidden = true;
       el('goEmpty').hidden = false;
-      el('goEmpty').innerHTML =
-        '这个停车点还没有照片。<br />请在网站的 <code>photos/' +
-        htmlText(b.id) +
-        '/</code> 添加照片。';
+      el('goEmpty').innerHTML='<span>这个停车点还没有照片。<br>可在我的京都相册添加原照。<br><button type="button" id="r17EmptyGuide" class="r17-empty-guide">先看景点讲解</button></span>';
+      el('r17EmptyGuide').onclick=showGuide;
     }
     soundMix(state, true, external);
   }
@@ -320,6 +352,9 @@
     stopSlideshow();
     clearChromeTimer();
     getOutOpen = false;
+    showingTour=false;loadedPhoto=false;closePanel(false);
+    el('goImage').removeAttribute('src');releaseURLs(getOutURLs);
+    if(typeof saveTrip==='function')saveTrip();
     pausedSlide = false;
     document.body.classList.remove('album-open');
     document.documentElement.classList.remove('album-open');
@@ -346,7 +381,7 @@
   });
 
   function togglePauseSlide() {
-    if (!getOutOpen || !photos.length) return;
+    if (!getOutOpen || !photos.length || !el('r17TourPanel').hidden) return;
     pausedSlide = !pausedSlide;
     syncPauseBtn();
     el('goPage').textContent =
@@ -361,6 +396,9 @@
   }
 
   btn.addEventListener('click', () => openGetOut());
+  el('goGuide').onclick=e=>{e.stopPropagation();showGuide();};
+  el('goCheckin').onclick=e=>{e.stopPropagation();checkIn();};
+  el('r17PanelClose').onclick=e=>{e.stopPropagation();closePanel();};
   window.openSpotPhotos = function (id) {
     const b = typeof spotBy === 'function' ? spotBy(id) : null;
     if (b) openGetOut(b);
@@ -395,7 +433,7 @@
 
   // 避开最外侧 8% 浏览器手势边区；10%~30% 上一张、70%~90% 下一张、中间 30%~70% 显隐操作栏
   el('goViewer').addEventListener('click', (e) => {
-    if (e.target.closest('#goBack, #goControls, #goTopbar')) return;
+    if (e.target.closest('#goBack, #goControls, #goTopbar, #goVisitActions')) return;
     if (!photos.length) return;
     const isRotatedPortrait =
       matchMedia('(orientation: portrait)').matches &&
@@ -424,7 +462,7 @@
   dlg.addEventListener(
     'touchmove',
     (e) => {
-      e.preventDefault();
+      if(!e.target.closest('.r17-tour-inner'))e.preventDefault();
     },
     { passive: false },
   );
@@ -444,7 +482,7 @@
         }
         if (e.code === 'Escape') {
           e.preventDefault();
-          closeGetOut(false);
+          if(!el('r17TourPanel').hidden)closePanel();else closeGetOut(false);
         }
         e.stopImmediatePropagation();
         return;

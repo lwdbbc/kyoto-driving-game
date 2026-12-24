@@ -1,0 +1,63 @@
+/* Only touring screens, not driving controls. */
+#r17RoadPlan{margin-top:10px;background:#edf1eb;border:1px solid #cfddd2;border-radius:12px;padding:10px 12px}
+.r17-plan-head{display:flex;justify-content:space-between;gap:12px;align-items:center;color:#22483e}
+.r17-plan-head small{font-size:12px;color:#647970}
+.r17-plan-buttons{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+#r17RoadPlan .r17-plan-buttons button{min-height:38px;padding:7px 11px;font-size:14px;flex:1 1 auto;white-space:nowrap}
+#r17RoadPlan .r17-plan-note{margin:6px 0 2px;font-size:13px}
+.r17-route-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.r17-route-chips span{font-size:12px;background:#d7e9de;color:#17514b;border-radius:6px;padding:4px 7px}
+.r17-route-chips .done{background:#285c4f;color:white}
+.r17-route-chips .passed{background:#dddcd4;color:#6f7068}
+#r17RoadDetail{margin-top:8px;padding:12px 14px;background:#fff8e7;border:1px solid #e3d1ac;border-radius:12px;position:relative}
+#r17RoadDetail button{float:right;padding:5px 9px;font-size:13px}
+#r17RoadDetail h3,.r17-tour-dialog h3{margin:6px 0 5px;font-size:21px}
+#r17RoadDetail p{margin:5px 0;font-size:14px}
+#r17RoadDetail a,.r17-tour-dialog a{color:#397a65;text-decoration:underline}
+.r17-kicker{font-size:12px;font-weight:700;letter-spacing:.08em;color:#8f663d}
+#roadList button.r17-inline{min-height:33px;padding:4px 7px;margin-left:6px;font-size:13px;background:#d5e7dd;color:#244f44;white-space:nowrap}
+.r17-recommended{box-shadow:inset 3px 0 #c78e44}
+.r17-journal-progress{margin:8px 0;padding:12px;border-radius:10px;background:#e2ece3;color:#23483c}
+.r17-journal-card{width:min(680px,94vw);text-align:center}
+#r17JournalBody img,.r17-card-body img{width:min(100%,640px);max-height:51vh;object-fit:contain;border-radius:8px;display:block;margin:6px auto}
+#r17JournalBody p,.r17-card-body p{font-size:13px;margin:6px 0}
+.r17-card-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.r17-card-actions button{padding:10px 14px;min-height:42px;border-radius:9px;background:#315d50;color:#fff}
+#getOutAlbum .go-visit-actions{pointer-events:auto;display:flex;gap:7px;align-items:center;margin-top:1px}
+#getOutAlbum .go-visit-actions button{padding:8px 14px;min-height:40px;border-radius:999px;background:#193e36e6;color:#fff9e7;border:1px solid #f5d29866;white-space:nowrap;font-size:14px;font-weight:700;touch-action:manipulation}
+#getOutAlbum .go-visit-actions button.r17-check{background:#d2a357;color:#142c27;border:1px solid #f9e6b8}
+#getOutAlbum .go-visit-actions button:disabled{opacity:.52}
+#getOutAlbum.chrome-hidden .go-visit-actions{pointer-events:none}
+#getOutAlbum .r17-tour-dialog{position:absolute;z-index:9;inset:10px 15px;display:grid;place-items:center;padding:8px;background:#081d19c9;overscroll-behavior:contain;touch-action:pan-y}
+#getOutAlbum .r17-tour-dialog[hidden]{display:none!important}
+#getOutAlbum .r17-tour-inner{max-width:620px;width:min(100%,620px);max-height:100%;overflow:auto;box-sizing:border-box;background:#f8f3e5;color:#244139;border-radius:14px;padding:12px 18px;touch-action:pan-y;box-shadow:0 8px 36px #0008}
+#getOutAlbum .r17-tour-inner p{margin:5px 0;color:#40584f;font-size:14px;line-height:1.55}
+#getOutAlbum .r17-tour-inner h3{color:#1a4238}
+#getOutAlbum .r17-tour-close{float:right;min-height:40px;padding:6px 13px;background:#214d43;color:#fff;border-radius:9px}
+#getOutAlbum .r17-card-body{text-align:center}
+#getOutAlbum .r17-card-body img{max-height:46vh}
+#getOutAlbum .r17-empty-guide{margin:8px auto;min-height:42px;padding:9px 15px;background:#cfa158;color:#1f392e;border-radius:9px}
+#getOutAlbum .go-back{min-height:40px}
+@media(max-height:430px){#getOutAlbum .go-overlay{gap:4px;bottom:8px}#getOutAlbum .go-visit-actions button{min-height:38px;padding:6px 13px}#getOutAlbum .go-meta-pill{padding:6px 12px}#getOutAlbum .r17-tour-inner{padding:9px 15px}#getOutAlbum .r17-card-body img{max-height:42vh}#r17RoadPlan{padding:7px 9px}#r17RoadPlan .r17-plan-buttons button{min-height:34px}}
+#getOutAlbum.r17-panel-open{touch-action:pan-y}
+#spotCount{white-space:nowrap}
+#r17RoadPlan a,#r17RoadDetail a{touch-action:manipulation}
+@media(max-height:520px),(max-width:737px){#spotBar.r17-planned .spot-dots{display:none}#spotBar.r17-planned{gap:6px}}
+/* Keep both new touring actions available during the existing immersive
+   auto-hide, in their own small footer; never appear during driving. */
+#getOutAlbum .go-overlay{bottom:max(57px,calc(env(safe-area-inset-bottom) + 50px));}
+#getOutAlbum .go-visit-actions{position:absolute;z-index:5;left:50%;bottom:max(9px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;pointer-events:auto}
+#getOutAlbum.chrome-hidden .go-visit-actions{pointer-events:auto;opacity:.63}
+#getOutAlbum.chrome-hidden .go-visit-actions:hover,#getOutAlbum.chrome-hidden .go-visit-actions:active{opacity:1}
+#r17RoadPlan button[aria-pressed=true],#r17RoadPlan button[aria-pressed=true]:hover,#r17RoadPlan button[aria-pressed=true]:focus{color:#fff;background:#17514b!important}
+#roadBack{position:sticky;top:3px;z-index:6;margin-top:0}
+@media(max-height:520px){
+ #roadBook{padding:15px 20px}#roadBook h1{font-size:24px;margin:3px 0 9px}
+ #roadNow{padding:8px 12px;font-size:14px}
+ #r17RoadPlan{margin-top:7px;padding:6px 9px}.r17-plan-head{font-size:14px}
+ #r17RoadPlan .r17-plan-buttons{margin-top:4px}#r17RoadPlan .r17-plan-buttons button{min-height:35px;font-size:13px;padding:6px 10px}
+ #r17RoadPlan .r17-plan-note{font-size:12px;margin:3px 0 1px}
+ .r17-route-chips{margin-top:3px}.r17-route-chips span{padding:3px 6px}
+ #roadList{margin:6px 0;max-height:55vh}.waypoint{padding:7px 10px;font-size:14px}
+ .waypoint span{font-size:13px}#roadHelp{font-size:12px;margin:4px 0}
+}

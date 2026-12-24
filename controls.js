@@ -245,7 +245,10 @@ function updateSpotBar(p, frame) {
   const visitedCount = trip.visited.length;
   const total = sights.length;
   const here = bayAt(p) || inLot(p);
-  const upcoming = frame.back
+  const recommended=tourR17.next(frame);
+  const chosenPlan=tourR17.plan();
+  const planProgress=tourR17.remaining();
+  const upcoming = recommended || (frame.back
     ? null
     : frame.trace.stations
         .filter((row) => row.b.id !== 'gas' && row.m >= frame.m - 12)
@@ -253,17 +256,23 @@ function updateSpotBar(p, frame) {
         .find((row) => !trip.visited.includes(row.b.id)) ||
       frame.trace.stations
         .filter((row) => row.b.id !== 'gas' && row.m >= frame.m - 12)
-        .sort((a, b) => a.m - b.m)[0];
+        .sort((a, b) => a.m - b.m)[0]);
   let nextText = '';
   if (!p.go) {
     nextText = '沿途 8 处景点 · 停稳下车看实景';
-  } else if (visitedCount >= total) {
+  } else if (visitedCount >= total && !chosenPlan.ids.length) {
     nextText = '京都 8 景已集齐 · 随时可重温';
   } else if (here && here.id !== 'gas') {
     nextText =
       p.stopTime >= 3 && p.hand && p.gear === 0
-        ? here.name + ' · 点「下车」看实景'
+        ? here.name + ' · 点「下车」拍照打卡'
         : here.name + ' · 挂 P 拉手刹 3 秒赏景';
+  } else if(chosenPlan.ids.length&&planProgress.done===planProgress.all){
+    nextText=chosenPlan.name+' · 打卡 '+planProgress.done+'/'+planProgress.all+' 完成';
+  } else if (recommended) {
+    nextText='推荐下一站 '+recommended.b.name+' '+metres(Math.max(0,recommended.m-frame.m));
+  } else if(chosenPlan.ids.length&&!recommended){
+    nextText=chosenPlan.name+' · 打卡 '+planProgress.done+'/'+planProgress.all+' · 沿路安全驾驶';
   } else if (upcoming) {
     const dist = Math.max(0, upcoming.m - frame.m);
     const seen = trip.visited.includes(upcoming.b.id);
@@ -274,16 +283,17 @@ function updateSpotBar(p, frame) {
       metres(dist) +
       (seen ? '（已赏景）' : '（停车看实景）');
   } else {
-    nextText = '返程途中 · 已打卡 ' + visitedCount + '/' + total + ' 处实景';
+    nextText = '返程途中 · 已打卡 ' + tourR17.count() + '/' + total + ' 景';
   }
   const dotsKey = sights
     .map((s) => (trip.visited.includes(s.id) ? '1' : upcoming?.b.id === s.id || here?.id === s.id ? '2' : '0'))
     .join('');
-  const key = visitedCount + '|' + dotsKey + '|' + nextText;
+  const key = visitedCount + '|' + dotsKey + '|' + nextText+'|'+tourR17.count()+'|'+chosenPlan.id;
   if (key === lastSpotBarKey) return;
   lastSpotBarKey = key;
   bar.classList.toggle('all-done', visitedCount >= total);
-  changeText(el('spotCount'), visitedCount >= total ? '✓ 8/8 景' : '实景 ' + visitedCount + '/' + total);
+  bar.classList.toggle('r17-planned',!!chosenPlan.ids.length);
+  changeText(el('spotCount'), '实景 '+visitedCount+'/'+total+' · 打卡 '+tourR17.count()+'/'+total);
   el('spotDots').innerHTML = sights
     .map((s) => {
       const done = trip.visited.includes(s.id);
@@ -352,7 +362,7 @@ function travelHUD(p, nav) {
   }
 }
 addSection(
-  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><div id="roadList"></div><p>路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
+  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><section id="r17RoadPlan"></section><section id="r17RoadDetail" hidden></section><div id="roadList"></div><p id="roadHelp">路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
 );
 function openRoadBook() {
   if (paused || showingTour || trip.ended || el('roadBook').open) return;
@@ -361,7 +371,7 @@ function openRoadBook() {
     nav = navigate(p),
     f = nav.frame,
     back = f.back;
-  el('roadBook').querySelector('p').textContent = back
+  el('roadHelp').textContent = back
     ? '沿左侧车道下山。东岸街口右转后过桥，在鸭川黄色车位停稳。'
     : '距离沿主路计算，按 G 选择沿途停车点，按住 W 驶入。山顶需倒车入位。';
   el('roadTitle').textContent = back ? '东山眺望台 至 鸭川' : '鸭川 至 东山眺望台';
@@ -399,28 +409,31 @@ function openRoadBook() {
       if (next === -1 && (!passed || here)) next = i;
       const isSight = b && b.id !== 'gas';
       const photoVisited = isSight && trip.visited.includes(b.id);
-      const photoTag = isSight ? (photoVisited ? ' · ✓已赏景' : ' · 📷5张实景') : '';
+      const n=isSight?(albums[b.id]?.length??localSet(b.id).length):0;
+      const photoTag = isSight ? (tourR17.has(b.id)?' · ✓已打卡':photoVisited?' · ✓已赏景':n?' · 📷'+n+'张相册':' · 照片待添加') : '';
       const tag = here ? '当前所在' : photoVisited ? '已赏景' : passed ? (seen ? '已停靠' : '已驶过') : metres(m - f.m);
       return (
         '<div class="waypoint ' +
-        (here || next === i ? 'upcoming' : passed ? 'passed' : '') +
+        (here || next === i ? 'upcoming' : passed ? 'passed' : '')+(b&&tourR17.plan().ids.includes(b.id)?' r17-recommended':'') +
         '"><i></i><b>' +
         name +
         '</b><span>' +
         note +
-        photoTag +
+        photoTag + (isSight?'<button type="button" class="r17-inline" data-r17-detail="'+b.id+'">讲解</button>':'') +
         '</span><strong>' +
         tag +
         '</strong></div>'
       );
     })
     .join('');
+  tourR17.renderRoadPlan(f);el('r17RoadDetail').hidden=true;
   subDialog(el('roadBook'));
   const list = el('roadList');
   list.scrollTop = max(0, (list.children[next]?.offsetTop || 0) - 88);
 }
 el('itinerary').onclick = openRoadBook;
 el('roadBack').onclick = () => el('roadBook').close();
+el('roadBook').addEventListener('click',e=>{const a=e.target.closest('[data-r17-plan],[data-r17-detail],[data-r17-guide-close]');if(!a)return;e.stopPropagation();if(a.dataset.r17Plan){tourR17.choose(a.dataset.r17Plan);tourR17.renderRoadPlan(navFrame(state));for(const row of el('roadList').querySelectorAll('.waypoint'))row.classList.toggle('r17-recommended',tourR17.plan().ids.includes(row.querySelector('[data-r17-detail]')?.dataset.r17Detail));}else if(a.dataset.r17Detail)tourR17.guideRoad(a.dataset.r17Detail);else el('r17RoadDetail').hidden=true;});
 
 // Separate pointer ownership allows simultaneous steering and pedal input.
 addSection(`<div id="mobileDrive">

@@ -266,7 +266,7 @@ function journalTab(tab = 'overview') {
     );
     el('jNote').textContent = '文明驾驶 ' + stats.civil + ' 分 · 已合并同一次违章的持续触发';
   } else {
-    root.innerHTML = sights
+    root.innerHTML = '<div class="r17-journal-progress"><b>停车打卡纪念册 '+tourR17.count()+'/'+sights.length+'</b><small> · 赏景和拍照打卡分别记录</small></div>'+sights
       .map((b) => {
         let seen = trip.visited.includes(b.id),
           count = albums[b.id]?.length || 0;
@@ -293,7 +293,7 @@ function journalTab(tab = 'overview') {
           (count && (seen || trip.mode === 'free') ? '' : 'disabled') +
           '>' +
           (count ? '回顾 ' + count + ' 张' : '待添加') +
-          '</button></div></div>'
+          '</button>'+(tourR17.has(b.id)?'<button data-r17-card="'+b.id+'" class="prim">✓ 纪念照</button>':'')+'</div></div>'
         );
       })
       .join('');
@@ -336,7 +336,8 @@ function newDrive() {
   render();
 }
 el('journal').onclick = async (e) => {
-  let { fav, look, tab } = e.target.dataset;
+  let { fav, look, tab, r17Card } = e.target.dataset;
+  if(r17Card){await tourR17.journalCard(r17Card);return;}
   if (fav) {
     favs = favs.includes(fav) ? favs.filter((id) => id !== fav) : favs.concat(fav);
     journalTab('photos');

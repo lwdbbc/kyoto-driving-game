@@ -9,7 +9,7 @@ const artStatus=(()=>{
     if(!panel){panel=document.createElement('pre');panel.id='artStatus';panel.style.cssText='position:fixed;right:4px;top:56px;max-width:48vw;color:white;background:#14211cdd;padding:6px;font:10px/1.35 monospace;white-space:pre-wrap;pointer-events:none;z-index:5;border-radius:5px';document.body.appendChild(panel);}
     const p=gionPilot.state,people=peopleArt.stats,t=trafficArt.state,s=p.shopLife||{},c=p.crowd||{};
     panel.textContent=[
-      'R15 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
+      'R16 画质 '+qualityMode+'  WebGL '+(context?'OK':'fallback'),
       '巡警 '+people.policeBodies+'/'+people.policeRegistered+'  就绪 '+(people.policeReady?'Y':'N')+' 等待 '+people.policePending,
       '街段 '+Math.round(state?.s||0)+'m '+(p.ready?'资源就绪':'加载/未进入'),
       '活人 '+(c.total||0)+' 步行 '+(c.moving||0)+' 小动作 '+(c.gesturing||0)+' 静止 '+(c.static||0),
@@ -24,6 +24,7 @@ const artStatus=(()=>{
       '当前车辆 '+(t.fleet||t.activeKinds||[]).join(',')+' 已载 '+t.loaded+'/5',
       '近景车厢 '+(t.cabins||0)+' / 乘员 '+(t.occupants||0)+' 车门 '+(t.openDoors||0),
       '街道生活 '+streetAtmosR15.stats.active+' 灯晕 '+streetAtmosR15.stats.glow+' 蒸汽 '+streetAtmosR15.stats.steam+' 玻璃 '+streetAtmosR15.stats.glass,
+      '环境声 '+streetSoundR16.stats.loaded+'/6 活跃 '+streetSoundR16.stats.active+' 车辆经过 '+streetSoundR16.stats.passes+' 失效 '+streetSoundR16.stats.failed,
       '资源错误 '+((p.errors||0)+(people.errors||0)+(t.errors||0)+(s.errors||0)+(c.errors||0)+(routeLife.stats.errors||0)+(cinematicArt.stats.errors||0)),
     ].join('\n');
   }

@@ -253,5 +253,5 @@ const routeShopR13=(()=>{
        routeShopTypes:new Set(list.map(d=>d.type)).size,routeFixtureTypes:new Set(list.map(d=>d.fixture)).size,
        routeShopArtReady:state.ready,routeNewTiles:state.newTileCount,routeRiverVenues:state.riverActive?riverRecords.length:0};
   }
-  return {state,start,registerRiver,decorate,update,summarize};
+  return {state,start,registerRiver,decorate,update,summarize,audioStores:()=>[...decorated].map(r=>({x:r.x,z:r.z,type:designs.get(r)?.type}))};
 })();

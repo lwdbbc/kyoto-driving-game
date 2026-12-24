@@ -56,6 +56,7 @@ function shouldPlayBgm() {
 }
 
 function stopAllAudioNow() {
+  if(typeof streetSoundR16!=='undefined')streetSoundR16.suspend();
   clearFadeTimer();
   if (bgmAudio) {
     try {
@@ -64,8 +65,8 @@ function stopAllAudioNow() {
   }
   if (ac && ac.state === 'running') {
     try {
-      if (master) master.gain.setTargetAtTime(0, ac.currentTime, 0.015);
-      ac.suspend();
+      if (master) { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setValueAtTime(0, ac.currentTime); }
+      ac.suspend().catch(()=>{});
     } catch {}
   }
 }
@@ -236,13 +237,13 @@ function getBgmState() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopAllAudioNow();
-  } else if (shouldPlayBgm()) {
-    if (ac && ac.state === 'suspended') {
+  } else {
+    if (ac && !muted && !(typeof paused!=='undefined'&&paused) && (ac.state === 'suspended'||ac.state==='interrupted')) {
       try {
-        ac.resume();
+        ac.resume().catch(()=>{});
       } catch {}
     }
-    if (bgmAudio && bgmTrackIdx >= 0 && bgmAudio.paused) {
+    if (shouldPlayBgm() && bgmAudio && bgmTrackIdx >= 0 && bgmAudio.paused) {
       bgmAudio.volume = bgmTargetVol;
       playSelectedBgm();
     }
@@ -254,7 +255,7 @@ window.addEventListener('beforeunload', stopAllAudioNow);
 
 function unlockMobileAudio(ctx) {
   try {
-    if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume();
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(()=>{});
     const b = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
     const src = ctx.createBufferSource();
     src.buffer = b;
@@ -426,6 +427,7 @@ function playPoliceSiren(cycles = 1, volumeScale = 1) {
 let nextPing = 0,
   lastBird = -10;
 function soundMix(state, paused, external = false, at) {
+  if(typeof streetSoundR16!=='undefined')streetSoundR16.update(state,paused,external);
   if (bgmAudio) {
     if (!shouldPlayBgm()) {
       clearFadeTimer();
@@ -469,7 +471,7 @@ function soundMix(state, paused, external = false, at) {
       nextPing = now + 0.135 + sat(d) * 0.584;
     }
   }
-  if (hill > 0.6 && !paused && now - lastBird > 6.4 + 2.9 * sin(state.time * 0.33)) {
+  if (hill > 0.6 && !paused && (typeof streetSoundR16==='undefined'||!streetSoundR16.stats.birdReady) && now - lastBird > 6.4 + 2.9 * sin(state.time * 0.33)) {
     for (let i = 0; i < 3; i++) tone(2180 + 360 * sin(state.time + i), 0.15, 0.036, now + i * 0.108);
     lastBird = now;
   }

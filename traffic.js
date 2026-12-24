@@ -746,6 +746,11 @@ function setTraffic(elapsed, clock) {
           : PI / 2 - 0.25;
       m.upper.rotation.y = 0.16 * sin(elapsed * 0.68 + i);
       if (m.head) m.head.rotation.y = 0.26 * sin(elapsed * 0.52 + i * 1.4);
+      // R10 stationary kimono observers keep their cultural wardrobe and
+      // original planted feet, but quietly turn, breathe and lift a hand.
+      const talk=0.5+0.5*sin(elapsed*1.2+i*2.1);
+      if(m.limbs?.length){const arm=m.limbs[i%2];arm.shoulder.rotation.x+=.19*talk;arm.elbow.rotation.x+=.34*talk;}
+      m.upper.rotation.z=.028*sin(elapsed*.9+i);
     }
   });
   for (let bs of bridgeStrollers) {

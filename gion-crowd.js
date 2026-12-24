@@ -1,13 +1,12 @@
 'use strict';
-// High-mode-only life simulation for the 63m Gion sample. The original
+// R10 shared standard/high life simulation for the 63m Gion sample. The original
 // traffic and collision actors remain authoritative. Added visitors stay
 // behind the curb, on independent paths with real skeletal gait cycles.
 const gionCrowd=(()=>{
   const root='./assets/gion/', kinds=['man-rig','woman-rig','business-rig'];
-  const models=new Map(), people=[], portraits=[];
-  const stats={ready:false,errors:0,walkers:0,portraitVisitors:0,nearRigs:0,behaviors:{},total:0};
-  let started=false,portraitMap=null,portraitMaterial=null,colorVariantMaterial=null;
-  const alternatePortraits=new Map();
+  const models=new Map(), liteModels=new Map(), people=[];
+  const stats={ready:false,errors:0,walkers:0,portraitVisitors:0,nearRigs:0,farRigs:0,behaviors:{},total:0,moving:0,gesturing:0,static:0,visible:0,visibleMoving:0,visibleGesturing:0,visibleStatic:0,avoided:0,overlaps:0,activeFeet:0,rigMissing:0};
+  let started=false;
   const clothesCache=new Map();
   const viewDir=new T.Vector3();
   const bounds=new T.Box3(), size=new T.Vector3(), center=new T.Vector3();
@@ -20,10 +19,10 @@ const gionCrowd=(()=>{
   // never intersect; paired visitors stroll shoulder-to-shoulder.
   const route=(side,s,lane,range,stop,activity='pause')=>[
     coord(side*lane,s,0),
-    coord(side*lane,s+range,range/.84,'stroll'),
+    coord(side*lane,s+range,range/.95,'stroll'),
     coord(side*lane,s+range,stop,activity,-side*Math.PI/2),
-    coord(side*lane,s,range/.84,'stroll'),
-    coord(side*lane,s,1.6,'pause',side*Math.PI/2),
+    coord(side*lane,s,range/.95,'stroll'),
+    coord(side*lane,s,1.0,'pause',side*Math.PI/2),
   ];
   const seeds=[
     [-1,162,5.40,8,1.7,3,0,1.79,1.04],
@@ -53,7 +52,7 @@ const gionCrowd=(()=>{
   }
   for(const [i,a] of seeds.entries()) {
     const [side,s,lane,len,stop,offset,kind,h,w]=a;
-    people.push({side,path:route(side,s,lane,len,stop,['pair','pair','queue','pair','browse','photograph','pair','browse','pair','window','queue','browse','photograph','window'][i]),offset,kind:kinds[kind],h,w,variant:i});
+    people.push({side,path:route(side,s,lane,len,stop,['pair','pair','umbrella','pair','browse','photograph','pair','browse','pair','window','queue','meet','photograph','window'][i]),offset,kind:kinds[kind],h,w,variant:i});
   }
   people.push({side:-1,path:entryRoute(-1,178.61),offset:.4,kind:kinds[1],h:1.65,w:1.02,variant:14});
   people.push({side:1,path:entryRoute(1,197.65),offset:4.5,kind:kinds[0],h:1.75,w:.98,variant:15});
@@ -109,6 +108,41 @@ const gionCrowd=(()=>{
     [ 6.69,203.5,8,1.63,Math.PI/2,'shopping'],
     [-6.68,212.9,4,1.60,-Math.PI/2,'meet'],
   ];
+  const patronActs=['shopping','browse','queue','photograph','meet','greet','umbrella'];
+  function patronPath(x,z,idx,action){
+    const side=Math.sign(x),span=.65+(idx%4)*.25,step=(idx%2?1:-1)*span;
+    const pause=1.1+(idx%5)*.29,face=-side*Math.PI/2;
+    const travel=Math.abs(step)/(.68+(idx%3)*.12);
+    // Short real steps along the frontage, a turn to look at the shop,
+    // a brief greeting/photo/conversation, then the return walking leg.
+    return [coord(x,z,0),coord(x,z,pause,action,face),coord(x,z+step,travel,'stroll'),
+      coord(x,z+step,1.1+(idx%4)*.26,idx%3===0?'meet':action,face),
+      coord(x,z,travel,'stroll'),coord(x,z,.65,'pause',face)];
+  }
+  portraitData.forEach((q,i)=>{
+    const [x,z,row,h,heading,action]=q;
+    const k= row===0||row===3||row===6||row===9?0:row===1||row===4||row===7?1:2;
+    const role=i%11===1?'greet':i%13===4?'umbrella':i%5===2?'meet':action;
+    people.push({side:Math.sign(x),path:patronPath(x,z,i,role),offset:(i*1.417)%9,kind:kinds[k],h,w:.88+(i%7)*.040,variant:20+i,patron:true,role});
+  });
+  // Three former photo observers are now moving visitors as well. Their
+  // locations match the previous Gion cutouts (no separate duplicate).
+  for(const [i,x,z,h,k] of [[0,-7.10,182.4,1.63,1],[1,7.0,188.0,1.75,0],[2,7.12,205.2,1.63,2]]){
+    people.push({side:Math.sign(x),path:patronPath(x,z,i+41,i===1?'photograph':'greet'),offset:i*2.8+.6,kind:kinds[k],h,w:.97,variant:61+i,patron:true,role:i===1?'photograph':'greet'});
+  }
+  // Real pairs stay in their original adjacent lanes, independent from
+  // other shoppers. Pair 0/1 and 2/3 use the same longitudinal timing.
+  people[1].path=people[0].path.map(p=>({...p,x:p.x-.58,s:p.s+.08}));people[1].offset=people[0].offset;
+  people[3].path=people[2].path.map(p=>({...p,x:p.x+.58,s:p.s+.08}));people[3].offset=people[2].offset;
+  people[0].partner=people[1];people[1].partner=people[0];people[2].partner=people[3];people[3].partner=people[2];
+  let shopClerks=0;
+  function registerClerk(rec){
+    if(shopClerks++%2!==0)return;
+    const side=Math.sign(rec.x);if(!side)return;
+    const z=-(rec.z-Math.sin(rec.angle)*(-rec.w*.31)+Math.cos(rec.angle)*1.43),x=side*7.08;
+    const i=shopClerks+70;
+    people.push({side,path:patronPath(x,z,i,'greet'),offset:i*.67,kind:kinds[2],h:1.63+(i%3)*.04,w:.98,variant:i,patron:true,role:'greet'});
+  }
   function load(){
     if(started||!context||!T.GLTFLoader)return;started=true;
     // Reuse three compact shared rig meshes; sequential decode avoids
@@ -117,27 +151,13 @@ const gionCrowd=(()=>{
       try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');models.set(k,a)}
       catch(e){stats.errors++;console.warn('crowd rig fallback',k,e)}
     }})();
-    new T.TextureLoader().loadAsync(root+'gion-crowd-colors-r8.webp?v=1').then(t=>{
-      t.colorSpace=T.SRGBColorSpace;t.anisotropy=2;colorVariantMaterial=new T.MeshStandardMaterial({map:t,alphaTest:.43,side:T.DoubleSide,roughness:1,metalness:0,emissiveMap:t,emissive:0xffffff,emissiveIntensity:.06,envMapIntensity:.1});
-    }).catch(()=>{stats.errors++;});
-    for(const [index,name] of [[4,'visitor-kimono.webp'],[5,'visitor-casual.webp']]){
-      new T.TextureLoader().loadAsync(root+name+'?v=1').then(t=>{
-        t.colorSpace=T.SRGBColorSpace;t.anisotropy=2;
-        alternatePortraits.set(index,new T.MeshStandardMaterial({map:t,alphaTest:.38,side:T.DoubleSide,
-          roughness:1,metalness:0,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.08}));
-      }).catch(()=>{stats.errors++;});
-    }
-    new T.TextureLoader().loadAsync(root+'gion-crowd-portraits.webp?v=1').then(t=>{
-      t.colorSpace=T.SRGBColorSpace;t.anisotropy=2;portraitMap=t;
-      portraitMaterial=new T.MeshStandardMaterial({map:t,alphaTest:.43,side:T.DoubleSide,roughness:1,metalness:0,
-        emissive:0xffffff,emissiveMap:t,emissiveIntensity:.06,envMapIntensity:.1});
-    }).catch(e=>{stats.errors++;console.warn('crowd portrait fallback',e)});
+    (async()=>{for(const k of kinds){try{const a=await new T.GLTFLoader().loadAsync(root+k+'-r10-lod.glb?v=1');liteModels.set(k,a)}catch(e){stats.errors++;console.warn('R10 lite rig fallback',k,e);}}})();
   }
   // Re-tone cloth from the source UV texture, not the entire model:
   // masks distinguish the gold cable-knit, neutral tee and charcoal jacket
   // from skin/hair. Shared map/material variants preserve fabric detail.
   function clothingMaterial(m,rec,detail){
-    const style=[0,1,2,1,0,2,1,2,0,0,2,1,2,1,0,2,1,2,0,1][rec.variant%20]||0;if(style===0||!m.map?.image)return m;
+    const style=[0,1,2,1,0,2,1,2,0,0,2,1,2,1,0,2,1,2,0,1][Math.abs(Math.floor(rec.variant))%20]||0;if(style===0||!m.map?.image)return m;
     const key=rec.kind+':'+style+':'+detail+':'+m.uuid;
     if(clothesCache.has(key))return clothesCache.get(key);
     const img=m.map.image,w=Math.min(1024,img.width),h=Math.min(1024,img.height);
@@ -160,8 +180,8 @@ const gionCrowd=(()=>{
     tex.anisotropy=2;tex.needsUpdate=true;
     const result=m.clone();result.map=tex;result.needsUpdate=true;clothesCache.set(key,result);return result;
   }
-  function makePerson(rec,detail,originals){
-    const a=detail?originals.get(rec.kind):models.get(rec.kind);if(!a)return null;
+  function makePerson(rec,detail,originals,lite=false){
+    const a=lite?liteModels.get(rec.kind):detail?originals?.get(rec.kind)||models.get(rec.kind):models.get(rec.kind);if(!a)return null;
     const g=new T.Group(),orientation=new T.Group(),pivot=new T.Group(),model=T.cloneSkinned(a.scene);
     pivot.add(model);orientation.add(pivot);g.add(orientation);pivot.updateMatrixWorld(true);
     bounds.setFromObject(model);bounds.getSize(size);bounds.getCenter(center);
@@ -174,140 +194,111 @@ const gionCrowd=(()=>{
     const head=model.getObjectByName('Head'),spine=model.getObjectByName('Spine02'),arm=model.getObjectByName('RightArm'),forearm=model.getObjectByName('RightForeArm');
     const shadeMesh=shadow(g,0,0,.57*rec.w,.38,.009);shadeMesh.castShadow=false;
     g.visible=false;scene.add(g);
-    return {g,model,mixer,clip,head,spine,arm,forearm,detail,phase:rec.offset*.65,heading:0,lastX:null,lastS:null,rest:null};
+    const n={g,model,mixer,clip,head,spine,arm,forearm,detail,lite,h:rec.h,variant:rec.variant,phase:rec.offset*.65,heading:0,lastX:null,lastS:null,rest:null};
+    crowdMotionR10.capture(n);n.stride=crowdMotionR10.stride(n,rec.h,rec.kind+(lite?'-lite':'-near'));return n;
   }
   function sample(rec,time){
-    const path=rec.path,total=path.reduce((sum,p)=>sum+p.time,0);
-    let t=((time+rec.offset)%total+total)%total;
+    const path=rec.path,total=path.reduce((sum,p)=>sum+p.time,0),repeat=Math.floor((time+rec.offset)/total);
+    const cycle=path.slice(1).reduce((sum,b,i)=>sum+Math.hypot(b.x-path[i].x,b.s-path[i].s),0);
+    let t=((time+rec.offset)%total+total)%total,travel=repeat*cycle;
     for(let i=1;i<path.length;i++){
-      const a=path[i-1],b=path[i];
+      const a=path[i-1],b=path[i],length=Math.hypot(b.x-a.x,b.s-a.s);
       if(t<=b.time){
-        const f=clamp(t/b.time,0,1),moving=a.x!==b.x||a.s!==b.s;
-        // Constant walking speed for longer straight legs; ease in only
-        // on short approach and turn segments.
-        const e=b.time>3&&moving?f:smooth(f);
-        return {x:a.x+(b.x-a.x)*e,s:a.s+(b.s-a.s)*e,action:b.action,moving,
+        const f=clamp(t/b.time,0,1),moving=length>.01;
+        // Accelerate/decelerate in the first/last 15% of a walking leg.
+        const edge=.15,e=f<edge?f*f/(2*edge*(1-edge)):f>1-edge?1-(1-f)*(1-f)/(2*edge*(1-edge)):(f-edge/2)/(1-edge);
+        const d=moving?e:f,rate=moving?(f<edge?f/edge:f>1-edge?(1-f)/edge:1)/(1-edge):0;
+        return {x:a.x+(b.x-a.x)*d,s:a.s+(b.s-a.s)*d,action:b.action,moving,
+          speed:length/b.time*rate,travel:travel+length*d,
           heading:moving?Math.atan2(-(b.x-a.x),b.s-a.s):(b.face??0),f};
       }
-      t-=b.time;
-    }return {x:path[0].x,s:path[0].s,moving:false,heading:0,action:'pause'};
+      travel+=length;t-=b.time;
+    }return {x:path[0].x,s:path[0].s,moving:false,speed:0,travel,heading:0,action:'pause'};
   }
-  // One dynamic alpha-tested mesh per portrait atlas, rather than
-  // separate draw calls per visitor. All positions are real sidewalk coordinates.
-  const portraitBatches=new Map();
-  let portraitShadows=null;
-  function portraitBatch(key){
-    if(portraitBatches.has(key))return portraitBatches.get(key);
-    const mat=key===0?portraitMaterial:key===6?colorVariantMaterial:alternatePortraits.get(key);if(!mat)return null;
-    const geo=new T.BufferGeometry(),n=portraitData.length;
-    const positions=new Float32Array(n*12),normals=new Float32Array(n*12),uv=new Float32Array(n*8),indices=[];
-    for(let i=0;i<n;i++){let k=i*4;indices.push(k,k+1,k+2,k+2,k+1,k+3);}
-    geo.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));
-    geo.setAttribute('normal',new T.BufferAttribute(normals,3).setUsage(T.DynamicDrawUsage));
-    geo.setAttribute('uv',new T.BufferAttribute(uv,2).setUsage(T.DynamicDrawUsage));geo.setIndex(indices);
-    geo.setDrawRange(0,0);
-    const m=new T.Mesh(geo,mat);m.frustumCulled=false;m.castShadow=false;m.receiveShadow=false;scene.add(m);
-    const batch={geo,m,positions,normals,uv,count:0};portraitBatches.set(key,batch);return batch;
-  }
-  function updatePortraits(active,cam){
-    let count=0;
-    for(const b of portraitBatches.values())b.count=0;
-    if(active&&portraitMap){
-      if(!portraitShadows){
-        portraitShadows=group(scene);
-        for(const [x,s] of portraitData)shadow(portraitShadows,x,-s,.58,.37,.174);
-        bake(portraitShadows);
-        for(const m of portraitShadows.children)m.castShadow=false;
-      }
-      for(const rec of portraitData){
-        const [x,s,row,h,heading,action]=rec,dist=Math.hypot(x-cam.position.x,s+cam.position.z);
-        if(dist<=1.8||dist>=68||(typeof pushOutOfCar==='function'&&pushOutOfCar(x,s,state,1.38,2.85).pushed))continue;
-        const alt=row===4||row===5,variant=row>=6,baseRow=variant?row-6:row;
-        const b=portraitBatch(alt?row:variant&&colorVariantMaterial?6:0);if(!b)continue;
-        const ang=Math.atan2(cam.position.x-x,cam.position.z+s);
-        const quant=((Math.round((ang-heading)/(Math.PI/2))%4)+4)%4;
-        const idx=quant===1?3:quant===3?1:quant;
-        const rightX=Math.cos(ang),rightZ=-Math.sin(ang),ww=alt?h:h*2/3;
-        for(let j=0;j<4;j++){
-          const u=j%2,v=j>=2?1:0,k=b.count*4+j,t=(u-.5)*ww;
-          b.positions.set([x+rightX*t,.163+v*h,-s+rightZ*t],k*3);
-          b.normals.set([Math.sin(ang),0,Math.cos(ang)],k*3);
-          if(alt)b.uv.set([(idx%2+.004+.992*u)*.5,(idx<2?.5:0)+.002+.496*v],k*2);
-          else b.uv.set([(idx+.006+.988*u)/4,(3-baseRow+.006+.988*v)/4],k*2);
-        }
-        b.count++;count++;stats.behaviors[action]=(stats.behaviors[action]||0)+1;
-      }
-    }
-    for(const b of portraitBatches.values()){
-      b.m.visible=b.count>0;
-      b.geo.setDrawRange(0,b.count*6);
-      if(b.count){for(const name of ['position','normal','uv'])b.geo.attributes[name].needsUpdate=true;}
-    }
-    if(portraitShadows)portraitShadows.visible=count>0;
-    stats.portraitVisitors=count;
-  }
+  const frustum=new T.Frustum(),pv=new T.Matrix4(),sphere=new T.Sphere(new T.Vector3(),.95);
+  let lastTime=null;
   function update(active,cam,originals){
-    stats.behaviors={};stats.walkers=stats.nearRigs=0;
-    if(active)load();
-    const time=typeof state!=='undefined'?state.time:0;
-    // Limit the incremental animated mesh budget: max nine 9k-triangle
-    // characters, closest first; further people are inexpensive cutouts.
-    const eligible=[];if(cam)cam.getWorldDirection(viewDir);
+    Object.assign(stats,{behaviors:{},walkers:0,portraitVisitors:0,nearRigs:0,farRigs:0,total:0,moving:0,gesturing:0,static:0,visible:0,visibleMoving:0,visibleGesturing:0,visibleStatic:0,avoided:0,overlaps:0,activeFeet:0,rigMissing:0});
+    if(active)load();const time=typeof state!=='undefined'?state.time:0;
+    const dt=lastTime===null||time<lastTime||time-lastTime>.6?.18:Math.max(0,time-lastTime);lastTime=time;
+    if(!cam)return;cam.getWorldDirection(viewDir);cam.updateMatrixWorld(true);
+    frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    const eligible=[];
     for(const rec of people){
-      const p=sample(rec,time);rec.pose=p;
-      const dist=cam?Math.hypot(p.x-cam.position.x,p.s+cam.position.z):Infinity;
-      rec.dist=dist;
-      rec.relevance=dist+(cam&&((p.x-cam.position.x)*viewDir.x+(-p.s-cam.position.z)*viewDir.z)<-1?45:0);
-      if(active&&dist<55&&p.action!=='inside'&&models.has(rec.kind))eligible.push(rec);
+      const p=sample(rec,time);rec.pose=p;const dist=Math.hypot(p.x-cam.position.x,p.s+cam.position.z);rec.dist=dist;
+      rec.relevance=dist+((p.x-cam.position.x)*viewDir.x+(-p.s-cam.position.z)*viewDir.z<-2?45:0);
+      if(active&&dist<56&&p.action!=='inside'&&(models.has(rec.kind)||liteModels.has(rec.kind)))eligible.push(rec);
     }
     eligible.sort((a,b)=>a.relevance-b.relevance);
-    const constrained=typeof shadowRes==='number'&&shadowRes<=512;
-    const visible=new Set(eligible.slice(0,typeof touchDevice!=='undefined'&&touchDevice?9:12));
-    // Follow the existing slow-frame quality signal; keep all nearby
-    // visible people but use one shared high mesh instead of two if
-    // the phone has already lowered its shadow-resolution tier.
-    for(const rec of people){
-      if(visible.has(rec)&&!rec.node){
-        const hero=rec.variant<2&&originals?.has(rec.kind);
-        rec.node=makePerson(rec,hero,originals);
-        if(hero&&rec.node)peopleArt.rigFace(rec.node.model,rec.kind,rec.variant);
-      }
-      const n=rec.node;if(!n)continue;
-      n.g.visible=visible.has(rec);if(!n.g.visible){n.lastX=n.lastS=null;continue;}
-      const p=rec.pose;
-      // Added visitors are decorative and never trigger penalties or block
-      // the car. Hide rather than overlap a parked vehicle on the footway.
+    const weak=typeof shadowRes==='number'&&shadowRes<=512, mobile=typeof touchDevice!=='undefined'&&touchDevice;
+    const highTier=qualityMode==='high';
+    // High: up to 12 near-body rigs plus compact 2610-triangle far meshes.
+    // On slow phones use fewer full rigs before losing crowd density.
+    const nearLimit=mobile?(weak?7:highTier?12:10):14;
+    const limit=mobile?(weak?50:highTier?56:52):64;
+    const chosen=eligible.slice(0,limit),visible=new Set(chosen);
+    let budget=4;
+    // Soft social clearance between added figures. Keep the left/right
+    // pavement bounds and avoid original street pedestrians. When blocked,
+    // reduce pace/stop instead of pushing the avatar through another.
+    for(const rec of chosen){
+      const p=rec.pose,baseX=p.x,entry=rec.variant===14||rec.variant===15;
+      let lateral=0,fore=0;
+      for(const q of chosen){if(q===rec||q===rec.partner)continue;const o=q.pose,dx=p.x-o.x,ds=p.s-o.s,d=Math.hypot(dx,ds);
+        if(d<.55){const sign=Math.abs(dx)>.04?Math.sign(dx):(rec.variant<q.variant?-1:1);lateral+=sign*(.55-d)*.62;fore+=Math.abs(ds)>.06?Math.sign(ds)*(.55-d)*.18:0;stats.avoided++;}}
+      if(typeof idlePeople!=='undefined')for(const old of idlePeople){if(!old.m.root.visible)continue;const dx=p.x-old.m.root.position.x,ds=p.s+old.m.root.position.z,d=Math.hypot(dx,ds);if(d<.62){lateral+=(Math.abs(dx)>.05?Math.sign(dx):rec.side)*(.62-d)*.7;stats.avoided++;}}
+      p.x=entry?baseX:rec.side*clamp(Math.abs(baseX+clamp(lateral,-.30,.30)),5.16,7.29);p.s+=clamp(fore,-.17,.17);
       const avoid=typeof pushOutOfCar==='function'?pushOutOfCar(p.x,p.s,state,1.38,2.85):{pushed:false};
-      if(avoid.pushed){n.g.visible=false;n.lastX=n.lastS=null;continue;}
-      n.g.position.set(p.x,.163,-p.s);
-      if(n.lastX===null){n.heading=p.heading;n.lastX=p.x;n.lastS=p.s;}
-      const d=Math.hypot(n.lastX-p.x,n.lastS-p.s);
-      n.lastX=p.x;n.lastS=p.s;
-      if(d<2&&p.moving)n.phase+=d/(.91*rec.h/1.70);
-      const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));
-      n.heading+=clamp(da,-.13,.13);n.g.rotation.y=n.heading;
-      if(n.mixer&&n.clip){
-
-        // Walk clip phase follows world displacement (rather than time).
-        // While paused, step smoothly toward the closest planted-foot pose.
-        if(!p.moving){const ideal=Math.round(n.phase*2)/2;n.phase+=(ideal-n.phase)*.14;}
-        n.mixer.setTime(((n.phase%1+1)%1)*n.clip.duration);
-        if(!p.moving){
-          const wave=Math.sin(time*.9+rec.offset);
-          if(n.head){n.head.rotateY(.15*wave);n.head.rotateX(p.action==='window'||p.action==='browse'?.11:0);}
-          // Small, anatomically bounded gestures layered over a planted
-          // walking pose: look at shop window, turn to a partner, lift
-          // forearm for phone/photo. No translating static figures.
-          if(n.spine&&['browse','window','photograph','pair'].includes(p.action))n.spine.rotateY(.08*wave);
-          if(n.arm&&n.forearm&&p.action==='photograph'){n.arm.rotateX(-.22);n.forearm.rotateX(-.36);}
-          if(n.forearm&&p.action==='pair')n.forearm.rotateX(.15*wave);
-        }
-      }
-      if(n.detail)stats.nearRigs++;
-      stats.walkers++;stats.behaviors[p.action]=(stats.behaviors[p.action]||0)+1;
+      if(avoid.pushed){p.blocked=true;stats.avoided++;}
     }
-    updatePortraits(active,cam);
-    stats.total=stats.walkers+stats.portraitVisitors;stats.ready=models.size===3&&!!portraitMap;
+    for(const [idx,rec] of chosen.entries()){
+      const useNear=idx<nearLimit&&rec.dist<24&&models.has(rec.kind),useLite=!useNear&&liteModels.has(rec.kind);
+      // If optional compact assets have not arrived, do not replace static
+      // cutouts with dozens of costly full rigs. Let the crowd populate as
+      // the 3 shared LOD files finish; still retain the original street.
+      if(!useNear&&!useLite){stats.rigMissing++;visible.delete(rec);continue;}
+      rec.nodes??={};let key=useLite?'lite':'near';
+      // LOD hysteresis, no abrupt change at the camera's nearest range.
+      if(rec.activeKey==='near'&&rec.dist<17&&rec.nodes.near&&idx<nearLimit+3)key='near';
+      if(rec.activeKey==='lite'&&rec.dist>20&&rec.nodes.lite)key='lite';
+      if(!rec.nodes[key]&&budget>0){const hero=key==='near'&&highTier&&!weak&&idx<2&&rec.dist<15&&originals?.has(rec.kind);rec.nodes[key]=makePerson(rec,hero,originals,key==='lite');budget--;}
+      if(!rec.nodes[key]){key=rec.activeKey||key;if(!rec.nodes[key]){visible.delete(rec);continue;}}
+      rec.activeKey=key;rec.node=rec.nodes[key];
+    }
+    for(const rec of people){
+      const n=rec.node,p=rec.pose;
+      for(const v of Object.values(rec.nodes||{})){v.g.visible=visible.has(rec)&&v===n&&!p.blocked;if(!v.g.visible){crowdMotionR10.hide(v);v.lastX=v.lastS=null;v.lastPoseTime=null;v.animTime=null;}}
+      if(!n||!n.g.visible){if(n){n.lastX=n.lastS=null;n.lastPoseTime=null;}continue;}
+      // Paths are continuous by construction. Smooth added avoidance shifts
+      // rather than teleporting sideways; use actual displacement for gait.
+      let x=p.x,s=p.s;
+      if(n.lastX!==null&&dt>0&&dt<.5){const maxStep=(Math.max(.35,p.speed)+.55)*dt,dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);if(d>maxStep){x=n.lastX+dx/d*maxStep;s=n.lastS+ds/d*maxStep;}}
+      let speed=p.speed,phase=p.travel/n.stride+rec.offset*.21;
+      if(n.lastX!==null&&dt>.0001&&dt<.5){const dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);speed=d/dt;phase=n.phase+d/n.stride;if(d>.006&&p.moving)p.heading=Math.atan2(-dx,ds);}
+      if(n.lastX===null)n.heading=p.heading;
+      n.lastX=x;n.lastS=s;n.phase=phase;
+      n.g.position.set(x,.163,-s);
+      const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=clamp(da,-Math.max(.02,dt*2.6),Math.max(.02,dt*2.6));n.g.rotation.y=n.heading;
+      let act=p.action;if(rec.role==='umbrella'||(currentAtmos==='rain'&&rec.variant%9===0))act='umbrella';
+      let partner=null;if(rec.partner?.pose&&Math.hypot(p.x-rec.partner.pose.x,p.s-rec.partner.pose.s)<1.05){const o=rec.partner.pose;partner=new T.Vector3((x+o.x)*.5,.93,-(s+o.s)*.5);act=speed>.12?'pair':'meet';}
+      // Use the authored integrated head. The R9 detached-head fit calls
+      // mesh.pose() and can reset the scale of these animated bones; R10
+      // deliberately does not invoke it on moving rigs.
+      // Far silhouettes retain real bone motion at a 16Hz evaluation cap.
+      // Position/heading and real close skeletons still update every frame.
+      const interval=n.lite&&rec.dist>19&&act!=='umbrella'?.058:0;
+      if(n.animTime===null||n.animTime===undefined||time<n.animTime||time-n.animTime>=interval-.00001){
+        n.animated=crowdMotionR10.pose(n,time,speed,act,phase,.163,partner);n.animTime=time;
+      }else n.g.position.y=.163+n.ground;
+      const animated=n.animated;
+      if(n.lite)stats.farRigs++;else stats.nearRigs++;
+      stats.walkers++;stats.behaviors[act]=(stats.behaviors[act]||0)+1;
+      const moving=speed>.10,gesturing=animated&&!moving;
+      if(moving){stats.moving++;stats.activeFeet++;}else if(gesturing)stats.gesturing++;else stats.static++;
+      sphere.center.set(x,.97,-s);if(frustum.intersectsSphere(sphere)){stats.visible++;if(moving)stats.visibleMoving++;else if(gesturing)stats.visibleGesturing++;else stats.visibleStatic++;}
+    }
+    for(let i=0;i<chosen.length;i++)for(let j=i+1;j<chosen.length;j++){const a=chosen[i].node,b=chosen[j].node;if(!a?.g.visible||!b?.g.visible)continue;if(Math.hypot(a.g.position.x-b.g.position.x,a.g.position.z-b.g.position.z)<.34)stats.overlaps++;}
+    stats.total=stats.walkers;stats.ready=models.size===3&&liteModels.size===3;stats.staticRatio=stats.walkers?stats.static/stats.walkers:0;
   }
-  return {update,stats,people,preloadShared:load,sharedRig:(kind)=>models.get(kind),sharedPortraitMaterial:()=>portraitMaterial,cloneWalker:(rec)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null)};
+  return {update,stats,people,registerClerk,preloadShared:load,sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
 })();

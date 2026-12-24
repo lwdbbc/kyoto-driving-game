@@ -459,7 +459,7 @@ const gionPilot = (() => {
   function updateActor(rec,enabled,cam){
     const p=rec.item,root=p.m.root;
     const dist=Math.hypot(root.position.x-cam.position.x,root.position.z-cam.position.z);
-    const show=enabled&&root.visible&&dist<(rec.active?24:19)&&loaded.has(rec.key);
+    const show=enabled&&root.visible&&dist<(rec.active?24:19)&&loaded.has(rec.key)&&rec.key.endsWith('-rig');
     if(show&&highActorKeys.has(rec.key)&&dist<11&&!requested.has(rec.key+'-hi'))model(rec.key+'-hi');
     const detailKey=show&&dist<(rec.selected===rec.key+'-hi'?10:8)&&loaded.has(rec.key+'-hi')?rec.key+'-hi':rec.key;
     if(show&&rec.selected!==detailKey&&rec.node){
@@ -492,7 +492,8 @@ const gionPilot = (() => {
       rec.node.visible=!!show;rec.active=!!show;renderer.shadowMap.needsUpdate=true;
     }
     if(rec.active&&rec.mixer&&rec.clip){
-      if(dist<7&&rec.selected?.endsWith('-hi'))peopleArt.rigFace(rec.mixer.getRoot(),rec.key,rec.index);
+      // R10: preserve the complete authored animated head/body rig.
+      // The legacy detached head attachment reset scale on some rigs.
       // Advance in distance-based phase, not frame-rate or wall-clock time.
       const phase=((p.walkPhase/tau)%1+1)%1;
       rec.mixer.setTime(phase*rec.clip.duration);
@@ -533,7 +534,7 @@ const gionPilot = (() => {
     // The player is always close to the camera. Reuse the single fitted
     // high-quality shell in standard and high; eco/cockpit retain originals.
     updateCoach(enhanced);
-    updateVisitors(active,cam);
+    updateVisitors(false,cam); // R10: all three observers now live in gionCrowd
     gionCrowd.update(lifeActive,cam,loaded);
     state.crowd=gionCrowd.stats;
     updateSkyline(active);

@@ -6,7 +6,7 @@
 // visible visitor rigs are pooled and never switched inside the view.
 const routeLife=(()=>{
   const zones=new Map(), shops=[], visitors=[], anchors=[];
-  const stats={zones:0,shopLocations:0,activeShops:0,walkers:0,portraits:0,scenic:0,stage:'',errors:0};
+  const stats={zones:0,shopLocations:0,activeShops:0,walkers:0,portraits:0,scenic:0,stage:'',errors:0,moving:0,gesturing:0,static:0,nearRigs:0,farRigs:0};
   let started=false,mats=null,portraitBatch=null,lastAtmos='',pool=[];
   const signs=['茶 房','和菓子','京 焼','蕎 麦','珈 琲','花 屋','呉 服','京漬物','甘 味','古 書'];
   const stock=[5,6,1,2,0,4,3,7,6,3],inside=[0,0,2,1,0,2,3,2,0,3];
@@ -22,6 +22,11 @@ const routeLife=(()=>{
   }
   function portrait(x,y,z,heading,row,h=1.7){
     visitors.push({x,y,z,heading,row,h});
+    const isHill=x<-265&&x>-912,side=isHill?Math.sign(-z-centerS(-x)):0;
+    const dx=Math.cos(heading),dz=-Math.sin(heading),id=visitors.length;
+    // Former still photographs become short, frontage-parallel walks with
+    // genuine skeletal idle gestures. No walk out into traffic.
+    anchors.push({x,y,z,dx,dz,kind:kinds[(row+id)%3],h,w:.91+(id%5)*.045,phase:id*1.23,span:.65+(id%3)*.13,hill:isHill,side,variant:id%19,patron:true,role:['browse','photograph','meet','greet','queue','umbrella'][id%6]});
   }
   function walker(x,y,z,dx,dz,kind,h,w,phase,span=4, hill=false, side=0){
     anchors.push({x,y,z,dx,dz,kind,h,w,phase,span,hill,side,variant:phase%8});
@@ -163,81 +168,55 @@ const routeLife=(()=>{
     bake(g);for(const m of g.children){m.castShadow=false;m.receiveShadow=true;}
     g.visible=false;zn.built=g;
   }
-  function batch(){
-    if(portraitBatch)return portraitBatch;
-    const mat=gionCrowd.sharedPortraitMaterial?.();if(!mat)return null;
-    const n=24,geo=new T.BufferGeometry(),p=new Float32Array(n*12),uv=new Float32Array(n*8),norm=new Float32Array(n*12),indices=[];
-    for(let i=0;i<n;i++){let k=i*4;indices.push(k,k+1,k+2,k+2,k+1,k+3);}
-    geo.setAttribute('position',new T.BufferAttribute(p,3).setUsage(T.DynamicDrawUsage));
-    geo.setAttribute('uv',new T.BufferAttribute(uv,2).setUsage(T.DynamicDrawUsage));
-    geo.setAttribute('normal',new T.BufferAttribute(norm,3).setUsage(T.DynamicDrawUsage));geo.setIndex(indices);
-    const m=new T.Mesh(geo,mat);m.name='route-portrait-batch';m.frustumCulled=false;m.castShadow=false;m.visible=false;scene.add(m);
-    portraitBatch={geo,p,uv,norm,m,n};return portraitBatch;
-  }
   function relevance(x,z,cam){
     const dx=x-cam.position.x,dz=z-cam.position.z;
     return Math.hypot(dx,dz)+(dx*vdir.x+dz*vdir.z<-1?45:0);
   }
-  function avoid(x,z){
-    return typeof state!=='undefined'&&typeof pushOutOfCar==='function'&&pushOutOfCar(x,-z,state,1.42,2.9).pushed;
-  }
-  function updatePortraits(active,cam){
-    const b=batch();if(!b)return;
-    let n=0;
-    if(active){
-      const candidates=visitors.filter(r=>{const d=Math.hypot(r.x-cam.position.x,r.z-cam.position.z);return d<58&&d>1.8&&!avoid(r.x,r.z);})
-          .sort((a,b)=>relevance(a.x,a.z,cam)-relevance(b.x,b.z,cam)).slice(0,b.n);
-      for(const r of candidates){
-        const ang=Math.atan2(cam.position.x-r.x,cam.position.z-r.z),q=((Math.round((ang-r.heading)/(PI/2))%4)+4)%4,idx=q===1?3:q===3?1:q;
-        const ww=r.h*2/3;
-        for(let j=0;j<4;j++){
-          const u=j%2,v=j>=2?1:0,k=n*4+j,t=(u-.5)*ww;
-          b.p.set([r.x+Math.cos(ang)*t,r.y+v*r.h,r.z-Math.sin(ang)*t],k*3);
-          b.norm.set([Math.sin(ang),0,Math.cos(ang)],k*3);
-          b.uv.set([(idx+.006+.988*u)/4,(3-r.row+.006+.988*v)/4],k*2);
-        }n++;
-      }
-    }
-    b.m.visible=n>0;b.geo.setDrawRange(0,n*6);
-    if(n)for(const a of ['position','uv','normal'])b.geo.attributes[a].needsUpdate=true;
-    stats.portraits=n;
-  }
+  function avoid(x,z){return typeof state!=='undefined'&&typeof pushOutOfCar==='function'&&pushOutOfCar(x,-z,state,1.42,2.9).pushed;}
   function sample(a,t){
-    const phase=(t*.14+a.phase)%tau,s=a.span*Math.sin(phase),motion=Math.abs(Math.cos(phase))>.14;
-    let x=a.x+a.dx*s,z=a.z+a.dz*s,y=a.y;
-    if(a.hill&&a.side){const pt=hillPoint(-x,a.side,.55);y=pt[1];z=pt[2];}
+    const travel=2*a.span/(a.patron?.78:1.03),stop=a.patron?1.7+a.variant%4*.32:1.0;
+    const cycle=2*(travel+stop),clock=(t+a.phase)%cycle,repeat=Math.floor((t+a.phase)/cycle);
+    const backwards=clock>travel+stop,u=backwards?clock-travel-stop:clock,f=Math.min(1,u/travel),smooth=f*f*(3-2*f),m=u<travel;
+    const s=m?(backwards?1-2*smooth:2*smooth-1):(backwards?-1:1),motion=m&&f>.015&&f<.985;
+    const dist=repeat*4*a.span+(backwards?2*a.span:0)+(m?2*a.span*smooth:2*a.span);
+    let x=a.x+a.dx*a.span*s,z=a.z+a.dz*a.span*s,y=a.y;
+    if(a.hill&&a.side&&Math.abs(a.dx)>.6){const pt=hillPoint(-x,a.side,.59);y=pt[1];z=pt[2];}
     else if(a.hill)y=gradeY(-x)+.17;
-    return {x,y,z,motion,heading:Math.atan2(-a.dx,-a.dz)+(Math.cos(phase)<0?PI:0)};
+    return {x,y,z,motion,speed:m?2*a.span/travel*6*f*(1-f):0,travel:dist,action:motion?'stroll':a.role||'pause',heading:Math.atan2(-a.dx,-a.dz)+(backwards?PI:0)};
   }
+  let lastT=null;
   function updateWalkers(active,cam,t){
-    // A four-rig pool for the entire non-pilot route, reused only after a
-    // person is outside the expanded camera range. No visible model swaps.
-    const limit=touchDevice?4:5;
-    const selection=active?anchors.map(a=>({a,p:sample(a,t)})).filter(({p})=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<40&&!avoid(p.x,p.z))
+    const dt=lastT===null||t<lastT||t-lastT>.6?.18:Math.max(0,t-lastT);lastT=t;
+    const limit=touchDevice?18:23,nearLimit=touchDevice?4:6;
+    let selection=active?anchors.map(a=>({a,p:sample(a,t)})).filter(({p})=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<47&&!avoid(p.x,p.z))
       .sort((a,b)=>relevance(a.p.x,a.p.z,cam)-relevance(b.p.x,b.p.z,cam)).slice(0,limit):[];
-    for(const n of pool){n.current=null;if(n.a&&active){
-      const p=sample(n.a,t);if(Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<48){n.current=p;}
-    }}
-    for(const {a,p} of selection){
-      let n=pool.find(n=>n.a===a);
-      if(n){n.current=p;continue;}
-      n=pool.find(n=>!n.current&&n.kind===a.kind);
-      if(!n&&pool.length<limit&&gionCrowd.sharedRig?.(a.kind)){
-        const rig=gionCrowd.cloneWalker?.({kind:a.kind,h:a.h,w:a.w,variant:a.variant,offset:a.phase});
-        if(rig){n={rig,kind:a.kind,a:null,current:null,last:null,heading:p.heading,phase:a.phase};pool.push(n);}
+    const chosen=new Map(selection.map((q,i)=>[q.a,{p:q.p,lite:i>=nearLimit}]));
+    for(const n of pool){n.current=null;if(n.a&&active&&chosen.has(n.a))n.current=chosen.get(n.a).p;}
+    let budget=3;
+    // Reuse only hidden rigs, same character kind and detail tier. Avoid
+    // any swapping within a visible person, retain individual timing.
+    for(const [a,q] of chosen){
+      if(pool.some(n=>n.a===a&&n.current))continue;
+      let lite=q.lite;if(lite&&!gionCrowd.sharedLite?.(a.kind))continue;
+      let n=pool.find(n=>!n.current&&n.kind===a.kind&&n.lite===lite);
+      if(!n&&pool.length<limit+6&&budget>0){
+        const rig=gionCrowd.cloneWalker?.({kind:a.kind,h:a.h,w:a.w,variant:a.variant,offset:a.phase},lite);
+        if(rig){n={rig,kind:a.kind,lite,a:null,current:null,last:null,heading:q.p.heading,phase:a.phase,fitHeight:a.h};pool.push(n);budget--;}
       }
-      if(!n)continue;n.a=a;n.current=p;n.last=null;n.heading=p.heading;n.phase=a.phase;
+      if(!n)continue;n.a=a;n.current=q.p;n.last=null;n.heading=q.p.heading;n.phase=a.phase;n.rig.lastPoseTime=null;n.rig.animTime=null;
+      n.rig.g.scale.setScalar(a.h/n.fitHeight);
     }
-    stats.walkers=0;
-    for(const n of pool){
-      const {rig,p}= {rig:n.rig,p:n.current};
-      rig.g.visible=!!(active&&p&&!avoid(p.x,p.z));if(!rig.g.visible){n.last=null;continue;}
-      rig.g.position.set(p.x,p.y,p.z);
-      if(n.last){const ds=Math.hypot(n.last.x-p.x,n.last.z-p.z);if(ds<2&&p.motion)n.phase+=ds/.91;}
-      else n.heading=p.heading;
-      const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=sat(da,-.14,.14);rig.g.rotation.y=n.heading;
-      if(rig.mixer&&rig.clip)rig.mixer.setTime(((n.phase%1+1)%1)*rig.clip.duration);
-      n.last=p;stats.walkers++;
+    Object.assign(stats,{walkers:0,portraits:0,moving:0,gesturing:0,static:0,nearRigs:0,farRigs:0});
+    for(const n of pool){const rig=n.rig,p=n.current;rig.g.visible=!!(active&&p&&!avoid(p.x,p.z));if(!rig.g.visible){n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
+      // Gentle clearance along the sidewalk, not into the road.
+      let x=p.x,z=p.z;for(const o of pool){if(o===n||!o.current)continue;const dx=x-o.current.x,dz=z-o.current.z,d=Math.hypot(dx,dz);if(d<.48&&d>.01){const shift=.10*(.48-d)/.48;x+=n.a.dx*shift*Math.sign(dx*n.a.dx+dz*n.a.dz);z+=n.a.dz*shift*Math.sign(dx*n.a.dx+dz*n.a.dz);}}
+      let speed=p.speed; if(n.last&&dt>.0001){const ds=Math.hypot(n.last.x-x,n.last.z-z);if(ds<2){n.phase+=ds/rig.stride;speed=ds/dt;}}else n.phase=p.travel/rig.stride+n.a.phase*.17;
+      const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=sat(da,-Math.max(.02,dt*2.6),Math.max(.02,dt*2.6));rig.g.rotation.y=n.heading;rig.g.position.set(x,p.y,z);
+      const act=(n.a.role==='umbrella'||(currentAtmos==='rain'&&n.a.variant%7===0))?'umbrella':p.action;
+      const interval=n.lite&&Math.hypot(x-cam.position.x,z-cam.position.z)>19&&act!=='umbrella'?.058:0;
+      if(rig.animTime===null||rig.animTime===undefined||t<rig.animTime||t-rig.animTime>=interval-.00001){rig.animated=crowdMotionR10.pose(rig,t,speed,act,n.phase,p.y);rig.animTime=t;}else rig.g.position.y=p.y+rig.ground;
+      const animated=rig.animated;n.last={x,z};stats.walkers++;if(n.lite)stats.farRigs++;else stats.nearRigs++;
+      if(speed>.10)stats.moving++;else if(animated)stats.gesturing++;else stats.static++;
     }
   }
   function update(mode,cam,p){
@@ -263,7 +242,7 @@ const routeLife=(()=>{
     for(const z of nearby)if(mats&&!z.built&&!z.failed&&!made){made=true;try{buildZone(z);}catch(e){z.failed=true;stats.errors++;console.warn('route art optional',e);}}
     for(const z of zones.values())if(z.built){z.built.visible=nearby.includes(z);if(z.built.visible){stats.zones++;stats.activeShops+=z.shops.length;stats.scenic+=z.markers.length;}}
     stats.stage=p.x>-15?(p.s<153?'鸭川桥':'祇园周边'):sectionName(-p.x);
-    updatePortraits(active,cam);updateWalkers(active&&!pilot,cam,p.time);
+    updateWalkers(active&&!pilot,cam,p.time);
   }
   return {registerShop,registerSidewalk,update,stats,shops,visitors,anchors,zones};
 })();

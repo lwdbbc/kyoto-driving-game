@@ -332,17 +332,12 @@ const gionShopLife=(()=>{
       box(stand,mats.lightWood,0,y-.025,1.34,ww-.16,.05,.20);
       productShelf(stand,id,ww-.25,y,1.38,i);
     }
-    // Additional window shopper cutout layered behind a physically
-    // projecting counter and window frame. It is not animated 3D.
-    const pm=gionCrowd.sharedPortraitMaterial?.();
-    if(pm){
-      const row=(id+1)%4,px=wx+(id%2?-.45:.45);
-      atlasPlane(g,pm,px,1.33,1.228,.83,1.59,row*4,4,4);
-      e.customer=true;
-    }
+    // R10: actual moving customers and clerks are registered at the
+    // shop threshold; no additional static foreground human cutout.
+    e.customer=false;
     finishGroup(g,false);g.visible=false;return g;
   }
-  function register(rec){registered.push(rec);}
+  function register(rec){registered.push(rec);gionCrowd.registerClerk?.(rec);}
   function decorate(){} // compatibility with the former near facade hook
   function buildStreet(){
     if(streetLayer||!registered.length)return;
@@ -436,7 +431,7 @@ const gionShopLife=(()=>{
     let buildBudget=1;
     for(const [rec,e] of entries){
       let g=nearDisplays.get(rec);
-      if(buildBudget>0&&chosen.has(rec)&&!g&&state.ready&&gionCrowd.sharedPortraitMaterial?.()){
+      if(buildBudget>0&&chosen.has(rec)&&!g&&state.ready){
         g=nearStock(rec,e);nearDisplays.set(rec,g);buildBudget--;
       }
       if(g)g.visible=chosen.has(rec);

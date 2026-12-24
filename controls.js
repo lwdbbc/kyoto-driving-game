@@ -173,44 +173,26 @@ function showGuidance(p, nav) {
     el('turnicon').setAttribute('d', guidanceSymbols[icon] || guidanceSymbols.straight);
     lastHUD = hash;
   }
-  let side = el('sideStop');
-  side.hidden = !ready;
-  if (ready) {
-    let dist = frame.trace.stations.find((row) => row.b === spot).m - frame.m;
-    let rate = unlimited() ? '免费' : spot.id === 'gas' ? '¥' + PRICES.litre + '/L' : '¥' + spot.rate;
-    let photoHint =
-      spot.id === 'gas'
-        ? typeof kyotoPhotos !== 'undefined' && kyotoPhotos.gas && kyotoPhotos.gas.length
-          ? ' · 📷实景相册'
-          : ''
-        : trip.visited.includes(spot.id)
-          ? ' · ✓已赏景'
-          : ' · 📷实景相册';
-    changeText(
-      side.lastElementChild,
-      (spot.id === 'gas' ? '驶入 ' : '停车 · ') + spot.name + photoHint + ' · ' + metres(dist) + ' · ' + rate,
-    );
-    side.title = '按 G 引导驶入，停稳拉手刹 3 秒后可下车看景点实景照片';
-    if (typeof preloadSpotPhotos === 'function') preloadSpotPhotos(spot.id);
-  }
+  const parkingHint = tourR18.render(p, nav, spot, ready);
   updateSpotBar(p, frame);
   const bar = el('driverBar'),
     quick = el('quickKeys');
   bar.hidden = !!(p.finish || trip.ended);
   if (bar.hidden || paused) openKeys(false);
   let next = el('nextAction');
-  const action = 'PBIHGTLJ'.includes(key) && key ? key : p.gear === 0 ? 'P' : p.hand ? 'B' : 'R';
+  const parkingAction = parkingHint?.action;
+  const action = parkingAction==='L'&&tourR18.firstOpen(parkingHint.b) ? 'L' : parkingAction==='G' && (!key||key==='W') ? 'G' : 'PBIHGTLJ'.includes(key) && key ? key : p.gear === 0 ? 'P' : p.hand ? 'B' : 'R';
   const waiting =
     p.hand && p.gear === 0 && p.stopTime > 0 && p.stopTime < 3 && nav.icon === 'done' && !key;
   next.disabled = waiting;
   next.dataset.code = action;
   changeText(next.firstElementChild, waiting ? String(Math.ceil(3 - p.stopTime)) : action);
-  changeText(next.lastElementChild, waiting ? '秒停稳' : keyLabel(action, p));
+  changeText(next.lastElementChild, waiting ? '秒停稳' : action==='L'?'下车赏景':keyLabel(action, p));
   changeText(bar.children[0].lastElementChild, p.gear === -1 ? '倒车' : '加速');
   for (let b of bar.children) {
     const k = b.dataset.code;
     b.classList.toggle('pressed', !!keys['Key' + k] || (k === 'K' && !quick.hidden));
-    b.classList.toggle('suggested', key === k);
+    b.classList.toggle('suggested', key === k || (b===next&&!!parkingAction&&action===parkingAction));
     b.classList.toggle('braking', k === 'S' && key === k);
   }
   if (!quick.hidden) {
@@ -362,7 +344,7 @@ function travelHUD(p, nav) {
   }
 }
 addSection(
-  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><section id="r17RoadPlan"></section><section id="r17RoadDetail" hidden></section><div id="roadList"></div><p id="roadHelp">路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
+  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><section id="r18Overview"></section><section id="r17RoadPlan"></section><section id="r17RoadDetail" hidden></section><div id="roadList"></div><p id="roadHelp">路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
 );
 function openRoadBook() {
   if (paused || showingTour || trip.ended || el('roadBook').open) return;
@@ -426,14 +408,14 @@ function openRoadBook() {
       );
     })
     .join('');
-  tourR17.renderRoadPlan(f);el('r17RoadDetail').hidden=true;
+  tourR17.renderRoadPlan(f);tourR18.overview(f);el('r17RoadDetail').hidden=true;
   subDialog(el('roadBook'));
   const list = el('roadList');
   list.scrollTop = max(0, (list.children[next]?.offsetTop || 0) - 88);
 }
 el('itinerary').onclick = openRoadBook;
 el('roadBack').onclick = () => el('roadBook').close();
-el('roadBook').addEventListener('click',e=>{const a=e.target.closest('[data-r17-plan],[data-r17-detail],[data-r17-guide-close]');if(!a)return;e.stopPropagation();if(a.dataset.r17Plan){tourR17.choose(a.dataset.r17Plan);tourR17.renderRoadPlan(navFrame(state));for(const row of el('roadList').querySelectorAll('.waypoint'))row.classList.toggle('r17-recommended',tourR17.plan().ids.includes(row.querySelector('[data-r17-detail]')?.dataset.r17Detail));}else if(a.dataset.r17Detail)tourR17.guideRoad(a.dataset.r17Detail);else el('r17RoadDetail').hidden=true;});
+el('roadBook').addEventListener('click',e=>{const a=e.target.closest('[data-r17-plan],[data-r17-detail],[data-r17-guide-close]');if(!a)return;e.stopPropagation();if(a.dataset.r17Plan){tourR17.choose(a.dataset.r17Plan);tourR17.renderRoadPlan(navFrame(state));tourR18.overview(navFrame(state));for(const row of el('roadList').querySelectorAll('.waypoint'))row.classList.toggle('r17-recommended',tourR17.plan().ids.includes(row.querySelector('[data-r17-detail]')?.dataset.r17Detail));}else if(a.dataset.r17Detail)tourR17.guideRoad(a.dataset.r17Detail);else el('r17RoadDetail').hidden=true;});
 
 // Separate pointer ownership allows simultaneous steering and pedal input.
 addSection(`<div id="mobileDrive">

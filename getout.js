@@ -235,6 +235,7 @@
     const result=tourR17.has(b.id)?await tourR17.read(b.id):await tourR17.capture(b,img,item);
     if(!getOutOpen||spot!==b||seq!==panelSeq)return;
     tourR17.fillCard(host,result);updateStamp();
+    if(!result.error){const actions=host.querySelector('.r17-card-actions');const back=document.createElement('button');back.type='button';back.textContent='回到车上';back.className='r18-return';back.onclick=()=>closeGetOut(false);actions?.append(back);}
   }
   function showPhoto(i) {
     if (!photos.length||!el('r17TourPanel').hidden) return;
@@ -361,6 +362,7 @@
     dlg.classList.remove('chrome-hidden');
     dlg.hidden = true;
     dlg.removeAttribute('open');
+    tourR18.noteReturn(spot);
     spot = null;
     photos = [];
     current = -1;

@@ -1,0 +1,81 @@
+'use strict';
+// Display-only parking companion, derived from the original entry/bay rules.
+// No new commands, road geometry, steering, pricing, or automatic actions.
+const tourR18=(()=>{
+  let returned=null;
+  const noteReturn=b=>{if(b)returned={trip,id:b.id,epoch:trip.active?.n};};
+  const firstOpen=b=>!tourR17.has(b.id)&&!trip.visited.includes(b.id)&&!(returned?.trip===trip&&returned.id===b.id&&returned.epoch===trip.active?.n);
+  const rate=b=>unlimited()?'免费':b.id==='gas'?'¥'+PRICES.litre+'/L':'¥'+b.rate+'/次';
+  const name=b=>b.id==='gion'?'八坂神社 · 祇园':b.name;
+  const status=(kind,title,detail,action='',b=null)=>({kind,title,detail,action,b});
+  function nextStation(frame){
+    const options=frame.trace.stations.filter(({b,m})=>b.id!=='gas'&&m>=frame.m-12&&(!frame.back||b.id==='river'));
+    return options.reduce((best,o)=>!best||o.m<best.m?o:best,null);
+  }
+  function hint(p,nav,spot,ready){
+    const f=nav.frame;
+    if(!p.go||p.finish||trip.ended||trip.mode==='demo'||showingTour||auto||p.home||nav.icon==='stop'&&!(p.entry&&!p.leaving))return null;
+    const bay=bayAt(p),local=spotBy(p.entry)||bay||inLot(p);
+    if(p.leaving)return null;
+    if(local&&local.id!=='gas'){
+      const b=local;
+      if(b.id==='peak'&&!p.reverseOK)return null; // original reverse parking instructions have priority
+      if(tourR17.legal(b,p,trip)){
+        return status('settled',name(b)+' · '+(tourR17.has(b.id)?'已打卡':'停车已结算'),tourR17.has(b.id)?'点此重温 · 松手刹继续驾驶':'点此下车 · 赏景、讲解、打卡','L',b);
+      }
+      if(bay&&p.gear===0&&p.hand&&Math.abs(p.v)<.001){
+        const seconds=Math.ceil(Math.max(0,3-p.stopTime));
+        return status('hold',name(b)+' · 停稳 '+seconds+' 秒', '驻车挡 ✓ 手刹 ✓ · 等待结算','',b);
+      }
+      if(bay&&Math.abs(p.v)<.001){
+        if(p.gear!==0)return status('setup',name(b)+' · 车位已对齐','点此挂 P 挡 · 然后拉手刹','P',b);
+        if(!p.hand)return status('setup',name(b)+' · 已挂 P 挡','点此拉手刹 · 停稳 3 秒','B',b);
+      }
+      if(p.entry)return status('entering',name(b)+' · 正在驶入','按住油门 · 随时手动接管','',b);
+      return null;
+    }
+    if(f.back||p.gear!==1||p.hand||!p.engine||p.entry||p.v<-.04||f.off>4)return null;
+    if(ready&&spot){
+      const row=f.trace.stations.find(o=>o.b.id===spot.id);
+      const d=row?Math.max(0,row.m-f.m):0;
+      return status('available','点击停车引导 · '+name(spot),metres(d)+' 到车位 · '+rate(spot)+' · 沿引导慢行','G',spot);
+    }
+    const row=nextStation(f);
+    if(!row)return null;
+    const b=row.b,d=row.m-f.m;
+    if(d>100||b.id==='peak')return null;
+    // G eligibility uses the game's exact speed-sensitive entryMargin. A
+    // missed entrance is never treated as a reason to stop on the roadway.
+    const sameRoad=b.id==='river'?p.x<0&&p.s<21:p.turn&&p.x<-11&&Math.abs(p.s-lineS(-p.x))<2.8;
+    if(sameRoad&&entryMargin(p,b)<0&&d>=-12){
+      return status('missed',name(b)+' · 已过辅助入口','沿主路继续 · 不急停、不逆行','',b);
+    }
+    return status('ahead',name(b)+' · '+metres(Math.max(0,d)), '前方停车点 · '+rate(b)+' · 留意停车引导','',b);
+  }
+  function render(p,nav,spot,ready){
+    const box=el('sideStop'),h=hint(p,nav,spot,ready);
+    box.hidden=!h;
+    if(!h){box.disabled=true;box.dataset.code='G';return null;}
+    box.dataset.stage=h.kind;box.dataset.code=h.action||'G';box.disabled=!h.action;
+    changeText(box.firstElementChild,h.action|| (h.kind==='missed'?'→':h.kind==='hold'?'◷':'P'));
+    const span=box.lastElementChild;
+    if(span.children.length!==2)span.innerHTML='<b></b><small></small>';
+    changeText(span.firstElementChild,h.title);changeText(span.lastElementChild,h.detail);
+    box.title=h.title+'；'+h.detail;
+    if(h.action==='G'&&typeof preloadSpotPhotos==='function')preloadSpotPhotos(h.b.id);
+    return h;
+  }
+  function overview(f){
+    const host=el('r18Overview');if(!host)return;
+    const p=tourR17.plan(),r=tourR17.remaining(),next=tourR17.next(f)||(!p.ids.length?nextStation(f):null);
+    const remain=p.ids.filter(id=>!tourR17.has(id)&&f.trace.stations.some(s=>s.b.id===id&&s.m>=f.m-12)&&(!f.back||id==='river'));
+    const fees=remain.reduce((n,id)=>n+(spotBy(id)?.rate||0),0);
+    const pct=Math.round(100*Math.max(0,Math.min(1,f.m/f.trace.length)));
+    host.innerHTML='<div class="r18-summary"><b>本程道路进度 '+pct+'%</b><span>'+metres(f.left)+' 至'+(f.back?'鸭川':'东山终点')+'</span></div>'+
+      '<div class="r18-progress" aria-hidden="true"><i style="width:'+pct+'%"></i></div>'+
+      '<div class="r18-summary"><b>'+ (next?'下一站 '+htmlText(name(next.b)):'前方无待访推荐点')+'</b><span>'+
+      (next?metres(Math.max(0,next.m-f.m))+' · '+rate(next.b):'沿原路线行驶')+'</span></div>'+
+      (r.all?'<small>已打卡 '+r.done+'/'+r.all+' · 前方未打卡停车费估算 '+(unlimited()?'免费':'¥'+fees.toLocaleString())+'（不含返访、油费或罚款）</small>':'<small>自由观光 · 可按实际停车提示选择景点</small>');
+  }
+  return {hint,render,overview,noteReturn,firstOpen};
+})();

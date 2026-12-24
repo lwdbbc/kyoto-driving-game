@@ -141,7 +141,7 @@ const gionCrowd=(()=>{
     const side=Math.sign(rec.x);if(!side)return;
     const z=-(rec.z-Math.sin(rec.angle)*(-rec.w*.31)+Math.cos(rec.angle)*1.43),x=side*7.08;
     const i=shopClerks+70;
-    people.push({side,path:patronPath(x,z,i,'greet'),offset:i*.67,kind:kinds[2],h:1.63+(i%3)*.04,w:.98,variant:i,patron:true,role:'greet'});
+    const clerk={side,path:patronPath(x,z,i,'greet'),offset:i*.67,kind:kinds[2],h:1.63+(i%3)*.04,w:.98,variant:i,patron:true,role:'greet'};crowdAppearanceR12.dress(clerk);people.push(clerk);
   }
   function load(){
     if(started||!context||!T.GLTFLoader)return;started=true;
@@ -152,6 +152,11 @@ const gionCrowd=(()=>{
       catch(e){stats.errors++;console.warn('crowd rig fallback',k,e)}
     }})();
     (async()=>{for(const k of kinds){try{const a=await new T.GLTFLoader().loadAsync(root+k+'-r10-lod.glb?v=1');liteModels.set(k,a)}catch(e){stats.errors++;console.warn('R10 lite rig fallback',k,e);}}})();
+  }
+  people.forEach(crowdAppearanceR12.dress);
+  // Keep two children with their parent on an adjacent pavement lane.
+  for(const [adult,child] of [[10,12],[11,13]]){
+    const parent=people[adult],kid=people[child];kid.path=parent.path.map(p=>({...p,x:p.x+parent.side*.57,s:p.s+.20}));kid.offset=parent.offset;
   }
   // Re-tone cloth from the source UV texture, not the entire model:
   // masks distinguish the gold cable-knit, neutral tee and charcoal jacket
@@ -188,14 +193,14 @@ const gionCrowd=(()=>{
     const sy=rec.h/size.y,sx=sy*rec.w;
     pivot.scale.set(sx,sy,sy);pivot.position.set(-center.x*sx,-bounds.min.y*sy,-center.z*sy);
     orientation.rotation.y=Math.PI; // authored source faces +Z
-    model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;o.material=clothingMaterial(o.material,rec,detail);}});
+    model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;if(rec.appearance){o.material=crowdAppearanceR12.material(o.material,rec,o);crowdAppearanceR12.ageGeometry(o,rec.appearance);}else o.material=clothingMaterial(o.material,rec,detail);}});
     let mixer=null,clip=a.animations.find(x=>/^walk$/i.test(x.name))||a.animations.find(x=>/walk/i.test(x.name));
     if(clip){mixer=new T.AnimationMixer(model);mixer.clipAction(clip).play();}
     const head=model.getObjectByName('Head'),spine=model.getObjectByName('Spine02'),arm=model.getObjectByName('RightArm'),forearm=model.getObjectByName('RightForeArm');
-    const shadeMesh=shadow(g,0,0,.57*rec.w,.38,.009);shadeMesh.castShadow=false;
+    const shadeMesh=shadow(g,0,0,.57*rec.w*(rec.h/1.7),.38*(rec.h/1.7),.009);shadeMesh.castShadow=false;
     g.visible=false;scene.add(g);
     const n={g,model,mixer,clip,head,spine,arm,forearm,detail,lite,h:rec.h,variant:rec.variant,phase:rec.offset*.65,heading:0,lastX:null,lastS:null,rest:null};
-    crowdMotionR10.capture(n);n.stride=crowdMotionR10.stride(n,rec.h,rec.kind+(lite?'-lite':'-near'));return n;
+    if(rec.appearance)crowdAppearanceR12.accessories(n,rec);crowdMotionR10.capture(n);n.stride=crowdMotionR10.stride(n,rec.h,rec.kind+(lite?'-lite':'-near'));return n;
   }
   function sample(rec,time){
     const path=rec.path,total=path.reduce((sum,p)=>sum+p.time,0),repeat=Math.floor((time+rec.offset)/total);
@@ -298,6 +303,11 @@ const gionCrowd=(()=>{
       sphere.center.set(x,.97,-s);if(frustum.intersectsSphere(sphere)){stats.visible++;if(moving)stats.visibleMoving++;else if(gesturing)stats.visibleGesturing++;else stats.visibleStatic++;}
     }
     for(let i=0;i<chosen.length;i++)for(let j=i+1;j<chosen.length;j++){const a=chosen[i].node,b=chosen[j].node;if(!a?.g.visible||!b?.g.visible)continue;if(Math.hypot(a.g.position.x-b.g.position.x,a.g.position.z-b.g.position.z)<.34)stats.overlaps++;}
+    const activePeople=people.filter(r=>r.node?.g.visible);
+    Object.assign(stats,crowdAppearanceR12.stats(activePeople));
+    const inView=activePeople.filter(r=>{sphere.center.set(r.node.g.position.x,r.h*.55,r.node.g.position.z);return frustum.intersectsSphere(sphere);});
+    stats.visibleAppearances=new Set(inView.map(r=>r.appearance?.id)).size;stats.visibleIndividualLooks=new Set(inView.map(r=>r.appearance?.lookID)).size;
+    stats.visibleWardrobeCombos=new Set(inView.map(r=>{const p=r.appearance;return [p.kind,p.top,p.bottom,p.pattern,p.hair,p.accent,p.trim].join('/');})).size;
     stats.total=stats.walkers;stats.ready=models.size===3&&liteModels.size===3;stats.staticRatio=stats.walkers?stats.static/stats.walkers:0;
   }
   return {update,stats,people,registerClerk,preloadShared:load,sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};

@@ -387,7 +387,8 @@ const gionPilot = (() => {
     rec.nearRevision=photoAtlas2?2:1;
     // A modest emissive entry lamp and physical, double-sided shop sign,
     // independent of the baked and authored building texture.
-    sign(rec,target);
+    // The street-life layer has its own distinct projecting plaques.
+    // Do not draw a generic second sign in front of R12 custom storefronts.
     gionShopLife.decorate(rec,target);
     rec.near=target;shopPosition(rec,target);
   }
@@ -567,7 +568,7 @@ const gionPilot = (() => {
     state.photoShops=shops.filter(s=>s.active==='near'&&s.nearPhoto||s.active==='far'&&s.farPhoto).length;
     for(const m of [facadeMat,photoMat2])if(m)m.emissiveIntensity=currentAtmos==='dusk'?.24:currentAtmos==='rain'?.14:.095;
     const good=[...loaded.keys()].filter(k=>!k.endsWith('-hi')).length+[...baked.values()].filter(a=>a.ready).length+(ground?1:0)+(facadeAtlas?1:0)+(photoAtlas2?1:0)+(leafAtlas?1:0)+(skylineTexture?1:0)+visitorMaps.size;
-    state.ready=(!enabled||good===23)&&gionCrowd.stats.ready&&gionShopLife.state.ready;
+    state.ready=(!enabled||good===23)&&gionCrowd.stats.ready&&gionShopLife.state.ready&&!!gionShopLife.state.r12AtlasReady;
     const badge=document.getElementById('gionPilotStatus');
     if(badge){
       const here=!!(cam&&cam.position.z<-135&&cam.position.z>-240&&abs(cam.position.x)<22);

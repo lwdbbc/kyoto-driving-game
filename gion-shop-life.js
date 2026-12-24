@@ -56,6 +56,7 @@ const gionShopLife=(()=>{
     }
     load('merchant-display.webp',backing);
     load('shop-interior-life.webp',interior);
+    startVaried();
   }
   // Per-cell UVs are baked into dedicated geometries; never mutate the
   // shared plane geometry used by road markings or the rest of the game.
@@ -401,9 +402,343 @@ const gionShopLife=(()=>{
     finishGroup(streetLayer,false);streetLayer.visible=false;
     finishGroup(spillLayer,false);spillLayer.visible=false;
   }
+  // R12: one custom photographed ground-floor elevation per registered
+  // shop (16/16), not eight recolored versions of the same cabinet.
+  // The photo atlas is orthographic and opaque. Timber jambs, sill,
+  // signs, awnings, products and door-side fixtures sit at actual depth.
+  // All static meshes are batched by shared materials across the street.
+  const varied=[
+    ['茶寮 月庵','TSUKI CHAYA','tea',0x385646,0xc9b58a,'vertical','serif','noren','tea','planter','warm',0],
+    ['京菓子 花乃','HANA WAGASHI','sweets',0x9d473c,0xf4e2ce,'wide','serif','noren','display','box','warm',6],
+    ['陶房 青窯','AO KILN','pottery',0x244668,0xe1ddd0,'round','serif','none','display','pottery','neutral',1],
+    ['染織 藍花','AI TEXTILES','textile',0x294661,0xd5d5c5,'wide','serif','noren','fabric','rack','neutral',3],
+    ['珈琲 山吹','YAMABUKI','cafe',0x655039,0xeadac0,'round','sans-serif','canvas','cafe','bike','honey',0],
+    ['東山古書房','HIGASHI BOOKS','books',0x386b68,0xede2c9,'vertical','serif','none','books','bookstand','neutral',3],
+    ['旅館 こもれび','KOMOREBI INN','inn',0x514d47,0xf2e4c8,'square','serif','short','lattice','bonsai','honey',0],
+    ['麺屋 八坂','YASAKA RAMEN','ramen',0xa33f2e,0xffead0,'wide','sans-serif','noren','ramen','menu','warm',2],
+    ['花屋 こはる','KOHARU FLOWERS','florist',0x61795e,0xf0e8d5,'round','serif','canvas','floral','flowers','neutral',3],
+    ['伏見酒舗','FUSHIMI SAKE','sake',0x6d3c26,0xf6e4bd,'vertical','serif','short','display','barrels','honey',7],
+    ['京の小物 蓮','REN CRAFTS','lacquer',0xa35d37,0xffe8c9,'square','serif','noren','craft','pottery','warm',4],
+    ['パン工房 麦','MUGI BAKERY','bakery',0xbd9f6e,0x3e3125,'wide','sans-serif','canvas','display','menu','honey',6],
+    ['和紙 文乃','FUMINO PAPER','paper',0x596775,0xf7e8cd,'vertical','serif','short','paper','bookstand','neutral',3],
+    ['喫茶 青葉','AOBA KISSA','cafe',0x375743,0xf1dfad,'square','sans-serif','none','cafe','bike','warm',0],
+    ['京漬物 山里','YAMAZATO','pickle',0x63744b,0xf3e5c7,'wide','serif','noren','display','crates','honey',7],
+    ['絹乃 着物','KINU KIMONO','kimono',0x96784b,0xffffe8,'round','serif','short','fabric','bonsai','neutral',3]
+  ].map((a,id)=>({id,name:a[0],roman:a[1],goods:a[2],color:a[3],ink:a[4],sign:a[5],font:a[6],cover:a[7],layout:a[8],prop:a[9],light:a[10],old:a[11]}));
+  const placements={left:[6,2,7,3,0,10,5,14],right:[4,1,9,8,15,11,12,13]};
+  // Entry center and visible display area are based on the actual
+  // photographed elevation, so projecting props never block a door.
+  // Coordinate is normalized about the center of each ground-floor bay.
+  const categoryJP=['茶寮','和菓子','京焼 陶器','染織','珈琲','古書房','旅館','麺処','花屋','地酒','京の工芸','パン工房','和紙 文具','喫茶','京漬物','着物'];
+  const categoryEN=['TEA ROOM','WAGASHI','CERAMICS','TEXTILES','COFFEE','BOOKS','RYOKAN','RAMEN','FLOWERS','SAKE','CRAFTS','BAKERY','WASHI','KISSATEN','PICKLES','KIMONO'];
+  const doorCenters=[-.13,-.19,.18,-.10,.36,.03,-.07,-.15,.21,.31,.15,.32,.17,.33,.25,-.34];
+  const r12={ready:false,active:false,error:false};
+  let frontTexture=null,frontMats=null,r12Sign=null,r12Cover=null,r12Stock=new Map(),r12Layer=null,r12Spill=null,r12Palette=null;
+  const hex=n=>'#'+n.toString(16).padStart(6,'0');
+  function startVaried(){
+    new T.TextureLoader().loadAsync('./assets/gion/shopfronts-r12.webp?v=1').then(t=>{
+      t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+      frontTexture=t;
+      frontMats={};
+      for(const [key,color] of [['warm',0xffe7d5],['honey',0xffe5c0],['neutral',0xf0f4ff]])
+        frontMats[key]=materialStd(0xffffff,.88,{map:t,emissiveMap:t,emissive:color,emissiveIntensity:.085});
+      r12.ready=true;state.r12AtlasReady=true;weather='';renderer.shadowMap.needsUpdate=true;
+    }).catch(e=>{r12.error=true;state.r12AtlasError=true;state.errors++;console.warn('R12 shop atlas fallback',e);});
+  }
+  function frontPatch(g,s,x0,x1,v0,v1,w,h,z){
+    const m=grid(g,frontMats[s.light],1,1,(u,v)=>[(x0+(x1-x0)*u-.5)*w,.17+h*(v0+(v1-v0)*v),z]);
+    const uv=m.geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++){
+      const u=x0+(x1-x0)*uv.getX(i),v=v0+(v1-v0)*uv.getY(i);
+      uv.setXY(i,(s.id%4+.006+.988*u)/4,(3-Math.floor(s.id/4)+.006+.988*v)/4);
+    }
+    uv.needsUpdate=true;return m;
+  }
+  function coverPattern(a,p,s,x,y,w,h){
+    a.save();a.beginPath();a.rect(x,y,w,h);a.clip();
+    a.fillStyle=hex(s.color);a.fillRect(x,y,w,h);
+    a.strokeStyle='rgba(245,239,218,.36)';a.lineWidth=2;
+    if(p%4===0){ // seigaiha wave pattern
+      for(let i=-1;i<11;i++)for(let j=-1;j<8;j++){a.beginPath();a.arc(x+(i+(j%2)*.5)*w/8,y+j*h/6,w/15,Math.PI,Math.PI*2);a.stroke();}
+    }else if(p%4===1){ // fine hemp diamonds
+      for(let i=0;i<12;i++)for(let j=0;j<8;j++){
+        let xx=x+i*w/11,yy=y+j*h/7;a.beginPath();a.moveTo(xx-w/22,yy);a.lineTo(xx,yy-h/14);a.lineTo(xx+w/22,yy);a.lineTo(xx,yy+h/14);a.closePath();a.stroke();
+      }
+    }else if(p%4===2){ // navy pinstripe
+      for(let i=1;i<20;i++){a.beginPath();a.moveTo(x+i*w/20,y);a.lineTo(x+i*w/20,y+h);a.stroke();}
+    }else{ // checker edge, plain center
+      for(let i=0;i<10;i+=2)for(let j=0;j<2;j++){a.fillStyle='rgba(245,230,196,.26)';a.fillRect(x+(i+j)*w/10,y+j*h/8,w/10,h/8);}
+    }
+    a.fillStyle='rgba(0,0,0,.11)';for(let i=0;i<256;i+=5)a.fillRect(x,y+i*h/256,w,.75);
+    a.restore();
+  }
+  function variedLabelAtlas(cover=false){
+    const map=texture(canvas(1024,1024,(a,w,h)=>{
+      for(const s of varied){
+        const x=s.id%4*256,y=Math.floor(s.id/4)*256;
+        if(cover){
+          coverPattern(a,s.id,s,x,y,256,256);
+          // Tiny centered crest, not another huge logo strip.
+          a.fillStyle=hex(s.ink);a.textAlign='center';a.font='bold 70px serif';
+          a.fillText(categoryJP[s.id].replace(/ .*/,'').slice(0,2),x+128,y+143,105);
+          continue;
+        }
+        a.save();a.translate(x+128,y+128);
+        a.fillStyle=hex(s.color);
+        a.beginPath();
+        if(s.sign==='round')a.arc(0,0,115,0,Math.PI*2);
+        else a.rect(-120,-120,240,240);
+        a.fill();
+        a.lineWidth=s.id%3===0?3:6;a.strokeStyle=hex(s.ink);
+        a.beginPath();
+        if(s.sign==='round')a.arc(0,0,106,0,Math.PI*2);
+        else a.rect(-109,-109,218,218);
+        a.stroke();a.fillStyle=hex(s.ink);
+        a.textAlign='center';a.textBaseline='middle';
+        if(s.sign==='vertical'){
+          const chars=categoryJP[s.id].replaceAll(' ','').slice(0,5);
+          a.font='bold 35px '+s.font;
+          for(let i=0;i<chars.length;i++)a.fillText(chars[i],0,-85+i*38,78);
+          a.font='bold 18px sans-serif';a.fillText(categoryEN[s.id],0,91,190);
+        }else{
+          a.font=(s.id%2?'':'bold ')+'45px '+s.font;a.fillText(categoryJP[s.id],0,-20,205);
+          a.font='bold 25px sans-serif';a.fillText(categoryEN[s.id],0,45,190);
+          if(s.sign==='round'){a.lineWidth=2;a.beginPath();a.moveTo(-45,-65);a.lineTo(45,-65);a.stroke();}
+        }
+        a.restore();
+      }
+    }));
+    return materialStd(0xffffff,.84,{map,emissiveMap:map,emissive:0xffe7c0,emissiveIntensity:.08,...(!cover?{alphaTest:.45}:{} )});
+  }
+  function r12Materials(){
+    if(r12Palette)return;
+    r12Palette={
+      edgeDark:materialStd(0x3e3026,.86),edgeLight:materialStd(0x97765a,.83),edgeGreen:materialStd(0x43544a,.83),
+      edgePaint:materialStd(0xd0b59b,.95),edgeBlack:materialStd(0x2b2b29,.79),
+      bronze:materialStd(0x86704a,.53,{metalness:.28}),steel:materialStd(0x404b4a,.5,{metalness:.3}),
+      coldLamp:materialStd(0xe7e5d6,.63,{emissive:0xfff0d8,emissiveIntensity:.16}),
+      amberLamp:materialStd(0xe4ae6d,.67,{emissive:0xffb963,emissiveIntensity:.16}),
+      paleLamp:materialStd(0xf1d5a2,.6,{emissive:0xffdbad,emissiveIntensity:.16})
+    };
+    r12Sign=variedLabelAtlas();r12Cover=variedLabelAtlas(true);
+  }
+  function r12Lantern(g,s,x,y,z,style){
+    const m=r12Palette[s.light==='neutral'?'coldLamp':s.light==='warm'?'amberLamp':'paleLamp'];
+    if(style==='box'){
+      box(g,r12Palette.edgeDark,x,y+.016,z,.25,.43,.27);
+      for(const d of [-1,1])box(g,m,x+d*.126,y,z,.017,.33,.22);
+      box(g,m,x,y,z+.139,.205,.33,.016);
+    }else{
+      const lamp=mesh(g,lathe('r12-chochin',[[0,-.20],[.08,-.19],[.13,-.14],[.155,-.065],[.155,.065],[.13,.14],[.08,.19],[0,.20]]),s.id===7?lanternMat(true):m,x,y,z);
+      if(style==='tall')lamp.scale.y=1.4;
+      else if(style==='wide')lamp.scale.set(1.3,.74,1.3);
+      rod(g,r12Palette.edgeDark,[x,y+.2,z],[x,y+.40,z],.008,.008,5);
+    }
+    rod(g,r12Palette.edgeDark,[x,y+.4,z-.30],[x,y+.4,z],.015,.015,6);
+  }
+  function variedSign(g,s,w){
+    const x=(s.id%3===0?-.40:.39)*w,z=1.67;
+    const h=s.sign==='vertical'?1.30:s.sign==='wide'?.55:s.sign==='square'?.68:.64;
+    const q=s.sign==='vertical'?.46:s.sign==='wide'?.89:s.sign==='square'?.64:.64;
+    const y=s.sign==='vertical'?3.13:2.81+(s.id%3)*.17;
+    const mat=s.id%2?r12Palette.edgeDark:r12Palette.bronze;
+    rod(g,mat,[x,y+h*.5+.09,1.05],[x,y+h*.5+.09,z+q*.50],.022,.022,6);
+    if(s.sign==='round'){
+      // A real sign body, not the rectangle outside the alpha-masked face.
+      rod(g,mat,[x-.034,y,z],[x+.034,y,z],q*.51,q*.51,16);
+    }else box(g,mat,x,y,z,.060,h+.025,q+.025);
+    for(const d of [-1,1]){
+      const p=atlasPlane(g,r12Sign,x+d*.037,y,z,q,h,s.id,4,4);p.rotation.y=d*Math.PI/2;
+    }
+  }
+  function variedCover(g,s,w){
+    if(s.cover==='none')return;
+    const x=doorCenters[s.id]*w;
+    if(s.cover==='canvas'){
+      const width=s.id===11?w*.70:w*.45;
+      // Real shallow pitched canvas, with its scalloped front hem.
+      const awningX=(s.id===8?-.14:s.id===11?-.10:s.id===4?-.12:0)*w;
+      const m=atlasPlane(g,r12Cover,awningX,2.95,1.40,width,.66,s.id,4,4);m.rotation.x=-Math.PI*.38;
+      atlasPlane(g,r12Cover,awningX,2.73,1.70,width,.12,s.id,4,4);
+      for(const d of [-1,1])rod(g,r12Palette.steel,[awningX+d*width*.47,2.96,1.15],[awningX+d*width*.47,2.72,1.70],.018,.018,5);
+    }else{
+      const width=s.cover==='short'?1.53:(s.id===3?2.25:1.75),h=s.cover==='short'?.39:.56,n=s.id===3?4:3;
+      for(let j=0;j<n;j++){
+        const geom=new T.PlaneGeometry(1,1,3,1),uv=geom.attributes.uv,pos=geom.attributes.position;
+        for(let k=0;k<uv.count;k++){
+          const u=uv.getX(k),v=uv.getY(k);
+          uv.setXY(k,(s.id%4+.014+.972*(j+u)/n)/4,(3-Math.floor(s.id/4)+.014+.972*v)/4);
+          pos.setZ(k,.021*Math.sin(u*2*Math.PI));
+        }
+        const m=mesh(g,geom,r12Cover,x+(j-(n-1)*.5)*width/n,2.22+(s.id%2)*.15,1.33);m.scale.set(width/n-.026,h,1);
+      }
+      rod(g,r12Palette.edgeDark,[x-width*.51,2.22+(s.id%2)*.15+h*.51,1.33],[x+width*.51,2.22+(s.id%2)*.15+h*.51,1.33],.021,.021,6);
+    }
+  }
+  function variedPlants(g,s,x,z,kind){
+    const mat=kind==='bonsai'?mats.ochreCeramic:mats.cream,hh=kind==='bonsai'?.24:.38;
+    const c=mesh(g,lathe('r12-planter',[[0,0],[.16,0],[.17,.07],[.23,.28],[.23,.31],[.20,.31],[.18,.27],[0,.23]]),mat,x,.17,z);c.scale.set(1,hh/.31,1);
+    if(kind==='bonsai'){
+      rod(g,mats.stem,[x,.17+hh,z],[x-.045,.17+hh+.46,z],.043,.020,7);
+      for(let j=0;j<4;j++)oval(g,j%2?mats.leaf:mats.leaf2,x+Math.cos(j*1.8)*.17,.17+hh+.2+j*.09,z+Math.sin(j*1.8)*.09,.19,.076,.14,0,0,7);
+    }else for(let j=0;j<7;j++){
+      const xx=x+Math.sin(j*2.3)*.19,zz=z+Math.cos(j*2.3)*.15,h=.20+.085*(j%3);
+      rod(g,mats.stem,[x,.17+hh,z],[xx,.17+hh+h,zz],.009,.005,5);
+      oval(g,j%2?mats.leaf:mats.leaf2,xx,.17+hh+h*.70,zz,.10,.029,.053,0,.40,6);
+      if(kind==='flowers'||j%3===0)oval(g,j%2?mats.pinkFlower:mats.flower,xx,.17+hh+h,zz,.045,.037,.043,0,0,7);
+    }
+  }
+  function variedBike(g,x,z){
+    // Roadside commuter bicycle parked parallel to storefront. Tire
+    // silhouettes and triangle frame, no large mesh drawcall overhead.
+    const b=group(g,x,.16,z,-.07),m=r12Palette.steel;
+    for(const u of [-.44,.44]){
+      ring(b,mats.dark,u,.29,0,.27,.022,0,0,14);
+      ring(b,m,u,.29,0,.23,.005,0,0,12);
+      for(let j=0;j<6;j++){const a=j*Math.PI/3;rod(b,m,[u,.29,0],[u+.22*Math.cos(a),.29+.22*Math.sin(a),0],.004,.004,4)}
+    }
+    for(const [a,c] of [[[-.44,.29,0],[-.14,.68,0]],[[-.14,.68,0],[.31,.61,0]],[[-.14,.68,0],[.04,.29,0]],[[-.44,.29,0],[.04,.29,0]],[[.04,.29,0],[.31,.61,0]],[[.31,.61,0],[.44,.29,0]],[[.31,.61,0],[.25,.82,0]]])rod(b,r12Palette.edgeGreen,a,c,.017,.017,6);
+    box(b,mats.dark,-.16,.73,0,.18,.052,.12);rod(b,m,[.25,.82,-.16],[.25,.82,.16],.014,.014,6);
+    box(b,mats.lightWood,.37,.71,.02,.20,.22,.26);
+  }
+  function variedProps(g,s,w){
+    const x=(doorCenters[s.id]>0?-.42:.42)*w,z=1.42,prop=s.prop;
+    if(prop==='bike')variedBike(g,Math.sign(x)*w*.31,1.52);
+    else if(prop==='planter'||prop==='bonsai')variedPlants(g,s,x,z,prop);
+    else if(prop==='flowers'){variedPlants(g,s,x,z,'flowers');variedPlants(g,s,x-Math.sign(x)*.52,z,'flowers');}
+    else if(prop==='pottery'){jar(g,mats.ochreCeramic,x,.17,z,1.75);jar(g,mats.blueCeramic,x-Math.sign(x)*.36,.17,z,1.35);}
+    else if(prop==='barrels'){
+      for(let j=0;j<2;j++){const xx=x-Math.sign(x)*j*.49;const m=mesh(g,lathe('r12-barrel',[[0,0],[.19,0],[.23,.15],[.23,.31],[.19,.38],[0,.38]]),mats.lightWood,xx,.17,z);for(const y of [.25,.49])rod(g,mats.iron,[xx,y-.018,z],[xx,y+.018,z],.227,.227,12);}
+    }else if(prop==='crates'){
+      for(let j=0;j<2;j++){const xx=x-Math.sign(x)*j*.39;box(g,mats.lightWood,xx,.32,z,.36,.30,.29);box(g,mats.dark,xx,.48,z,.32,.025,.25);for(let k=0;k<4;k++)oval(g,k%2?mats.leaf:mats.pastry,xx-.105+k*.065,.51,z,.05,.052,.054,0,0,6);}
+    }else if(prop==='bookstand'){
+      box(g,mats.lightWood,x,.60,z,.51,.055,.40,0,.14);
+      for(const d of [-1,1])box(g,mats.wood,x+d*.18,.37,z,.035,.46,.32);
+      for(let j=0;j<5;j++)box(g,[mats.creamCloth,mats.navyCloth,mats.rustCloth][j%3],x+(j-2)*.092,.70,z+.02,.075,.16,.115,0,-.2);
+    }else if(prop==='rack'){
+      for(const d of [-1,1])rod(g,mats.wood,[x+d*.33,.19,z],[x+d*.33,1.35,z],.024,.024,6);
+      rod(g,mats.wood,[x-.36,1.33,z],[x+.36,1.33,z],.025,.025,6);
+      for(let j=0;j<3;j++)box(g,[mats.creamCloth,mats.navyCloth,mats.rustCloth][j],x-.20+j*.20,.88,z,.16,.75,.055);
+    }else if(prop==='box')planter(g,s.id,x-.12,z);
+    else if(prop==='menu')menuBoard(g,s.old,x-.13,1.47);
+  }
+  function variedProduct(g,s,w,y,z,row){
+    const n=s.goods==='textile'||s.goods==='kimono'?5:4;
+    for(let i=0;i<n;i++){
+      const x=(i-(n-1)/2)*w/n,ss=.85+(i%3)*.09,m=[mats.navyCloth,mats.creamCloth,mats.rustCloth][(i+row)%3];
+      switch(s.goods){
+        case 'tea':teaTin(g,x,y,z,(i+row)%3,ss);break;
+        case 'sweets':case 'bakery':box(g,mats.wood,x,y+.012,z,.19,.024,.18);oval(g,[mats.pastry,mats.pinkPastry,mats.whitePastry][(i+row)%3],x,y+.06,z,.065,.055,.061,0,0,8);break;
+        case 'pottery':case 'lacquer':(row%2?jar:bowl)(g,[mats.cream,mats.blueCeramic,mats.ochreCeramic][i%3],x,y,z,ss);break;
+        case 'textile':case 'kimono':for(let j=0;j<3;j++)box(g,[m,mats.creamCloth][j%2],x,y+.022+j*.045,z,.18,.037,.18);break;
+        case 'cafe':bowl(g,i%2?mats.blueCeramic:mats.cream,x,y,z,.70);if(i%2)jar(g,mats.brownBottle,x,y,z+.065,.75);break;
+        case 'books':case 'paper':for(let k=0;k<2;k++)box(g,k?m:mats.creamCloth,x-.04+k*.085,y+.095,z,.074,.19+.018*(i%2),.13);break;
+        case 'florist':jar(g,mats.cream,x,y,z,.58);rod(g,mats.stem,[x,y+.13,z],[x+.03,y+.29,z],.012,.009,5);oval(g,i%2?mats.pinkFlower:mats.flower,x+.03,y+.30,z,.055,.034,.045,0,0,7);break;
+        case 'sake':bottle(g,i%2?mats.brownBottle:mats.greenBottle,x,y,z,ss);break;
+        case 'ramen':bowl(g,mats.cream,x,y,z,1);rod(g,mats.pastry,[x,y+.065,z],[x,y+.069,z],.075,.075,10);break;
+        case 'pickle':jar(g,i%2?mats.blueCeramic:mats.ochreCeramic,x,y,z,.8);break;
+        case 'inn':jar(g,mats.cream,x,y,z,.7);break;
+      }
+    }
+  }
+  function variedNearStock(rec,s){
+    const g=group(scene,rec.x,0,rec.z,rec.angle);g.name='gion-r12-near-stock-'+s.id;
+    const x=(doorCenters[s.id]>0?-.24:.24)*rec.w,w=rec.w*.27;
+    // Match the product family but keep floor-to-waist shelf quantities
+    // conservative. Upper store photo and display remain readable.
+    if(s.layout==='lattice')return g;
+    const rows=s.layout==='cafe'?[.70]:s.layout==='fabric'?[.58,.96]:[.61,1.05];
+    for(const [i,y] of rows.entries()){
+      box(g,s.id%3===0?r12Palette.edgeLight:r12Palette.edgeDark,x,y-.035,1.32,w-.24,.05,.22);
+      const p=group(g,x,0,0);variedProduct(p,s,w-.36,y,1.42,i);
+    }
+    finishGroup(g,false);g.visible=false;return g;
+  }
+  function buildVariedStreet(){
+    if(!r12.ready||r12Layer||!registered.length)return;
+    r12Materials();
+    r12Layer=group(scene);r12Layer.name='gion-r12-16-distinct-fronts';
+    r12Spill=group(scene);r12Spill.name='gion-r12-shop-spill';
+    const records=[];
+    for(const rec of registered){
+      const j=Math.max(0,Math.min(7,Math.round((-rec.z-164.76)/7.79)));
+      const s=varied[placements[rec.x<0?'left':'right'][j]],w=rec.w-.14,h=3.12;
+      const bay=group(r12Layer,rec.x,0,rec.z,rec.angle);
+      const edge=[r12Palette.edgeDark,r12Palette.edgeLight,r12Palette.edgeGreen,r12Palette.edgePaint,r12Palette.edgeBlack][s.id%5];
+      // Texture contains the unique full shop design. The middle region
+      // is physically recessed between projecting left/right shop bays.
+      // A low-profile 3D wood frame wraps it, rather than obvious cubes.
+      const a=Math.max(.06,doorCenters[s.id]+.35),b=Math.min(.94,doorCenters[s.id]+.65);
+      for(const [x0,x1,z] of [[0,a,1.16],[a,b,1.10],[b,1,1.18]])frontPatch(bay,s,x0,x1,0,1,w,h,z);
+      for(const d of [-1,1]){
+        box(bay,edge,d*(w*.5-.04),.17+h*.5,1.115,.075,h,.16);
+        box(bay,edge,d*(w*.5-.10),.27,1.22,.20,.20,.16);
+      }
+      box(bay,edge,(a-.5)*w,.17+h*.5,1.14,.047,h-.08,.12);
+      box(bay,edge,(b-.5)*w,.17+h*.5,1.14,.047,h-.08,.13);
+      box(bay,edge,0,.20,1.20,w,.085,.24);
+      box(bay,edge,0,3.28,1.16,w+.01,.10,.23);
+      if(s.layout==='display'||s.layout==='books'||s.layout==='craft')box(bay,edge,w*(doorCenters[s.id]>0?-.23:.23),.56,1.25,w*.36,.06,.21);
+      if(s.layout==='lattice')for(let j=0;j<6;j++)box(bay,edge,w*.10+j*.075*w,1.53,1.20,.035,2.28,.045);
+      if(s.layout==='cafe')box(bay,edge,w*.22,1.37,1.22,.047,1.9,.053);
+      variedCover(bay,s,w);variedSign(bay,s,w);
+      if(s.id===7){for(let j=0;j<3;j++)r12Lantern(bay,s,-w*.33+j*.55,2.65,1.48,'wide');}
+      else if(s.id!==4&&s.id!==5&&s.id!==11&&s.id!==13)r12Lantern(bay,s,w*.17,2.58,1.38,s.id%3===0?'box':'tall');
+      variedProps(bay,s,w);
+      const spillBay=group(r12Spill,rec.x,0,rec.z,rec.angle);floor(spillBay,mats.lightSpill,.12,.178,1.93,w*.69,1.72);
+      records.push({rec,s});r12Stock.set(rec,{s,node:null});
+    }
+    finishGroup(r12Layer,false);finishGroup(r12Spill,false);r12Layer.visible=false;r12Spill.visible=false;
+    state.shopTypeCount=new Set(records.map(r=>r.s.goods)).size;
+    state.uniqueFacadeCount=new Set(records.map(r=>r.s.id)).size;
+    state.signForms=new Set(records.map(r=>r.s.sign)).size;
+    state.shopDescriptions=records.map(({rec,s})=>({x:rec.x,z:rec.z,name:s.name,type:s.goods,front:s.id,sign:s.sign,lighting:s.light,fixture:s.prop,noren:s.cover}));
+    state.r12StaticMeshes=r12Layer.children.length;
+    state.fixtureTypes=new Set(records.map(r=>r.s.prop)).size;
+    state.coverTypes=new Set(records.map(r=>r.s.cover)).size;
+    state.lightingTypes=new Set(records.map(r=>r.s.light)).size;
+    // The old photo-backed layer has served as loading/error fallback.
+    // Release its baked geometry and dedicated sign textures once R12
+    // has been built successfully. Common stock/interior textures remain
+    // because the route-life module also references them.
+    for(const old of [streetLayer,spillLayer,...nearDisplays.values()])if(old){
+      old.parent?.remove(old);old.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
+    }
+    nearDisplays.clear();streetLayer=spillLayer=null;
+    for(const m of [signAtlas,clothAtlas])if(m){m.map?.dispose();m.dispose()}
+    signAtlas=clothAtlas=null;
+  }
+  function updateVariedStreet(active,cam){
+    if(!r12.ready)return false;
+    buildVariedStreet();if(!r12Layer)return false;
+    r12.active=!!(active&&cam&&cam.position.z<-87&&cam.position.z>-282);
+    r12Layer.visible=r12.active;r12Spill.visible=r12.active&&mats.lightSpill.opacity>.01;
+    if(streetLayer)streetLayer.visible=false;if(spillLayer)spillLayer.visible=false;
+    for(const g of nearDisplays.values())g.visible=false;
+    const nearest=r12.active?[...r12Stock].map(([rec,e])=>({rec,e,d:Math.hypot(rec.x-cam.position.x,rec.z-cam.position.z)})).filter(r=>r.d<22+(r.e.node?.visible?2:0)&&r.e.s.layout!=='lattice').sort((a,b)=>a.d-b.d).slice(0,qualityMode==='high'?4:2):[];
+    const chosen=new Set(nearest.map(a=>a.rec));let budget=1;
+    for(const [rec,e] of r12Stock){
+      if(!e.node&&chosen.has(rec)&&budget>0){e.node=variedNearStock(rec,e.s);budget--;}
+      if(e.node)e.node.visible=chosen.has(rec);
+    }
+    const now=typeof currentAtmos==='string'?currentAtmos:'day',dark=now==='dusk',sunset=now==='sunset';
+    const emi=dark?.38:sunset?.18:.065;
+    for(const k of Object.keys(frontMats))frontMats[k].emissiveIntensity=emi*(k==='neutral'?.8:k==='honey'?1.08:1);
+    r12Sign.emissiveIntensity=dark?.36:sunset?.19:.06;
+    for(const k of ['coldLamp','amberLamp','paleLamp'])r12Palette[k].emissiveIntensity=dark?1.25:sunset?.75:.12;
+    state.activeShops=state.litShops=r12.active?r12Stock.size:0;
+    state.displayCases=r12.active?[...r12Stock.values()].filter(e=>e.s.layout!=='lattice'&&e.s.layout!=='cafe').length:0;
+    state.interiorWindows=r12.active?[...r12Stock.values()].filter(e=>e.s.layout!=='lattice').length:0;
+    state.solidDisplays=[...r12Stock.values()].filter(e=>e.node?.visible).length;
+    state.lightPools=r12Spill.visible?r12Stock.size:0;
+    state.windowCustomers=0; // R10/R11 actual animated clerks remain in gionCrowd.
+    state.r12Active=r12.active;
+    return true;
+  }
+
   function update(active,cam){
-    if(active){artLoad();buildStreet();}
-    if(!mats||!streetLayer)return;
+    if(active){artLoad();if(!r12.ready)buildStreet();}
+    if(!mats)return;
     const now=typeof currentAtmos==='string'?currentAtmos:'day';
     if(now!==weather){
       weather=now;
@@ -411,10 +746,12 @@ const gionShopLife=(()=>{
       const em=night?.83:sunset?.56:rain?.30:.27;
       for(const m of [mats.backing,mats.interior])m.emissiveIntensity=em;
       for(const m of lanternMats)if(m)m.emissiveIntensity=night?2:sunset?1.24:rain?.7:.35;
-      for(const m of [signAtlas,clothAtlas])m.emissiveIntensity=night?.66:sunset?.34:.14;
+      for(const m of [signAtlas,clothAtlas])if(m)m.emissiveIntensity=night?.66:sunset?.34:.14;
       mats.warmBar.emissiveIntensity=night?2.1:sunset?1.23:.32;
       mats.lightSpill.opacity=night?.60:sunset?.36:rain?.18:0;
     }
+    if(updateVariedStreet(active,cam))return;
+    if(!streetLayer)return;
     streetLayer.visible=!!(active&&cam&&cam.position.z<-87&&cam.position.z>-282);
     spillLayer.visible=streetLayer.visible&&mats.lightSpill.opacity>.01;
     const near=[];

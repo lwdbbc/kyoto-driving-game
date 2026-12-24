@@ -1,0 +1,15 @@
+# R12 — Gion shopfront variation
+
+## Art and geometry
+The 63 m Gion demonstration segment registers eight shops on each side. R12 assigns every one of those 16 locations to a different photoreal ground-floor elevation, rather than repeating cabinet/noren modules. One 2048×1024 WebP atlas (530,976 bytes) packs sixteen 512×256 source tiles from two original generated eight-panel reference sheets. All tiles are new for R12. No photos of real-world businesses or people were downloaded. Each panel is a fictional stylized interpretation of a Kyoto shop rather than a literal street survey.
+
+The image generation prompts specified strict edge-aligned 2-column × 4-row contact sheets of front-orthographic, full-width, ground-floor Kyoto machiya frontages, each with a distinct layout, real materials, actual merchandise, soft practical light, no people, road, or upper storey. Sheet A: tea house, wagashi, pottery gallery, textile shop, coffee shop, bookshop, ryokan, ramen. Sheet B: florist, sake, crafts/lacquer, bakery, stationery, kissaten, pickled produce, kimono. Both sheets were visually inspected, trimmed 3px at tile edges, resized and packed into WebP quality 86.
+
+gion-shop-life.js: unique registration table, four sign silhouettes (vertical, wide, square, round), four awning/curtain conditions (long noren, short noren, canvas, none), eleven distinct fixture families, material/lighting variety and physically recessed facade sections. Three shared façade materials use the same map and varied emissive temperature, with actual lightweight product geometry only for the closest four shops in high and two in standard. Signs use a separate shared procedural atlas; their Japanese category lettering avoids contradictory invented brand identities. Product shelves and door-side furniture are placed on the display side rather than covering the visible entry. The full street static mesh layer is baked by material, eliminating per-prop draw calls. The old R8 overlay remains until the new atlas is decoded and its static mesh layer built. Old baked sign geometry and dedicated textures are then disposed. Standard and high share R12 commercial façades; eco keeps original fallback. No changes to R11 articulated head/body motion, vehicle, steering, controls or camera.
+
+gion-pilot.js: remove redundant generic projecting sign from the near art because the shop-life module has its own sign on all of its registered shops; R8 overlay supplies signs while R12 loads or fails. Readiness indication requires new atlas success.
+
+Diagnostics: gionShopLife.state.r12AtlasReady, r12Active, shopTypeCount (15 merchandise/use categories, two different café/coffee concepts), uniqueFacadeCount (16), signForms (4), fixtureTypes, coverTypes, lightingTypes, shopDescriptions (per-location record), r12StaticMeshes and solidDisplays.
+
+The image material increases world believability but is not an entirely modeled business interior. Physically recessed openings, sign structures, products and foreground furniture supply real depth; backplanes represent photographic interior displays. iPhone true-device visual and performance acceptance still required.
+

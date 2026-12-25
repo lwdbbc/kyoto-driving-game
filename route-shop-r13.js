@@ -238,7 +238,7 @@ const routeShopR13=(()=>{
   function update(atmos,cam,mode){
     {
       lastAtmos=atmos;
-      const value=.055+streetAtmosR15.brightness()*.28;
+      const value=.055+streetAtmosR15.brightness()*.66;
       for(const [name,m] of Object.entries(materials))for(const [k,x] of Object.entries(m))x.emissiveIntensity=value*(name==='river'?1.8:1)*(k==='neutral'?.8:k==='honey'?1.08:1);
       if(signMat)signMat.emissiveIntensity=value*.8;
     }

@@ -636,7 +636,7 @@ function render(audioTime) {
   if (typeof updateWipers === 'function') updateWipers(p.time);
   if (typeof updateBankWalkers === 'function') updateBankWalkers(p.time);
   if (typeof updateRiverBirds === 'function') updateRiverBirds(p.time);
-  if (typeof updateSunShadow === 'function') updateSunShadow(p, frames === 0);
+  if (typeof updateSunShadow === 'function') updateSunShadow(p, frames === 0 || (streetAtmosR15.stats.mix<1 && frames%12===0));
   updateHUD();
   soundMix(p, paused, external, audioTime);
   let cam = driverCam,
@@ -717,6 +717,7 @@ function render(audioTime) {
   trafficArt.update(qualityMode,cam);
   routeLife.update(qualityMode,cam,p);
   streetAtmosR15.update(qualityMode,cam);
+  nightR19.update(qualityMode,cam);
   cinematicArt.update(qualityMode);
   artStatus.update();
   cinema.draw(cam);
@@ -1071,14 +1072,14 @@ $('resume').onclick = () => {
   audioStart();
 };
 $('again').onclick = $('reset').onclick = () => {
-  if (typeof pickRandomAtmosphere === 'function') pickRandomAtmosphere(false);
+  if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
   newDrive();
 };
 if ($('impoundRestartBtn')) {
   $('impoundRestartBtn').onclick = () => {
     if (typeof hideImpoundUI === 'function') hideImpoundUI();
     if (typeof resetImpoundScene === 'function') resetImpoundScene();
-    if (typeof pickRandomAtmosphere === 'function') pickRandomAtmosphere(false);
+    if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
     newDrive();
   };
 }
@@ -1172,8 +1173,8 @@ for (const lot of forecourts) {
 }
 window.kyotoBoot?.setPhase('设置视口与场景');
 resize();
-if (typeof pickRandomAtmosphere === 'function') pickRandomAtmosphere(false);
-else if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
+if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
+
 window.kyotoBoot?.setPhase('初始化驾驶状态');
 reset();
 window.kyotoBoot?.setPhase('渲染首帧');

@@ -5,7 +5,7 @@ const streetAtmosR15=(()=>{
   const entries=[],ids=new WeakSet(),stats={registered:0,active:0,glow:0,steam:0,glass:0,curtains:0,props:0,poles:0,mix:1,errors:0};
   const clock={value:0},wind={value:1},viewer={value:new T.Vector3()};
   let glowTex,steamTex,routeCloth,glassMat,reflectMood='',phase=null,sharedLamp=null,openMap=null,mood='day',time=0;
-  const levels={day:.06,sunset:.48,dusk:1,rain:.39};
+  const levels={day:.06,sunset:.38,dusk:1,rain:.39};
   const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
   const mix=(a,b,t)=>a+(b-a)*t;
   const hash=(x,z)=>Math.abs(Math.sin(x*9.13+z*1.17)*14321.123)%1;
@@ -38,15 +38,25 @@ const streetAtmosR15=(()=>{
     for(const k of ['sunDir','deepCol','skyCol','zenithCol','fogCol','glintCol','lanternAmt'])prop(waterUniforms[k],'value');
     prop(sun,'color');prop(sun,'intensity');prop(hemi,'color');prop(hemi,'groundColor');prop(hemi,'intensity');prop(rimLight,'color');prop(rimLight,'intensity');
     prop(scene.fog,'color');prop(scene.fog,'density');prop(scene,'background');if(context)prop(renderer,'toneMappingExposure');
+    // R19: the ground, mountains, existing lamp meshes and headlights
+    // follow the same transition; never reset them before the fade.
+    prop(glowHaloMat,'opacity');prop(glowHaloMat,'color');prop(lit,'color');
+    prop(headBeamMat,'opacity');prop(headHaloMat,'opacity');prop(tailHaloMat,'opacity');
+    prop(teahouseFacadeMat,'emissiveIntensity');prop(airMotes?.mat,'opacity');prop(airMotes?.mat,'color');prop(airMotes?.mat,'size');
+    for(const m of ridgeMats)prop(m,'color');
+    for(const m of hillVistaMats)prop(m,'color');
+    for(const m of leaves)prop(m,'color');
+    prop(willowMat,'color');prop(sunOffset,'x');prop(sunOffset,'y');prop(sunOffset,'z');
     return refs;
   }
   function write(a,b,k){if(typeof a.v==='number')a.obj[a.key]=mix(a.v,b.v,k);else a.obj[a.key].copy(a.v).lerp(b.v,k);}
   function setMood(next,previous,before,animated){
     let from=brightness();mood=next;
-    if(!context||!animated||previous===next||!before){phase=null;stats.mix=1;return;}
+    if(!context||!animated||!before){phase=null;stats.mix=1;setEnvironmentMood(next);return;}
     const after=snapshot();if(before.length!==after.length){phase=null;return;}
-    phase={start:null,from,to:levels[next],before,after};stats.mix=0;
+    phase={start:null,from,to:levels[next],before,after,envChanged:false};stats.mix=0;
     for(let i=0;i<before.length;i++)write(before[i],after[i],0);
+    playerHeadBeams.visible=headBeamMat.opacity>.01;
   }
   function fraction(delay=0){
     if(!phase||phase.start===null)return phase?0:1;
@@ -57,6 +67,8 @@ const streetAtmosR15=(()=>{
     time=Number.isFinite(t)?t:0;clock.value=time;viewer.value.copy(cam.position);wind.value=mood==='rain'?1.48:1;
     if(phase){if(phase.start===null||time<phase.start)phase.start=time;
       const k=fraction();stats.mix=k;for(let i=0;i<phase.before.length;i++)write(phase.before[i],phase.after[i],k);
+      if(k>=.50&&!phase.envChanged){setEnvironmentMood(mood);phase.envChanged=true;}
+      playerHeadBeams.visible=headBeamMat.opacity>.01;
       if(time-phase.start>=9){phase=null;stats.mix=1;}
     }
   }
@@ -220,14 +232,14 @@ const streetAtmosR15=(()=>{
       .map(e=>({e,d:Math.hypot(e.rec.x-cam.position.x,e.rec.z-cam.position.z)})).sort((a,b)=>a.d-b.d).slice(0,mode==='high'?9:5);
     const chosen=new Set(candidates.map(c=>c.e));let budget=2;
     for(const e of entries)if(e.node)e.node.g.visible=chosen.has(e);
-    if(glassMat&&reflectMood!==mood){reflectMood=mood;glassMat.envMap=environment;glassMat.needsUpdate=true;}
+    if(glassMat&&reflectMood!==environment){reflectMood=environment;glassMat.envMap=environment;glassMat.needsUpdate=true;}
     for(const {e,d} of candidates){
       if(!e.node){if(budget<=0)continue;budget--;e.node=build(e);}
       const n=e.node;n.g.visible=true;stats.active++;
       const light=brightness(e.seed*2.6),fade=1-smooth((d-22)/17),a=light*fade;
       for(const h of n.halo){h.material.opacity=a*.98;h.visible=a>.025;if(h.visible)stats.glow++;}
       if(n.sign){n.sign.material.opacity=a*.52;n.sign.visible=a>.08;}
-      if(n.bar){n.bar.material.emissiveIntensity=.09+light*1.7;n.barGlow.material.opacity=a*.56;n.barGlow.visible=a>.05;}
+      if(n.bar){n.bar.material.emissiveIntensity=.09+light*2.1;n.barGlow.material.opacity=a*.56;n.barGlow.visible=a>.05;}
       if(n.open)n.open.material.emissiveIntensity=.08+light*.90;
       if(n.spill){n.spill.material.opacity=a*(mood==='rain'?.86:.48);n.spill.scale.set(mood==='rain'?2.18:2.35,mood==='rain'?3.2:2.55,1);n.spill.visible=a>.07;}
       if(n.glass){n.glass.visible=d<25;if(n.glass.visible)stats.glass++;}

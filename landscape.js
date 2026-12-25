@@ -34,7 +34,7 @@ const dome = mesh(
   vec3 c=mix(horizonCol,zenithCol,smoothstep(-.02,.58,pow(h,.68)));
   float s=max(0.,dot(v,normalize(sunDir)));
   // 太阳周边 Mie 暖光晕与柔和日轮
-  c+=sunCol*(.14*pow(s,5.)+.28*pow(s,40.)+.85*pow(s,350.))*(1.-nightAmt*.7);
+  c+=sunCol*(.14*pow(s,5.)+.28*pow(s,40.)+.85*pow(s,350.))*(1.-nightAmt*.90);
   // 暮蓝夜景：东山上空明月清辉与微闪星辰
   if(nightAmt>.05){
     vec3 moonDir=normalize(vec3(-.36,.34,-.86));
@@ -209,7 +209,13 @@ void main(){
   float lanternCols=pow(.5+.5*sin(w.x*.38+sin(w.z*.9+clock*1.4)*.35),4.0);
   float rippleSpark=smoothstep(.42,.78,a);
   vec3 warmRefl=vec3(1.0,.72,.32)*bankGlowZone*lanternCols*(.32+.68*rippleSpark)*lanternAmt*1.25;
-  base+=warmRefl;
+  // Stretched segmented reflections from the actual row of riverside tea houses.
+  float shore=abs(w.z+92.);
+  float column=pow(max(0.,.5+.5*cos(w.x*1.38+(w1-.5)*1.5)),12.);
+  float trail=smoothstep(17.,47.,shore)*smoothstep(59.,51.,shore);
+  float extent=smoothstep(11.,17.,abs(w.x))*smoothstep(69.,49.,abs(w.x));
+  float broken=smoothstep(.28,.82,w2*.54+w4*.46);
+  base+=warmRefl*.64+vec3(1.,.62,.23)*column*trail*extent*(.22+.78*broken)*lanternAmt*1.25;
   // 浅滩护岸石壁边缘轻柔水花与桥墩白浪波纹
   float shoreFoam=smoothstep(54.5,58.8,bankDist)*smoothstep(.52,.82,a)*.22;
   float pierRip=0.;
@@ -1255,8 +1261,8 @@ addLanternGlow(scene, -47, 5.5, -196, 13.5);
 addLanternGlow(scene, -47, 15.5, -197, 10.5);
 const ATMOS_PRESETS = {
   day: {
-    name: '晴日樱吹雪',
-    short: '晴樱',
+    name: '白天 · 晴日樱吹雪',
+    short: '白天',
     icon: '🌸',
     sunDir: [-0.62, 0.54, -0.56],
     sunOffset: [-48, 66, -40],
@@ -1280,31 +1286,31 @@ const ATMOS_PRESETS = {
     exposure: 1.07,
     ridgeTint: [0xffffff, 0xffffff, 0xffffff],
     leafTint: 0xffffff,
-    litCol: 0xffe6ab,
+    litCol: 0xb0a79a,
     moteCol: 0xffd6e2,
     moteSize: 0.27,
     moteOpacity: 0.64,
     beamOpacity: 0,
-    glowOpacity: 0.24,
+    glowOpacity: 0.0,
     wetRoad: false,
   },
   sunset: {
-    name: '黄昏红叶',
-    short: '秋夕',
+    name: '黄昏 · 夕照',
+    short: '黄昏',
     icon: '🍁',
     sunDir: [-0.76, 0.21, -0.61],
     sunOffset: [-86, 24, -69],
-    sunCol: 0xffd0a1,
-    sunInt: 2.68,
+    sunCol: 0xffbb7e,
+    sunInt: 1.95,
     hemiSky: 0xb9cee3,
     hemiGround: 0x756354,
-    hemiInt: 1.01,
+    hemiInt: 1.04,
     rimCol: 0xadbfdc,
     rimInt: 0.50,
-    zenith: 0x597da4,
-    horizon: 0xe3c1a2,
-    cloud: 0xf2d8be,
-    cloudShade: 0x8992a6,
+    zenith: 0x70598d,
+    horizon: 0xffad72,
+    cloud: 0xf2bea1,
+    cloudShade: 0x80618d,
     skySun: 0xffd39a,
     waterDeep: 0x34525f,
     waterSky: 0x9faab6,
@@ -1318,47 +1324,47 @@ const ATMOS_PRESETS = {
     moteCol: 0xea743b,
     moteSize: 0.3,
     moteOpacity: 0.38,
-    beamOpacity: 0.26,
-    glowOpacity: 0.58,
+    beamOpacity: 0.24,
+    glowOpacity: 0.41,
     wetRoad: false,
   },
   dusk: {
-    name: '暮蓝华灯',
-    short: '暮蓝',
+    name: '夜晚 · 华灯',
+    short: '夜晚',
     icon: '🏮',
-    sunDir: [-0.72, 0.09, -0.68],
-    sunOffset: [-81, 13, -77],
+    sunDir: [-0.36, 0.34, -0.86],
+    sunOffset: [-37, 35, -89],
     sunCol: 0xa9c2ed,
-    sunInt: 1.22,
-    hemiSky: 0x6b8ccc,
-    hemiGround: 0x363c4d,
-    hemiInt: 0.94,
+    sunInt: 0.42,
+    hemiSky: 0x94accf,
+    hemiGround: 0x79736d,
+    hemiInt: 1.18,
     rimCol: 0xffbe7d,
-    rimInt: 0.54,
-    zenith: 0x334c76,
-    horizon: 0x8894a9,
-    cloud: 0x8897bd,
-    cloudShade: 0x324066,
-    skySun: 0xee9e72,
-    waterDeep: 0x172f44,
-    waterSky: 0x455f8a,
-    waterGlint: 0xffcc88,
-    fog: 0x596681,
+    rimInt: 0.60,
+    zenith: 0x111a34,
+    horizon: 0x3a4e70,
+    cloud: 0x485c7e,
+    cloudShade: 0x1c2943,
+    skySun: 0x456d9b,
+    waterDeep: 0x0c2437,
+    waterSky: 0x344b68,
+    waterGlint: 0x9aaed3,
+    fog: 0x34445e,
     fogDensity: 0.0038,
-    exposure: 1.22,
-    ridgeTint: [0x4c5d87, 0x3b4a70, 0x2d3b59],
+    exposure: 1.18,
+    ridgeTint: [0x35435e, 0x26364c, 0x1c283e],
     leafTint: 0xa4b1cb,
     litCol: 0xffd87a,
     moteCol: 0xffe48f,
     moteSize: 0.23,
     moteOpacity: 0.72,
-    beamOpacity: 0.72,
-    glowOpacity: 0.68,
+    beamOpacity: 1.0,
+    glowOpacity: 0.86,
     wetRoad: false,
   },
   rain: {
     name: '京都细雨',
-    short: '烟雨',
+    short: '细雨',
     icon: '🌧',
     sunDir: [-0.48, 0.62, -0.52],
     sunOffset: [-45, 76, -34],
@@ -1404,7 +1410,7 @@ function applyAtmosphere(id, announce = false) {
   skyUniforms.cloudCol.value.setHex(cfg.cloud);
   skyUniforms.cloudShade.value.setHex(cfg.cloudShade);
   skyUniforms.sunCol.value.setHex(cfg.skySun);
-  if (skyUniforms.nightAmt) skyUniforms.nightAmt.value = currentAtmos === 'dusk' ? 1.0 : currentAtmos === 'sunset' ? 0.18 : 0.0;
+  if (skyUniforms.nightAmt) skyUniforms.nightAmt.value = currentAtmos === 'dusk' ? 1.0 : currentAtmos === 'sunset' ? 0.02 : 0.0;
 
   waterUniforms.sunDir.value.set(...cfg.sunDir).normalize();
   waterUniforms.deepCol.value.setHex(cfg.waterDeep);
@@ -1414,8 +1420,7 @@ function applyAtmosphere(id, announce = false) {
   waterUniforms.glintCol.value.setHex(cfg.waterGlint);
   if (waterUniforms.rainAmt) waterUniforms.rainAmt.value = currentAtmos === 'rain' ? 1.0 : 0.0;
   if (waterUniforms.lanternAmt)
-    waterUniforms.lanternAmt.value = currentAtmos === 'dusk' ? 1.15 : currentAtmos === 'sunset' ? 0.78 : currentAtmos === 'rain' ? 0.56 : 0.14;
-  if (typeof setEnvironmentMood === 'function') setEnvironmentMood(currentAtmos);
+    waterUniforms.lanternAmt.value = currentAtmos === 'dusk' ? 1.6 : currentAtmos === 'sunset' ? 0.65 : currentAtmos === 'rain' ? 0.56 : 0.03;
   if (typeof teahouseFacadeMat !== 'undefined' && teahouseFacadeMat?.emissiveIntensity !== undefined) {
     teahouseFacadeMat.emissiveIntensity =
       currentAtmos === 'dusk' ? 1.12 : currentAtmos === 'sunset' ? 0.72 : currentAtmos === 'rain' ? 0.64 : 0.36;
@@ -1456,7 +1461,7 @@ function applyAtmosphere(id, announce = false) {
       rm.needsUpdate = true;
     }
   }
-  streetAtmosR15.setMood(currentAtmos,previousAtmos,r15Before,announce);
+
   document.body.classList.toggle('weather-rain', currentAtmos === 'rain');
   if (rainFX) rainFX.lines.visible = currentAtmos === 'rain';
   if (airMotes) {
@@ -1466,13 +1471,16 @@ function applyAtmosphere(id, announce = false) {
   }
   if (typeof playerHeadBeams !== 'undefined' && typeof headBeamMat !== 'undefined') {
     headBeamMat.opacity = cfg.beamOpacity;
+    headHaloMat.opacity = currentAtmos==='day'?.12:currentAtmos==='sunset'?.44:.78;
+    tailHaloMat.opacity = currentAtmos==='day'?.22:currentAtmos==='sunset'?.45:.64;
     playerHeadBeams.visible = cfg.beamOpacity > 0.01;
   }
   if (typeof sunOffset !== 'undefined') {
     sunOffset.set(...cfg.sunOffset);
-    if (typeof updateSunShadow === 'function' && typeof state !== 'undefined' && state)
-      updateSunShadow(state, true);
   }
+  streetAtmosR15.setMood(currentAtmos,previousAtmos,r15Before,announce);
+  if (typeof updateSunShadow === 'function' && typeof state !== 'undefined' && state)
+    updateSunShadow(state, true);
   const ab = document.getElementById('atmosBtn');
   if (ab) {
     ab.lastElementChild.textContent = cfg.short;

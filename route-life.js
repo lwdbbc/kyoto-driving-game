@@ -335,11 +335,12 @@ const routeLife=(()=>{
     if(active){gionCrowd.preloadShared?.();gionShopLife.preloadShared?.();if(typeof routeShopR13!=='undefined')routeShopR13.start(shops);}
     if(typeof routeShopR13!=='undefined')routeShopR13.update(currentAtmos,cam,mode);
     materialize();
-    if(mats&&lastAtmos!==currentAtmos){lastAtmos=currentAtmos;
+    if(mats){lastAtmos=currentAtmos;
       const dusk=lastAtmos==='dusk',sunset=lastAtmos==='sunset';
-      mats.stock.emissiveIntensity=mats.interior.emissiveIntensity=dusk?.82:sunset?.53:.22;
-      mats.sign.emissiveIntensity=dusk?.48:sunset?.24:.10;
-      mats.light.emissiveIntensity=dusk?1.32:sunset?.83:.28;mats.red.emissiveIntensity=dusk?.75:sunset?.48:.12;
+      const level=streetAtmosR15.brightness();
+      mats.stock.emissiveIntensity=mats.interior.emissiveIntensity=.16+level*1.05;
+      mats.sign.emissiveIntensity=.07+level*.70;
+      mats.light.emissiveIntensity=.13+level*1.85;mats.red.emissiveIntensity=.08+level*.95;
     }
     // Zone-level lazy build (max 1 new zone per frame). Hide before entering
     // distant sections; no added all-map scene geometry or full-map NPCs.

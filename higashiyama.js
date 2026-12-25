@@ -469,8 +469,10 @@ function roadside(g, d0, d1, sign, style) {
     gardenSide(g, courtyards[(Math.floor(d / 10) + (sign === 1 ? 0 : 1)) % 2], d, sign, 1.55);
   }
   routeLife.registerSidewalk(d,sign,style);
-  if ((d0 / 10 + (sign > 0 ? 1 : 0)) % 3 === 0)
+  if ((d0 / 10 + (sign > 0 ? 1 : 0)) % 3 === 0) {
     lamp(g, -d, 0.109 + gradeY(d), -centerS(d) - sign * (roadSpan(d) + 0.505), 1.667, style === 'house');
+    nightR19.register(-d,gradeY(d)+.038,-centerS(d)-sign*(roadSpan(d)-1.8),4.4,3.0,0,incline(d));
+  }
 }
 function scenery(d, sign) {
   if (d > 859) return 'pine';

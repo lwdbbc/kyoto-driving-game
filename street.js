@@ -424,6 +424,7 @@ for (let side of [-1, 1]) {
     box(mark, 0x43342c, x, 5.25, -s, 0.62, 0.12, 0.62);
     box(mark, lit, x, 5.68, -s, 0.48, 0.78, 0.48);
     if (typeof addLanternGlow === 'function') addLanternGlow(scene, x, 5.68, -s, 2.25);
+    nightR19.register(x-side*2.5,.025,-s,5.8,10.8);
     for (let k of [-1, 1])
       for (let l of [-1, 1]) box(mark, 0x57443b, x + 0.24 * k, 5.68, 0.24 * l - s, 0.043, 0.82, 0.043);
     rod(mark, 0x483834, [x, 6.08, -s], [x, 6.4, -s], 0.56, 0.145, 4).rotation.y = PI / 4;
@@ -1056,6 +1057,8 @@ function streetAndon(g, x, z) {
     for (let cz of [-0.17, 0.17]) box(a, 0x38281e, cx, 0.84, cz, 0.045, 0.72, 0.045);
   rod(a, 0x363a3e, [0, 1.18, 0], [0, 1.38, 0], 0.38, 0.08, 4).rotation.y = PI / 4;
   if (typeof addLanternGlow === 'function') addLanternGlow(scene, x, 0.96, z, 1.75);
+  if(Math.abs(x)<10)nightR19.register(x-Math.sign(x)*1.6,.027,z,3.0,4.8);
+  else nightR19.register(x,.027,z+Math.sign(-232-z)*2.0,4.8,3.5);
 }
 for (let s of [170, 194, 216, 250, 274]) {
   streetAndon(props, -5.85, -s);
@@ -1084,6 +1087,7 @@ function avenueLamp(g, x, z, dirX) {
   box(l, 0x2d3234, dirX * 1.62, 6.32, 0, 0.54, 0.09, 0.24);
   box(l, lit, dirX * 1.62, 6.26, 0, 0.44, 0.04, 0.18);
   if (typeof addLanternGlow === 'function') addLanternGlow(scene, x + dirX * 1.62, 6.18, z, 2.35);
+  nightR19.register(x+dirX*2.45,.026,z,5.1,10.5);
 }
 for (let s of [174, 206, 258, 290]) {
   avenueLamp(props, -5.05, -s, 1);

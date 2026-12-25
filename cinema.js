@@ -126,10 +126,10 @@ const cinema = (() => {
       if (front) sunPoint.applyMatrix4(cam.projectionMatrix);
       const edge = front ? max(abs(sunPoint.x),abs(sunPoint.y)) : 2;
       u.solar.value.set(sunPoint.x*.5+.5,sunPoint.y*.5+.5);
-      const sunset = currentAtmos === 'sunset';
-      u.shaftPower.value = (reduced ? 0 : sat((1-edge)*6)) * (sunset ? .85 : currentAtmos === 'day' ? .54 : 0);
-      u.warmth.value = sunset ? 1.4 : currentAtmos === 'day' ? .8 : .22;
-      u.bloom.value = currentAtmos === 'dusk' ? .62 : currentAtmos === 'day' ? .28 : .42;
+      const level=streetAtmosR15.brightness(),night=skyUniforms.nightAmt.value;
+      u.shaftPower.value = (reduced ? 0 : sat((1-edge)*6)) * (.54+(1-night)*Math.max(0,level-.06)*.6)*(1-night);
+      u.warmth.value = (.8+Math.max(0,level-.06)*1.2)*(1-night)+.22*night;
+      u.bloom.value = .28+level*.34;
       renderer.copyFramebufferToTexture(origin,frame);
       // WebGL copy failure need not throw a JavaScript exception. Check once
       // per allocated target and retain the direct render if unsupported.

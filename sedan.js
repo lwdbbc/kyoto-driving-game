@@ -410,8 +410,8 @@ const headBeamMat = unlit(0xfff0c8, {
   map: texture(
     canvas(256, 256, (a, w, h) => {
       const gr = a.createRadialGradient(w / 2, h * 0.92, 6, w / 2, h * 0.55, w * 0.54);
-      gr.addColorStop(0, 'rgba(255,244,205,0.78)');
-      gr.addColorStop(0.45, 'rgba(255,232,175,0.32)');
+      gr.addColorStop(0, 'rgba(255,244,213,0.43)');
+      gr.addColorStop(0.45, 'rgba(255,232,175,0.21)');
       gr.addColorStop(1, 'rgba(255,220,150,0)');
       a.fillStyle = gr;
       a.fillRect(0, 0, w, h);
@@ -424,7 +424,7 @@ const headBeamMat = unlit(0xfff0c8, {
 });
 const playerHeadBeams = group(player.shell);
 for (let side of [-1, 1]) {
-  floor(playerHeadBeams, headBeamMat, side * 0.72, 0.085, -8.8, 3.6, 13.5);
+  floor(playerHeadBeams, headBeamMat, side * 0.80, 0.085, -10.7, 4.3, 17.2);
 }
 playerHeadBeams.visible = false;
 const cockpit = group(player.shell);

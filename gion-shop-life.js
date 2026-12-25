@@ -725,9 +725,9 @@ const gionShopLife=(()=>{
     }
     const now=typeof currentAtmos==='string'?currentAtmos:'day',dark=now==='dusk',sunset=now==='sunset';
     const life=streetAtmosR15.brightness();
-    const emi=.065+life*.34;
+    const emi=.065+life*.62;
     for(const k of Object.keys(frontMats))frontMats[k].emissiveIntensity=emi*(k==='neutral'?.8:k==='honey'?1.08:1);
-    r12Sign.emissiveIntensity=.055+life*.39;
+    r12Sign.emissiveIntensity=.055+life*.78;
     for(const k of ['coldLamp','amberLamp','paleLamp'])r12Palette[k].emissiveIntensity=.12+life*1.25;
     state.activeShops=state.litShops=r12.active?r12Stock.size:0;
     state.displayCases=r12.active?[...r12Stock.values()].filter(e=>e.s.layout!=='lattice'&&e.s.layout!=='cafe').length:0;
@@ -743,15 +743,16 @@ const gionShopLife=(()=>{
     if(active){artLoad();if(!r12.ready)buildStreet();}
     if(!mats)return;
     const now=typeof currentAtmos==='string'?currentAtmos:'day';
-    if(now!==weather){
+    {
       weather=now;
       const night=now==='dusk',sunset=now==='sunset',rain=now==='rain';
-      const em=night?.83:sunset?.56:rain?.30:.27;
+      const level=streetAtmosR15.brightness();
+      const em=.24+level*1.05;
       for(const m of [mats.backing,mats.interior])m.emissiveIntensity=em;
-      for(const m of lanternMats)if(m)m.emissiveIntensity=night?2:sunset?1.24:rain?.7:.35;
-      for(const m of [signAtlas,clothAtlas])if(m)m.emissiveIntensity=night?.66:sunset?.34:.14;
-      mats.warmBar.emissiveIntensity=night?2.1:sunset?1.23:.32;
-      mats.lightSpill.opacity=night?.60:sunset?.36:rain?.18:0;
+      for(const m of lanternMats)if(m)m.emissiveIntensity= .22+level*2.15;
+      for(const m of [signAtlas,clothAtlas])if(m)m.emissiveIntensity= .12+level*.80;
+      mats.warmBar.emissiveIntensity= .15+level*2.45;
+      mats.lightSpill.opacity= Math.max(0,level-.06)*.72;
     }
     if(updateVariedStreet(active,cam))return;
     if(!streetLayer)return;

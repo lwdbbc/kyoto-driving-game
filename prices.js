@@ -16,6 +16,9 @@ const PRICES = {
     garden: 350,
     street: 150,
     temple: 750,
+    fushimi: 300,
+    kinkaku: 400,
+    arashiyama: 250,
     peak: 400,
   },
   penalties: {
@@ -44,7 +47,7 @@ const DIFFICULTIES = [
     badge: '休闲',
     locked: false,
     assistDefault: true,
-    summary: '免计旅费与油耗，专注悠闲兜风与 8 处京都实景打卡。',
+    summary: '免计旅费与油耗，专注悠闲兜风与 11 处京都观光打卡。',
     meta: '资金 ∞ · 油耗免计 · 默认开启辅助驾驶',
   },
   {

@@ -78,7 +78,8 @@ function reasons(t) {
   let out = [];
   if (t.visited.length) out.push('初见京都');
   if (t.visited.length >= 4) out.push('街巷漫游');
-  if (t.visited.length === sights.length) out.push('八景集齐');
+  if (['river','mall','gion','coin','garden','street','temple','peak'].every(id=>t.visited.includes(id))) out.push('八景集齐');
+  if (t.visited.length === sights.length) out.push('十一景集齐');
   if (t.leg > 0) out.push('山顶倒车');
   if (t.leg === 2) out.push('往返鸭川');
   if (t.km >= 1 && !t.infractions.length) out.push('文明驾驶');

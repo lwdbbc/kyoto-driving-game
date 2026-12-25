@@ -1,4 +1,13 @@
 // Generated from photos/*/config.js. Regenerate with prepare-release.py.
+kyotoPhotos.arashiyama = [
+  {
+    "file": "01.webp",
+    "title": "岚山 · 竹林小径",
+    "info": "游戏内 3D 地标复刻画面，非真实拍摄；竹篱、竹节和林间光影。",
+    "seconds": 6
+  }
+];
+
 // 按播放顺序填写 file、title、info、seconds，不要填写网址。
 kyotoPhotos.coin = [
   {
@@ -30,6 +39,15 @@ kyotoPhotos.coin = [
     "title": "篱下古舍",
     "info": "竹篱掩映中的低矮瓦顶老屋，静谧古朴",
     "seconds": 4
+  }
+];
+
+kyotoPhotos.fushimi = [
+  {
+    "file": "01.webp",
+    "title": "千本鸟居 · 朱红参道",
+    "info": "游戏内 3D 地标复刻画面，非真实拍摄；沿参道观赏层层鸟居。",
+    "seconds": 6
   }
 ];
 
@@ -138,6 +156,15 @@ kyotoPhotos.gion = [
     "title": "夜游八坂",
     "info": "金灯璀璨的神社舞殿，祇园最迷人的夜晚",
     "seconds": 4
+  }
+];
+
+kyotoPhotos.kinkaku = [
+  {
+    "file": "01.webp",
+    "title": "金阁寺 · 镜湖池",
+    "info": "游戏内 3D 地标复刻画面，非真实拍摄；三层金阁与池水。",
+    "seconds": 6
   }
 ];
 
@@ -277,8 +304,13 @@ kyotoPhotos.street = [
   }
 ];
 
-// 按播放顺序填写 file、title、info、seconds，不要填写网址。
 kyotoPhotos.temple = [
+  {
+    "file": "r22-preview.webp",
+    "title": "清水寺 · 木构舞台",
+    "info": "游戏内 3D 地标复刻画面，非真实拍摄；原有相册照片仍在后面，可自行替换。",
+    "seconds": 6
+  },
   {
     "file": "01.webp",
     "title": "金阁映翠",

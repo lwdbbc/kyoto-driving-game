@@ -41,7 +41,7 @@
   <div id="goViewer" class="go-viewer">
     <div class="go-stage">
       <img id="goImage" alt="" />
-      <div id="goBusy" class="go-busy" hidden>正在呈现京都实景…</div>
+      <div id="goBusy" class="go-busy" hidden>正在呈现景点画面…</div>
     </div>
     <div class="go-topbar" id="goTopbar">
       <div id="goStamp" class="go-stamp"></div>
@@ -131,7 +131,7 @@
     if (show && b) {
       const seen = trip.visited.includes(b.id);
       const sub = btn.querySelector('small');
-      const txt = b.id!=='gas'&&tourR17.has(b.id)?b.name+' · 已打卡':seen ? b.name + ' · 重温/打卡' : b.name + ' · 实景/打卡';
+      const txt = b.id!=='gas'&&tourR17.has(b.id)?b.name+' · 已打卡':seen ? b.name + ' · 重温/打卡' : b.name + ' · 赏景/打卡';
       if (sub && sub.textContent !== txt) sub.textContent = txt;
     }
     requestAnimationFrame(updateButton);
@@ -203,7 +203,7 @@
   function updateStamp() {
     const stamp = el('goStamp');if (!stamp || !spot) return;
     const cnt = trip?.visited?.length || 0,total=sights.length,checked=tourR17.count();
-    stamp.textContent='实景 '+cnt+'/'+total+' · 打卡 '+checked+'/'+total;
+    stamp.textContent='观光 '+cnt+'/'+total+' · 打卡 '+checked+'/'+total;
     const b=el('goCheckin');b.hidden=spot.id==='gas';
     b.disabled=!(loadedPhoto&&tourR17.legal(spot));
     b.textContent=tourR17.has(spot.id)?'✓ 查看纪念照':'📷 拍照打卡';

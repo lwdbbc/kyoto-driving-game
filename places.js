@@ -9,6 +9,9 @@ const places = [
   ['garden', '青枫庭院', 470, 9.7, '庭院停车场', '石灯、青枫与踏石小径'],
   ['street', '竹影小径', 550, 4.6, '路边车位', '在竹林边稍作停留'],
   ['temple', '清水寺 · 东山', 640, 10, '外围停车场', '参道限步行，请从此处步行入山'],
+  ['fushimi', '伏见稻荷 · 千本鸟居', 710, 10, '外围停车场', '朱红鸟居参道 · 游戏压缩观光路线'],
+  ['kinkaku', '金阁寺 · 镜湖池', 790, 10, '外围停车场', '三层金阁与池畔庭园 · 游戏复刻'],
+  ['arashiyama', '岚山 · 竹林小径', 870, 10, '外围停车场', '竹林步道 · 游戏复刻'],
   ['peak', '东山眺望台', 934, 0, '山景停车场', '逢山暮色与京都远眺'],
 ].map(([id, name, d, offset, kind, desc]) => ({
   id,
@@ -18,6 +21,7 @@ const places = [
   kind,
   desc,
   rate: PRICES.rates[id],
+  r22New:['fushimi','kinkaku','arashiyama'].includes(id),
   s: id === 'river' ? 13 : id === 'peak' ? 262.1 : lineS(d) - offset,
   x: id === 'river' ? -offset : -d,
   angle: id === 'river' || id === 'peak' ? 0 : PI / 2,
@@ -41,13 +45,13 @@ function bayAt(p) {
   return places.find((b) => inBay(p, b));
 }
 function inLot(p) {
-  if (p.x < -LOT + 1) return places[8];
+  if (p.x < -LOT + 1) return spotBy('peak');
   if (p.s < 25 && p.s > -13 && p.x < -4.43) return places[0];
   let d = -p.x;
   return lineLots.find((b) => abs(d - b.d) < 20 && sideV(d, p.s) > (b.id === 'street' ? 2.3 : 3.1));
 }
 function roadExtension(d, s) {
-  if (d < 40 || d > 662) return false;
+  if (d < 40 || d > lineLots.at(-1).d + 22) return false;
   let b = lineLots.find((b) => abs(d - b.d) < (b.id === 'mall' ? 19.25 : 19.55));
   if (!b) return false;
   let v = sideV(d, s),
@@ -65,7 +69,7 @@ function garageDepth(d, s) {
 function nearStop(p) {
   let lot = inLot(p);
   if (lot) return lot;
-  if (p.x < -895) return places[8];
+  if (p.x < -895) return spotBy('peak');
   if (p.s < 21 && abs(p.x) < 15) return places[0];
   if (p.s < 180 && p.x > -15) return;
   return lineLots.find((b) => atU(p, b) >= -59 && atU(p, b) < 3);

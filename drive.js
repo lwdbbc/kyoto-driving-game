@@ -719,6 +719,7 @@ function render(audioTime) {
     gionPilot.update(qualityMode === 'high', cam);
     trafficArt.update(qualityMode,cam);
     routeLife.update(qualityMode,cam,p);
+    landmarksR22.update(qualityMode,cam,p);
     streetAtmosR15.update(qualityMode,cam);
     cinematicArt.update(qualityMode);
   }

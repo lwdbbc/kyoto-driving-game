@@ -10,14 +10,18 @@ const tourR17=(()=>{
     garden:{tag:'游戏原创组合景点 · 青枫庭院',intro:'以日本传统庭院中的水面、松枫、石灯笼与踏石为灵感。它是本游戏的观光停靠点，不指向某座现实庭院。',look:'观察池水倒影与前后景关系，树木和石景之间的留白。',tip:'停入庭院车位，挂 P 挡拉手刹后打开相册。'},
     street:{tag:'游戏原创组合景点 · 竹影小径',intro:'以日本庭园和京都街巷的竹影、石墙、木质门面为灵感设计的安静停留点。',look:'细看竹叶层次、光影的移动与狭窄街巷的纵深。',tip:'路边仅在黄色车位内驻车；不要占据通行车道。'},
     temple:{tag:'真实地点参考 · 清水寺 / 东山',intro:'清水寺本堂依山而建，著名的木结构舞台可俯瞰京都。东山参道与老街巷串联了寺院及街区。',look:'观察木构舞台、坡地与城市远眺，留意石板参道上的传统建筑。',tip:'游戏从外围停车场下车；真实参道以步行为主，不照搬游戏线路。',source:'https://www.kiyomizudera.or.jp/history/'},
+    fushimi:{tag:'游戏3D地标复刻 · 伏见稻荷大社',intro:'京都伏见的稻荷大社以成列奉纳的朱红鸟居闻名，游戏取其连续门廊与山林参道的意象。',look:'观察朱红柱、黑色柱脚、层层重复的门廊与石灯。',tip:'现实参道为步行区；游戏内从外围停车场赏景，线路为压缩组合，不是真实导航。',source:'https://inari.jp/zh-tw/map/spot_07/'},
+    kinkaku:{tag:'游戏3D地标复刻 · 鹿苑寺金阁',intro:'金阁的二、三层覆金箔，三层建筑结构各具特色，池水形成著名的庭园景观。',look:'观察三层轮廓、深色屋顶、金色墙面和镜湖池中的光。',tip:'从游戏外围车位停车；游戏地标之间距离经过压缩。',source:'https://www.shokoku-ji.jp/kinkakuji/guide/'},
+    arashiyama:{tag:'游戏3D地标复刻 · 岚山竹林',intro:'京都嵯峨岚山的竹林小径以高耸竹林、清幽光影著称，现实小径供行人散步。',look:'观察竹节、倾斜竹梢、竹篱与石径的纵深。',tip:'机动车仅在游戏外围车位停车，竹林参道不开放驾驶。',source:'https://ja.kyoto.travel/tourism/single01.php?category_id=0&tourism_id=2683'},
     peak:{tag:'游戏原创组合景点 · 东山眺望台',intro:'以东山高地远眺京都的景观为灵感设立停车终点，并非真实导航坐标。',look:'观察山脊、城市天际线以及黄昏与暮蓝的渐变。',tip:'必须按现有规则倒车入黄色车位，停稳拉手刹 3 秒才能取得打卡。返程仍使用 T。'},
-    gas:{tag:'游戏服务设施 · 东山给油所',intro:'驾驶途中补充燃油的服务点，不计入八处观光景点。',look:'可以查看加油站相册作为行车途中休息。',tip:'挂 P 后熄火，再操作现有加油界面；加油不计观光打卡。'}
+    gas:{tag:'游戏服务设施 · 东山给油所',intro:'驾驶途中补充燃油的服务点，不计入观光景点。',look:'可以查看加油站相册作为行车途中休息。',tip:'挂 P 后熄火，再操作现有加油界面；加油不计观光打卡。'}
   };
   const plans=[
     {id:'free',name:'自由兜风',desc:'不设打卡目标，随心停靠。',ids:[]},
     {id:'classic',name:'古都经典',desc:'河畔、祇园、清水寺、山景；文化与风光兼顾。',ids:['river','gion','temple','peak']},
     {id:'slow',name:'街巷慢游',desc:'商场、格子町、庭院和竹径，体验街巷生活。',ids:['river','mall','gion','coin','garden','street','peak']},
-    {id:'all',name:'八景全收集',desc:'沿原主路依次游览八个观光停车点。',ids:sights.map(b=>b.id)}
+    {id:'landmarks',name:'四地标巡游',desc:'压缩观光路线：清水寺 → 伏见稻荷 → 金阁寺 → 岚山竹林（现实地点距离与路线不同）。',ids:['temple','fushimi','kinkaku','arashiyama']},
+    {id:'all',name:'十一景全收集',desc:'沿主路依次游览十一处观光停车点。',ids:sights.map(b=>b.id)}
   ];
   let preferred='free',pending=false,viewerURL='',viewerBlob=null,viewNode=null;
   const tempCards=new Map(),validPlan=id=>plans.find(p=>p.id===id)||plans[0];
@@ -80,7 +84,7 @@ const tourR17=(()=>{
     const w=1212,h=610,k=Math.min(w/img.naturalWidth,h/img.naturalHeight),iw=img.naturalWidth*k,ih=img.naturalHeight*k;
     q.fillStyle='#243b35';q.fillRect(34,116,w,h);q.drawImage(img,34+(w-iw)/2,116+(h-ih)/2,iw,ih);
     q.fillStyle='#173d37';fitText(q,item.title||b.name,36,769,970,29);
-    q.font='21px sans-serif';q.fillStyle='#61766b';q.fillText('相册纪念照 · 游戏内停车打卡（非现场拍摄）',36,804);
+    q.font='21px sans-serif';q.fillStyle='#61766b';q.fillText(item.info?.includes('游戏内 3D 地标复刻画面')?'游戏3D地标纪念照 · 非真实照片':'相册纪念照 · 游戏内停车打卡（非现场拍摄）',36,804);
     q.fillStyle='#a94630';q.beginPath();q.arc(1162,774,53,0,Math.PI*2);q.strokeStyle='#a94630';q.lineWidth=5;q.stroke();
     q.textAlign='center';q.font='bold 25px sans-serif';q.fillText('打卡',1162,772);q.font='18px sans-serif';q.fillText('✓',1162,798);
     q.textAlign='left';

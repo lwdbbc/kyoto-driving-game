@@ -1,5 +1,10 @@
-// 按播放顺序填写 file、title、info、seconds，不要填写网址。
 kyotoPhotos.temple = [
+  {
+    "file": "r22-preview.webp",
+    "title": "清水寺 · 木构舞台",
+    "info": "游戏内 3D 地标复刻画面，非真实拍摄；原有相册照片仍在后面，可自行替换。",
+    "seconds": 6
+  },
   {
     "file": "01.webp",
     "title": "金阁映翠",

@@ -241,9 +241,9 @@ function updateSpotBar(p, frame) {
         .sort((a, b) => a.m - b.m)[0]);
   let nextText = '';
   if (!p.go) {
-    nextText = '沿途 8 处景点 · 停稳下车看实景';
+    nextText = '沿途 '+total+' 处景点 · 停稳下车观光';
   } else if (visitedCount >= total && !chosenPlan.ids.length) {
-    nextText = '京都 8 景已集齐 · 随时可重温';
+    nextText = '京都 '+total+' 景已集齐 · 随时可重温';
   } else if (here && here.id !== 'gas') {
     nextText =
       p.stopTime >= 3 && p.hand && p.gear === 0
@@ -263,7 +263,7 @@ function updateSpotBar(p, frame) {
       upcoming.b.name +
       ' · ' +
       metres(dist) +
-      (seen ? '（已赏景）' : '（停车看实景）');
+      (seen ? '（已赏景）' : '（停车赏景）');
   } else {
     nextText = '返程途中 · 已打卡 ' + tourR17.count() + '/' + total + ' 景';
   }
@@ -275,7 +275,7 @@ function updateSpotBar(p, frame) {
   lastSpotBarKey = key;
   bar.classList.toggle('all-done', visitedCount >= total);
   bar.classList.toggle('r17-planned',!!chosenPlan.ids.length);
-  changeText(el('spotCount'), '实景 '+visitedCount+'/'+total+' · 打卡 '+tourR17.count()+'/'+total);
+  changeText(el('spotCount'), '观光 '+visitedCount+'/'+total+' · 打卡 '+tourR17.count()+'/'+total);
   el('spotDots').innerHTML = sights
     .map((s) => {
       const done = trip.visited.includes(s.id);

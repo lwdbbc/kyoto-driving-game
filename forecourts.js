@@ -65,7 +65,7 @@ function bayOutline(g, b) {
   let tag = group(g, ...pos(0, 0), b.angle);
   floor(tag, bigP, 0, 0.027, 0, 1.32, 1.43);
 }
-for (let b of places) {
+function buildForecourt(b) {
   let mid = b.d,
     river = b.id === 'river',
     peak = b.id === 'peak',
@@ -96,7 +96,7 @@ for (let b of places) {
       box(g, capStone, -d, y + 0.99, -s + back, 1.055, 0.11, 0.51, Math.atan(slope(d)));
       if (i % 4 === 0) {
         plane(g, hydra, -d, y + 0.56, -s + back - 0.33, 1.57, 0.94, PI);
-        if (!mall) tree(g, -d, -s + back + 2.1, 5.7 + ((i + 20) % 3), y, true);
+        if (!mall && (!(b.r22New||b.id==='temple')||Math.abs(i)>13)) tree(g, -d, -s + back + 2.1, 5.7 + ((i + 20) % 3), y, true);
       }
     }
     for (let a of [-1, 1]) {
@@ -226,8 +226,15 @@ for (let b of places) {
   let obj = { b, root, gate, man };
   forecourts.push(obj);
   lotWalkers.push(man);
+  if(b.r22New&&context){root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;o.castShadow=!o.material.alphaTest;}});renderer.shadowMap.needsUpdate=true;}
+  return obj;
 }
+for(const b of places)if(!b.r22New)buildForecourt(b);
 function updateLots(p) {
+  if(startupR20.allowed){
+    const pending=places.find(b=>b.r22New&&Math.abs(p.x-b.x)<125&&!forecourts.some(o=>o.b===b));
+    if(pending){const prior=seed;seed=(87319+pending.d*197)>>>0;try{buildForecourt(pending);}finally{seed=prior;}}
+  }
   for (let obj of forecourts) {
     let { b, root, gate, man } = obj;
     root.visible = Math.hypot(p.x - b.x, p.s - b.s) < 84;

@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>京都兜风｜鸭川到东山</title>
-    <link rel="stylesheet" href="./style.css?v=20261225r24" />
-    <link rel="stylesheet" href="./travel.css?v=20261225r24" />
+    <link rel="stylesheet" href="./style.css?v=20261225r25" />
+    <link rel="stylesheet" href="./travel.css?v=20261225r25" />
     <link rel="icon" href="data:," />
-      <link rel="stylesheet" href="./tour-r17.css?v=20261225r24">
-      <link rel="stylesheet" href="./tour-r18.css?v=20261225r24">
+      <link rel="stylesheet" href="./tour-r17.css?v=20261225r25">
+      <link rel="stylesheet" href="./tour-r18.css?v=20261225r25">
 </head>
   <body>
     <canvas id="view" aria-label="右舵驾驶模拟，按 W 起步"></canvas>
@@ -227,6 +227,15 @@
       height="410"
       aria-label="实时车辆位置、入位线和边缘距离"
     ></canvas>
+    <section id="reversePanel" hidden aria-label="模拟实时倒车影像与后方距离">
+      <div class="r25-title"><span id="r25Mode">倒车影像</span><span id="r25Warn">R · 观察后方</span></div>
+      <canvas id="r25Lines" width="384" height="216" aria-hidden="true"></canvas>
+      <div class="r25-sensors">
+        <span data-side="left">左 <b id="r25Left">—</b></span>
+        <span data-side="center">中 <b id="r25Center">—</b></span>
+        <span data-side="right">右 <b id="r25Right">—</b></span>
+      </div>
+    </section>
     <div id="finish" hidden>
       <strong>已倒车入位</strong><span id="results"></span><button id="again">重新出发</button>
     </div>
@@ -410,57 +419,58 @@
         },45000);
       })();
     </script>
-    <script src="./lib/three.min.js?v=20261225r24"></script>
-    <script src="./lib/gltf-loader.js?v=20261225r24"></script>
-    <script src="./startup-r20.js?v=20261225r24"></script>
-    <script src="./software.js?v=20261225r24"></script>
-    <script src="./core.js?v=20261225r24"></script>
-    <script src="./cinematic-art.js?v=20261225r24"></script>
-    <script src="./people-art.js?v=20261225r24"></script>
-    <script src="./crowd-motion-r10.js?v=20261225r24"></script>
-    <script src="./crowd-appearance-r12.js?v=20261225r24"></script>
-    <script src="./gion-crowd.js?v=20261225r24"></script>
-    <script src="./coach-glass-r9.js?v=20261225r24"></script>
-    <script src="./gion-pilot.js?v=20261225r24"></script>
-    <script src="./street-atmos-r15.js?v=20261225r24"></script>
-    <script src="./gion-shop-life.js?v=20261225r24"></script>
-    <script src="./route-shop-r13.js?v=20261225r24"></script>
-    <script src="./route-life.js?v=20261225r24"></script>
-    <script src="./scene-details.js?v=20261225r24"></script>
-    <script src="./landscape.js?v=20261225r24"></script>
-    <script src="./season-r21.js?v=20261225r24"></script>
-    <script src="./night-r19.js?v=20261225r24"></script>
-    <script src="./street.js?v=20261225r24"></script>
-    <script src="./sedan.js?v=20261225r24"></script>
-    <script src="./traffic.js?v=20261225r24"></script>
-    <script src="./traffic-r14.js?v=20261225r24"></script>
-    <script src="./traffic-art.js?v=20261225r24"></script>
-    <script src="./street-sound-r16.js?v=20261225r24"></script>
-    <script src="./audio.js?v=20261225r24"></script>
-    <script src="./route.js?v=20261225r24"></script>
-    <script src="./prices.js?v=20261225r24"></script>
-    <script src="./places.js?v=20261225r24"></script>
-    <script src="./costs.js?v=20261225r24"></script>
-    <script src="./rules.js?v=20261225r24"></script>
-    <script src="./return.js?v=20261225r24"></script>
-    <script src="./photo-catalog-r20.js?v=20261225r24"></script>
-    <script src="./higashiyama.js?v=20261225r24"></script>
-    <script src="./guide.js?v=20261225r24"></script>
-    <script src="./forecourts.js?v=20261225r24"></script>
-    <script src="./landmarks-r22.js?v=20261225r24"></script>
-    <script src="./album.js?v=20261225r24"></script>
-    <script src="./journey.js?v=20261225r24"></script>
-    <script src="./journal.js?v=20261225r24"></script>
-    <script src="./tour-r17.js?v=20261225r24"></script>
-    <script src="./hill-meet-r24.js?v=20261225r24"></script>
-    <script src="./navigation.js?v=20261225r24"></script>
-    <script src="./force-landscape.js?v=20261225r24"></script>
-    <script src="./tour-r18.js?v=20261225r24"></script>
-    <script src="./controls.js?v=20261225r24"></script>
-    <script src="./cinema.js?v=20261225r24"></script>
-    <script src="./art-status.js?v=20261225r24"></script>
-    <script src="./drive.js?v=20261225r24"></script>
-    <script src="./getout.js?v=20261225r24"></script>
+    <script src="./lib/three.min.js?v=20261225r25"></script>
+    <script src="./lib/gltf-loader.js?v=20261225r25"></script>
+    <script src="./startup-r20.js?v=20261225r25"></script>
+    <script src="./software.js?v=20261225r25"></script>
+    <script src="./core.js?v=20261225r25"></script>
+    <script src="./cinematic-art.js?v=20261225r25"></script>
+    <script src="./people-art.js?v=20261225r25"></script>
+    <script src="./crowd-motion-r10.js?v=20261225r25"></script>
+    <script src="./crowd-appearance-r12.js?v=20261225r25"></script>
+    <script src="./gion-crowd.js?v=20261225r25"></script>
+    <script src="./coach-glass-r9.js?v=20261225r25"></script>
+    <script src="./gion-pilot.js?v=20261225r25"></script>
+    <script src="./street-atmos-r15.js?v=20261225r25"></script>
+    <script src="./gion-shop-life.js?v=20261225r25"></script>
+    <script src="./route-shop-r13.js?v=20261225r25"></script>
+    <script src="./route-life.js?v=20261225r25"></script>
+    <script src="./scene-details.js?v=20261225r25"></script>
+    <script src="./landscape.js?v=20261225r25"></script>
+    <script src="./season-r21.js?v=20261225r25"></script>
+    <script src="./night-r19.js?v=20261225r25"></script>
+    <script src="./street.js?v=20261225r25"></script>
+    <script src="./sedan.js?v=20261225r25"></script>
+    <script src="./traffic.js?v=20261225r25"></script>
+    <script src="./traffic-r14.js?v=20261225r25"></script>
+    <script src="./traffic-art.js?v=20261225r25"></script>
+    <script src="./street-sound-r16.js?v=20261225r25"></script>
+    <script src="./audio.js?v=20261225r25"></script>
+    <script src="./route.js?v=20261225r25"></script>
+    <script src="./prices.js?v=20261225r25"></script>
+    <script src="./places.js?v=20261225r25"></script>
+    <script src="./costs.js?v=20261225r25"></script>
+    <script src="./rules.js?v=20261225r25"></script>
+    <script src="./return.js?v=20261225r25"></script>
+    <script src="./photo-catalog-r20.js?v=20261225r25"></script>
+    <script src="./higashiyama.js?v=20261225r25"></script>
+    <script src="./guide.js?v=20261225r25"></script>
+    <script src="./forecourts.js?v=20261225r25"></script>
+    <script src="./landmarks-r22.js?v=20261225r25"></script>
+    <script src="./album.js?v=20261225r25"></script>
+    <script src="./journey.js?v=20261225r25"></script>
+    <script src="./journal.js?v=20261225r25"></script>
+    <script src="./tour-r17.js?v=20261225r25"></script>
+    <script src="./hill-meet-r24.js?v=20261225r25"></script>
+    <script src="./navigation.js?v=20261225r25"></script>
+    <script src="./force-landscape.js?v=20261225r25"></script>
+    <script src="./tour-r18.js?v=20261225r25"></script>
+    <script src="./controls.js?v=20261225r25"></script>
+    <script src="./cinema.js?v=20261225r25"></script>
+    <script src="./art-status.js?v=20261225r25"></script>
+    <script src="./reverse-r25.js?v=20261225r25"></script>
+    <script src="./drive.js?v=20261225r25"></script>
+    <script src="./getout.js?v=20261225r25"></script>
     <script>
       (function () {
         if(window.kyotoBoot)window.kyotoBoot.finish();

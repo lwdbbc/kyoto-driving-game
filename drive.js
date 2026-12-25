@@ -153,6 +153,7 @@ function reset(run = false, begin = 0) {
   setTraffic(0, -1);
   if(typeof updateExtraTraffic==='function')updateExtraTraffic(state,0);
   hillMeetR24.reset(state);
+  reverseR25.reset();
 }
 function syncModels(dt) {
   let p = state;
@@ -262,25 +263,26 @@ function error(msg) {
     if (ac && !recording) tone(117, 0.22, 0.14, ac.currentTime, 'triangle');
   }
 }
-function roadFits(p){
-  let inRoad = (x, s) =>
+// Shared physical road-point predicate: the R25 proximity display uses
+// exactly the same road/curb/obstacle boundaries as the driving collision.
+function roadPointClear(x,s){
+  const inRoad =
     roadExtension(-x, s) ||
     (x <= -129.9 && laneClear(-x, s)) ||
     (s >= -15 && s < 264 && abs(x) < 4.74) ||
     (s > 227.3 && s < 236.7 && x >= -130 && x <= 45) ||
     (abs(x) < 8 && abs(s - 232) < 8 && Math.hypot(8 - abs(x), 8 - abs(s - 232)) > 3.13) ||
     (s < 27 && s >= -15 && x < 0 && x > -14.8);
+  return !!inRoad && !(x < -8.39 && x > -13.52 && abs(s - 4.73) < 1.08) &&
+    !(abs(x + 8.84) < 0.54 && abs(s - 15.5) < 0.49);
+}
+function roadFits(p){
   // 全路线启用完整前后保险杠包围盒校验，彻底杜绝桥栏、商铺墙、停车场墙与断头路障穿模
   for (let a of [-2.42, 0, 2.42])
     for (let b of [-0.95, 0.95]) {
       let x = p.x + b * cos(p.a) - a * sin(p.a),
         s = p.s + a * cos(p.a) + b * sin(p.a);
-      if (
-        !inRoad(x, s) ||
-        (x < -8.39 && x > -13.52 && abs(s - 4.73) < 1.08) ||
-        (abs(x + 8.84) < 0.54 && abs(s - 15.5) < 0.49)
-      )
-        return false;
+      if(!roadPointClear(x,s))return false;
     }
   return true;
 }
@@ -633,6 +635,7 @@ function updateHUD() {
 }
 function render(audioTime) {
   let p = state;
+  const reversing=reverseR25.prepare(p);
   streetAtmosR15.tick(p.time,driverCam);
   waterUniforms.clock.value = p.time;
   if (typeof foliageWind !== 'undefined') foliageWind.value = p.time;
@@ -662,13 +665,13 @@ function render(audioTime) {
   occupant.visible = external;
   if (
     !external &&
-    (frames === 0 || ((abs(p.v) > 0.03 || frames % 23 === 0) && frames % qualityModes[qualityMode].mirror === 0))
+    (frames === 0 || (reversing ? frames % 24 === 0 : ((abs(p.v) > 0.03 || frames % 23 === 0) && frames % qualityModes[qualityMode].mirror === 0)))
   ) {
     player.root.visible = false;
     // One offscreen rear-view pass per scheduled mirror update. The two
     // real camera angles alternate rather than doubling sustained GPU cost.
     const mirrorAndCenter = typeof centerMirrorTarget!=='undefined';
-    const useCenter = mirrorAndCenter && Math.floor(frames/qualityModes[qualityMode].mirror)%2===0;
+    const useCenter = mirrorAndCenter && Math.floor(frames/(reversing?24:qualityModes[qualityMode].mirror))%2===0;
     const drawMirror=(centre)=>{
       const mc=centre?centerMirrorCam:mirrorCam,rt=centre?centerMirrorTarget:mirrorTarget;
       mc.position.set(centre?0:1.062,centre?1.39:1.031,centre?.26:-.51)
@@ -729,7 +732,9 @@ function render(audioTime) {
   }
   nightR19.update(qualityMode,cam);
   artStatus.update();
+  if(reversing)reverseR25.capture(p);
   cinema.draw(cam);
+  if(reversing)reverseR25.draw(p);
   if (window._captureArrestSnap) {
     window._captureArrestSnap = false;
     try {
@@ -791,6 +796,7 @@ function toggleMenu(value) {
   paused = value;
   keys = {};
   if (paused) {
+    const hadReverse=reverseR25.state.active;reverseR25.hide();if(hadReverse)render();
     $('panel').showModal();
     $('panel').scrollTop = 0;
     saveTrip();
@@ -1149,6 +1155,7 @@ function tick(t) {
     }
   }
   if (trip.ended) {
+    reverseR25.hide();
     arrivalBar(state);
     $('driverBar').hidden = true;
     $('quickKeys').hidden = true;

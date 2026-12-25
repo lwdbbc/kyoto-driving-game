@@ -512,3 +512,21 @@ h1 {
     font-size: 12px;
   }
 }
+
+/* R25 reverse display uses the existing renderer's offscreen feed. The
+   transparent 2D layer is only the projected guides; no input interception. */
+#reversePanel{position:absolute;z-index:2;pointer-events:none;touch-action:none;box-sizing:border-box;
+  outline:2px solid #d0e2da97;box-shadow:0 0 0 4px #132a27ce,0 6px 18px #0006;color:#f9f8ee;
+  font-size:clamp(11px,1.3vw,14px);background:transparent}
+#reversePanel[hidden]{display:none!important}
+#reversePanel[data-fallback="true"]{background:#142e32}
+#r25Lines{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#reversePanel .r25-title,#reversePanel .r25-sensors{position:absolute;left:0;right:0;display:flex;align-items:center;
+  justify-content:space-between;gap:3px;padding:4px 7px;line-height:1.16;background:#0e2424e8;color:#f0f5e9;white-space:nowrap}
+#reversePanel .r25-title{top:0;font-weight:700}
+#reversePanel .r25-sensors{bottom:0;text-align:center}
+#reversePanel .r25-sensors span{flex:1;min-width:0;color:#c7dacd}
+#reversePanel .r25-sensors b{color:#9bf0bc;font-variant-numeric:tabular-nums}
+#reversePanel .r25-sensors [data-level="amber"] b{color:#ffdc7f}
+#reversePanel .r25-sensors [data-level="red"] b,#reversePanel[data-level="red"] #r25Warn{color:#ff9589}
+#reversePanel[data-level="amber"] #r25Warn{color:#ffdc7f}

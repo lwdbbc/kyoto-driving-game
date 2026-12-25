@@ -25,7 +25,7 @@ const streetSoundR16=(()=>{
     loading=true;(async()=>{
       for(const key of Object.keys(paths)){
         try{
-          const response=await fetch('./assets/audio/'+paths[key]+'.mp3?v=20261224r16',{cache:'force-cache'});
+          const response=await fetch(startupR20.url('./assets/audio/'+paths[key]+'.mp3'),{cache:'force-cache'});
           if(!response.ok)throw Error('HTTP '+response.status);
           const encoded=await response.arrayBuffer();
           const b=await new Promise((res,rej)=>{const promise=ctx.decodeAudioData(encoded,res,rej);if(promise?.catch)promise.catch(rej);});

@@ -1,7 +1,7 @@
 'use strict';
 // 停车点「下车」：全屏沉浸实景相册（顶栏与控制栏自动收起、保留低干扰常驻退出钮、拦截误返回防退出游戏）。
 (function () {
-  const PHOTO_VER = '20261216s';
+  const configJobs=new Map();
   let getOutOpen = false;
   let pushedHistory = false;
   let spot = null,
@@ -17,7 +17,7 @@
   function photoUrl(src) {
     if (!src) return '';
     if(src.startsWith('blob:'))return src;
-    return src + (src.includes('?') ? '&' : '?') + 'v=' + PHOTO_VER;
+    return startupR20.url(src);
   }
   function preloadSrc(src) {
     const u = photoUrl(src);
@@ -138,9 +138,13 @@
   }
   requestAnimationFrame(updateButton);
 
-  async function freshConfig(id) {
+  function freshConfig(id){
+    if(!configJobs.has(id))configJobs.set(id,readConfig(id));
+    return configJobs.get(id);
+  }
+  async function readConfig(id) {
     try {
-      const res = await fetch('./photos/' + id + '/config.js?t=' + Date.now(), { cache: 'no-store' });
+      const res = await fetch(startupR20.url('./photos/' + id + '/config.js'), { cache: 'force-cache' });
       if (!res.ok) return false;
       const text = await res.text();
       const m = text.match(
@@ -263,10 +267,6 @@
     img.onload = finishLoad;
     img.onerror = () => {
       if (settled || token !== slideToken || !getOutOpen) return;
-      if (img.src.includes('?v=')) {
-        img.src = item.src;
-        return;
-      }
       settled = true;
       if (busy) busy.hidden = true;
       img.classList.remove('loading');
@@ -333,7 +333,7 @@
     const custom=b.id==='gas'?null:await storage('photos/'+b.id).catch(()=>null);
     if(!Array.isArray(custom))await freshConfig(b.id);
     if (spot !== b || !getOutOpen) return;
-    const list=Array.isArray(custom)?custom:localSet(b.id);
+    const list=Array.isArray(custom)?custom.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
     if(b.id!=='gas')albums[b.id]=list;
     photos=list.map(item=>({...item,src:photoURL(item,getOutURLs)}));
     if (photos.length) {

@@ -354,9 +354,7 @@ h1 {
   position: absolute;
   inset: 0;
   z-index: 5;
-  background:
-    linear-gradient(0deg, #102a2dcc, transparent 55%),
-    url('./start.jpg?v=20261217d') center/cover;
+  background: radial-gradient(ellipse at 48% 38%, #356571, #102a2d 75%);
 }
 #loading span {
   position: absolute;

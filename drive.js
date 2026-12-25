@@ -66,9 +66,11 @@ function resize() {
     $(id).disabled = !context && id !== 'eco';
   }
   $('menuQuality').textContent = '画质 ' + $(qualityMode).textContent;
-  sceneDetails.update(qualityMode === 'high', driverCam);
-  gionPilot.update(qualityMode === 'high', driverCam);
-  trafficArt.update(qualityMode,driverCam);
+  if(startupR20.allowed && state){
+    sceneDetails.update(qualityMode === 'high', driverCam);
+    gionPilot.update(qualityMode === 'high', driverCam);
+    trafficArt.update(qualityMode,driverCam);
+  }
   frames = 0;
   if (paused && context) cinema.draw(driverCam);
 }
@@ -712,13 +714,15 @@ function render(audioTime) {
     cam.fov = mix(cam.fov, targetFov, 0.12);
     cam.updateProjectionMatrix();
   }
-  if (qualityMode === 'high') sceneDetails.update(true, cam);
-  gionPilot.update(qualityMode === 'high', cam);
-  trafficArt.update(qualityMode,cam);
-  routeLife.update(qualityMode,cam,p);
-  streetAtmosR15.update(qualityMode,cam);
+  if(startupR20.allowed){
+    if (qualityMode === 'high') sceneDetails.update(true, cam);
+    gionPilot.update(qualityMode === 'high', cam);
+    trafficArt.update(qualityMode,cam);
+    routeLife.update(qualityMode,cam,p);
+    streetAtmosR15.update(qualityMode,cam);
+    cinematicArt.update(qualityMode);
+  }
   nightR19.update(qualityMode,cam);
-  cinematicArt.update(qualityMode);
   artStatus.update();
   cinema.draw(cam);
   if (window._captureArrestSnap) {
@@ -1179,16 +1183,9 @@ window.kyotoBoot?.setPhase('初始化驾驶状态');
 reset();
 window.kyotoBoot?.setPhase('渲染首帧');
 render();
-// Keep the initial police asset warm-up, but make even a synchronous
-// loader exception optional and guarantee the cover clears after 8 seconds.
-if(context){
-  const finishLoading=()=>{$('loading').hidden=true;};
-  const wait=setTimeout(finishLoading,8000);
-  Promise.resolve().then(()=>peopleArt.preparePolice())
-    .then(()=>{if(!state.go)render();})
-    .catch(e=>console.warn('Optional startup police art fallback',e))
-    .finally(()=>{clearTimeout(wait);finishLoading();});
-}else $('loading').hidden=true;
+// The cover is cleared by kyotoBoot.finish() after first render and the
+// input/album scripts are installed; police art is prioritized by the
+// background queue and no longer controls first-playable time.
 window.kyotoBoot?.setPhase('初始化本地记录');
 journalInit();
 window.kyotoBoot?.markCoreReady();

@@ -400,9 +400,9 @@ function registerEnvMat(m) {
   if (m?.isMaterial && !envMaterials.includes(m)) envMaterials.push(m);
   return m;
 }
-const pmremGen = context && typeof T.PMREMGenerator === 'function' ? new T.PMREMGenerator(renderer) : null;
+let pmremGen = context && typeof T.PMREMGenerator === 'function' ? new T.PMREMGenerator(renderer) : null;
 if (pmremGen && pmremGen.compileCubemapShader) pmremGen.compileCubemapShader();
-function buildEnvCube(cfg) {
+function buildEnvCube(cfg,precompute=true) {
   const skyFace = canvas(512, 512, (a, w, h) => {
     const gr = a.createRadialGradient(w * 0.34, h * 0.38, 12, w * 0.5, h * 0.5, w * 0.78);
     gr.addColorStop(0, cfg.sunGlow);
@@ -468,7 +468,7 @@ function buildEnvCube(cfg) {
   const t = new T.CubeTexture([sideFace, sideFace, skyFace, groundFace, sideFace, sideFace]);
   t.colorSpace = T.SRGBColorSpace;
   t.needsUpdate = true;
-  if (pmremGen) {
+  if (precompute && pmremGen) {
     try {
       const rt = pmremGen.fromCubemap(t);
       t.dispose();
@@ -509,7 +509,7 @@ const envMaps = {
     sunSoft: 'rgba(255,166,88,0.44)',
     cityCols: ['#352824', '#4d352d', '#6e4533', '#dfa46c', '#5b4b52'],
     lanternDots: true,
-  }),
+  },false),
   dusk: buildEnvCube({
     sunGlow: '#d7e2ff',
     skyMid: '#3a4f82',
@@ -525,7 +525,7 @@ const envMaps = {
     sunSoft: 'rgba(162,188,240,0.24)',
     cityCols: ['#1c2436', '#2a3242', '#3d332d', '#e4b362', '#4a556e'],
     lanternDots: true,
-  }),
+  },false),
   rain: buildEnvCube({
     sunGlow: '#eef4f8',
     skyMid: '#a5b7c3',
@@ -541,16 +541,31 @@ const envMaps = {
     sunSoft: 'rgba(196,212,224,0.28)',
     cityCols: ['#2c353a', '#434d52', '#524b44', '#d8be8a', '#6d7b82'],
     lanternDots: true,
-  }),
+  },false),
 };
 let globalReflections = true;
 let environment = envMaps.day;
-if (pmremGen) pmremGen.dispose();
+if (pmremGen) {pmremGen.dispose();pmremGen=null;}
+// Filter the other three reflection cubes only when that time/weather is
+// selected. Original canvas pixels and RNG order are unchanged.
+function prepareEnvironmentMood(mood) {
+  const t=envMaps[mood];
+  if(!context||!t?.isCubeTexture||t.userData.r20Prepared)return;
+  t.userData.r20Prepared=true;
+  let gen;
+  try{
+    gen=new T.PMREMGenerator(renderer);
+    const rt=gen.fromCubemap(t);
+    envMaps[mood]=rt.texture;t.dispose();
+  }catch(e){console.warn('Optional environment filtering fallback',mood,e);}
+  finally{gen?.dispose();}
+}
 if (context) {
   scene.environment = environment;
   registerEnvMat(plain);
 }
 function setEnvironmentMood(mood) {
+  prepareEnvironmentMood(mood);
   const next = envMaps[mood] || envMaps.day;
   environment = next;
   if (context) scene.environment = globalReflections ? next : null;

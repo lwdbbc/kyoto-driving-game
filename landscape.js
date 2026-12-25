@@ -1401,6 +1401,8 @@ const ATMOS_ORDER = ['day', 'sunset', 'dusk', 'rain'];
 let currentAtmos = 'day';
 function applyAtmosphere(id, announce = false) {
   const previousAtmos=currentAtmos;
+  // Prepare the requested reflection cube once, before the six-second fade.
+  if(announce)prepareEnvironmentMood(id);
   const r15Before=announce&&context?streetAtmosR15.snapshot():null;
   const cfg = ATMOS_PRESETS[id] || ATMOS_PRESETS.day;
   currentAtmos = ATMOS_PRESETS[id] ? id : 'day';

@@ -55,16 +55,33 @@ function localSet(id) {
   return (kyotoPhotos[id] || [])
     .filter((item) => /^[^/\\:]+\.(jpe?g|webp|png)$/i.test(item.file))
     .map((item) => ({
-      src: './photos/' + id + '/' + encodeURIComponent(item.file),
+      src: startupR20.url('./photos/' + id + '/' + encodeURIComponent(item.file)),
       file: item.file,
       seconds: duration(item.seconds),
       title: item.title || '',
       info: item.info || '',
     }));
 }
+// Preserve prior locally saved album mixes: a non-Blob built-in photo
+// may point at the old .jpg (or old immutable release path). Rebind only
+// matching catalog entries by filename stem; never rewrite user uploads.
+function currentPhotoEntry(item,id) {
+  if(!item||item.blob||!item.src)return item;
+  try{
+    const u=new URL(item.src,document.baseURI);
+    if(u.origin!==location.origin)return item;
+    const parts=u.pathname.split('/');
+    if(parts.at(-3)!=='photos'||parts.at(-2)!==id)return item;
+    const oldFile=decodeURIComponent(parts.at(-1)),stem=oldFile.replace(/\.[^.]+$/,'');
+    const meta=(kyotoPhotos[id]||[]).find(p=>p.file===oldFile||p.file.replace(/\.[^.]+$/,'')===stem);
+    if(meta)return {...item,file:meta.file,src:startupR20.url('./photos/'+id+'/'+encodeURIComponent(meta.file))};
+  }catch{}
+  return item;
+}
 const albumsReady = Promise.all(
   sights.map(async (b) => {
-    albums[b.id] = (await storage('photos/' + b.id).catch(() => null)) || localSet(b.id);
+    const saved=await storage('photos/' + b.id).catch(() => null);
+    albums[b.id] = Array.isArray(saved)?saved.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
   }),
 );
 async function toEntry(file, meta = {}) {

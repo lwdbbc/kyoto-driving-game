@@ -428,7 +428,9 @@ const gionPilot = (() => {
   }
   function updateTree(rec,enabled,cam){
     const dist=Math.hypot(cam.position.x-rec.x,cam.position.z-rec.z);
-    const show=enabled&&dist<(rec.active?44:39)&&(leafMat||loaded.has(rec.key));
+    const springCherry=seasonR21.id==='spring'&&Math.abs(Math.round(rec.z/7.8))%3===0;
+    const show=enabled&&seasonR21.id!=='winter'&&!springCherry&&dist<(rec.active?44:39)&&!!leafMat;
+    if(leafMat)seasonR21.photoTree(leafMat,leafAtlas);
     if(leafMat&&rec.near&&!rec.leafPhoto){rec.parent.remove(rec.near);rec.near=null;rec.active=false;}
     if(show&&leafMat&&!rec.near){
       // Crossed, alpha-cut botanical cards above a physical trunk.
@@ -547,7 +549,7 @@ const gionPilot = (() => {
         road.mesh.geometry=active?road.highUV:road.originalUV;
         road.active=!!active;
       }
-      const wet=currentAtmos==='rain';
+      const wet=isRainR21();
       const mats=ground.children.map(o=>o.material);
       if(road?.highMat)mats.push(road.highMat);
       for(const m of mats){
@@ -566,7 +568,7 @@ const gionPilot = (() => {
     state.shopLife={...gionShopLife.state};
     state.photoTrees=trees.filter(t=>t.active&&t.leafPhoto).length;
     state.photoShops=shops.filter(s=>s.active==='near'&&s.nearPhoto||s.active==='far'&&s.farPhoto).length;
-    for(const m of [facadeMat,photoMat2])if(m)m.emissiveIntensity=currentAtmos==='dusk'?.24:currentAtmos==='rain'?.14:.095;
+    for(const m of [facadeMat,photoMat2])if(m)m.emissiveIntensity=currentAtmos==='dusk'?.24:isRainR21()?.14:.095;
     const good=[...loaded.keys()].filter(k=>!k.endsWith('-hi')).length+[...baked.values()].filter(a=>a.ready).length+(ground?1:0)+(facadeAtlas?1:0)+(photoAtlas2?1:0)+(leafAtlas?1:0)+(skylineTexture?1:0)+visitorMaps.size;
     state.ready=(!enabled||good===23)&&gionCrowd.stats.ready&&gionShopLife.state.ready&&!!gionShopLife.state.r12AtlasReady;
     const badge=document.getElementById('gionPilotStatus');

@@ -125,7 +125,7 @@ const sceneDetails = (() => {
     }
     if (stone && enabled && stone.userData.atmos !== currentAtmos) {
       stone.userData.atmos = currentAtmos;
-      const wet = currentAtmos === 'rain';
+      const wet = isRainR21();
       stone.roughness = wet ? .21 : .72;
       stone.envMapIntensity = wet ? .84 : .23;
       stone.color.setHex(wet ? 0xadafb2 : 0xffffff);

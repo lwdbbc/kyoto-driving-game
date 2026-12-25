@@ -295,6 +295,9 @@ h1 {
   padding-inline: clamp(8px, 3vw, 20px);
   white-space: nowrap;
 }
+#panel .season-row {flex-wrap:wrap;gap:6px;}
+#panel .season-row b {flex-basis:100%;font-size:14px;}
+#panel .season-row button {flex:1;padding:8px 5px;white-space:nowrap;font-size:13px;}
 .choose .active,
 #resume {
   background: #135047;

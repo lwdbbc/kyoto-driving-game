@@ -166,7 +166,7 @@ const streetSoundR16=(()=>{
     let birdD=999,birdPan=0;
     if(p.s<164&&Math.abs(p.x)<32){const q=locate(p,p.x<0?9:-9,-clamp(p.s,38,145));birdD=q.d;birdPan=q.pan;}
     else if(p.x<-145){const q=locate(p,p.x-5,-p.s+(Math.sin(p.x*.037)>0?8:-8));birdD=q.d;birdPan=q.pan;}
-    const birdLevel=ambient*.58*fall(birdD,6,29)*(currentAtmos==='rain'?.16:currentAtmos==='dusk'?.26:1);
+    const birdLevel=ambient*.58*fall(birdD,6,29)*(isRainR21()?.16:currentAtmos==='dusk'?.26:1);
     let bird=playing.get('bird');
     if(!bird&&birdLevel>.10&&now>=nextBird&&buffers.has('bird')){
       bird=newVoice('bird','bird',false,0);nextBird=now+23+(Math.abs(Math.sin(p.time*.19))*9);

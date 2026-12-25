@@ -6,6 +6,7 @@ const streetAtmosR15=(()=>{
   const clock={value:0},wind={value:1},viewer={value:new T.Vector3()};
   let glowTex,steamTex,routeCloth,glassMat,reflectMood='',phase=null,sharedLamp=null,openMap=null,mood='day',time=0;
   const levels={day:.06,sunset:.38,dusk:1,rain:.39};
+  const level=m=>typeof seasonR21!=='undefined'&&seasonR21.raining&&m==='day'?.39:(levels[m]??.06);
   const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
   const mix=(a,b,t)=>a+(b-a)*t;
   const hash=(x,z)=>Math.abs(Math.sin(x*9.13+z*1.17)*14321.123)%1;
@@ -54,7 +55,7 @@ const streetAtmosR15=(()=>{
     let from=brightness();mood=next;
     if(!context||!animated||!before){phase=null;stats.mix=1;setEnvironmentMood(next);return;}
     const after=snapshot();if(before.length!==after.length){phase=null;return;}
-    phase={start:null,from,to:levels[next],before,after,envChanged:false};stats.mix=0;
+    phase={start:null,from,to:level(next),before,after,envChanged:false};stats.mix=0;
     for(let i=0;i<before.length;i++)write(before[i],after[i],0);
     playerHeadBeams.visible=headBeamMat.opacity>.01;
   }
@@ -62,9 +63,9 @@ const streetAtmosR15=(()=>{
     if(!phase||phase.start===null)return phase?0:1;
     return smooth((time-phase.start-delay)/6);
   }
-  function brightness(delay=0){return phase?mix(phase.from,phase.to,fraction(delay)):levels[mood]??.06;}
+  function brightness(delay=0){return phase?mix(phase.from,phase.to,fraction(delay)):level(mood);}
   function tick(t,cam){
-    time=Number.isFinite(t)?t:0;clock.value=time;viewer.value.copy(cam.position);wind.value=mood==='rain'?1.48:1;
+    time=Number.isFinite(t)?t:0;clock.value=time;viewer.value.copy(cam.position);wind.value=isRainR21()?1.48:1;
     if(phase){if(phase.start===null||time<phase.start)phase.start=time;
       const k=fraction();stats.mix=k;for(let i=0;i<phase.before.length;i++)write(phase.before[i],phase.after[i],k);
       if(k>=.50&&!phase.envChanged){setEnvironmentMood(mood);phase.envChanged=true;}
@@ -241,7 +242,7 @@ const streetAtmosR15=(()=>{
       if(n.sign){n.sign.material.opacity=a*.52;n.sign.visible=a>.08;}
       if(n.bar){n.bar.material.emissiveIntensity=.09+light*2.1;n.barGlow.material.opacity=a*.56;n.barGlow.visible=a>.05;}
       if(n.open)n.open.material.emissiveIntensity=.08+light*.90;
-      if(n.spill){n.spill.material.opacity=a*(mood==='rain'?.86:.48);n.spill.scale.set(mood==='rain'?2.18:2.35,mood==='rain'?3.2:2.55,1);n.spill.visible=a>.07;}
+      if(n.spill){n.spill.material.opacity=a*(isRainR21()?.86:.48);n.spill.scale.set(isRainR21()?2.18:2.35,isRainR21()?3.2:2.55,1);n.spill.visible=a>.07;}
       if(n.glass){n.glass.visible=d<25;if(n.glass.visible)stats.glass++;}
       for(let j=0;j<n.vapour.length;j++){
         const h=n.vapour[j],q=((time*.25+j/3+e.seed)%1+1)%1;
@@ -252,7 +253,7 @@ const streetAtmosR15=(()=>{
       }
     }
     if(sharedLamp)sharedLamp.emissiveIntensity=.12+brightness()*1.2;
-    if(glassMat){glassMat.opacity=mood==='rain'?.30:mood==='day'?.20:.26;}
+    if(glassMat){glassMat.opacity=isRainR21()?.30:mood==='day'?.20:.26;}
   }
   function registerRiver(r){
     const rec={x:r.x,z:r.z+r.dir*2.714};

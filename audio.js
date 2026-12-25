@@ -8,13 +8,13 @@ let ac,
 
 // 精选 7 首用户完整原版京都音乐（已移除 16 分钟超长文件，随机不重复轮播，按需流式加载不占内存）
 const KYOTO_PLAYLIST = [
-  { id: '01', name: '漫行京都', kind: '歌曲', src: './music/01.mp3?v=20261225r20', dur: '02:22' },
-  { id: '02', name: '远山回响', kind: '歌曲', src: './music/02.mp3?v=20261225r20', dur: '04:28' },
-  { id: '03', name: '归途晚风', kind: '歌曲', src: './music/03.mp3?v=20261225r20', dur: '02:20' },
-  { id: '04', name: '青枫微风', kind: '器乐', src: './music/04.mp3?v=20261225r20', dur: '03:38' },
-  { id: '05', name: '东山清音', kind: '器乐', src: './music/05.mp3?v=20261225r20', dur: '03:54' },
-  { id: '06', name: '岚山暮色', kind: '器乐', src: './music/06.mp3?v=20261225r20', dur: '03:50' },
-  { id: '07', name: '鸭川晨曲', kind: '器乐', src: './music/07.mp3?v=20261225r20', dur: '06:40' },
+  { id: '01', name: '漫行京都', kind: '歌曲', src: './music/01.mp3?v=20261225r21', dur: '02:22' },
+  { id: '02', name: '远山回响', kind: '歌曲', src: './music/02.mp3?v=20261225r21', dur: '04:28' },
+  { id: '03', name: '归途晚风', kind: '歌曲', src: './music/03.mp3?v=20261225r21', dur: '02:20' },
+  { id: '04', name: '青枫微风', kind: '器乐', src: './music/04.mp3?v=20261225r21', dur: '03:38' },
+  { id: '05', name: '东山清音', kind: '器乐', src: './music/05.mp3?v=20261225r21', dur: '03:54' },
+  { id: '06', name: '岚山暮色', kind: '器乐', src: './music/06.mp3?v=20261225r21', dur: '03:50' },
+  { id: '07', name: '鸭川晨曲', kind: '器乐', src: './music/07.mp3?v=20261225r21', dur: '06:40' },
 ];
 
 let bgmAudio = null,

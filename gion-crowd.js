@@ -284,7 +284,7 @@ const gionCrowd=(()=>{
       n.lastX=x;n.lastS=s;n.phase=phase;
       n.g.position.set(x,.163,-s);
       const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=clamp(da,-Math.max(.02,dt*2.6),Math.max(.02,dt*2.6));n.g.rotation.y=n.heading;
-      let act=p.action;if(rec.role==='umbrella'||(currentAtmos==='rain'&&rec.variant%9===0))act='umbrella';
+      let act=p.action;if(rec.role==='umbrella'||(isRainR21()&&rec.variant%9===0))act='umbrella';
       let partner=null;if(rec.partner?.pose&&Math.hypot(p.x-rec.partner.pose.x,p.s-rec.partner.pose.s)<1.05){const o=rec.partner.pose;partner=new T.Vector3((x+o.x)*.5,.93,-(s+o.s)*.5);act=speed>.12?'pair':'meet';}
       // Use the authored integrated head. The R9 detached-head fit calls
       // mesh.pose() and can reset the scale of these animated bones; R10

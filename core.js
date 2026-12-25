@@ -565,6 +565,7 @@ if (context) {
   registerEnvMat(plain);
 }
 function setEnvironmentMood(mood) {
+  if(typeof seasonR21!=='undefined'&&seasonR21.raining&&mood==='day')mood='rain';
   prepareEnvironmentMood(mood);
   const next = envMaps[mood] || envMaps.day;
   environment = next;

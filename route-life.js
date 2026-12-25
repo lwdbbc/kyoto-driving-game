@@ -305,7 +305,7 @@ const routeLife=(()=>{
       let speed=p.speed;if(n.last&&dt>.0001&&dt<.5){const ds=Math.hypot(n.last.x-x,n.last.z-z);if(ds<2){n.phase+=ds/rig.stride;speed=ds/dt;}}else n.phase=p.travel/rig.stride+n.a.phase*.17;
       if(!n.last){n.heading=p.heading;rig.lastPoseTime=null;}
       const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=sat(da,-Math.max(.02,dt*2.6),Math.max(.02,dt*2.6));rig.g.rotation.y=n.heading;rig.g.position.set(x,y,z);
-      let act=(currentAtmos==='rain'&&n.a.variant%9===0&&n.a.appearance.age!=='child')?'umbrella':p.action,partner=null;
+      let act=(isRainR21()&&n.a.variant%9===0&&n.a.appearance.age!=='child')?'umbrella':p.action,partner=null;
       const mate=n.a.partner&&chosen.get(n.a.partner)?.p;
       if(mate&&Math.hypot(x-mate.x,z-mate.z)<1.05){partner=new T.Vector3((x+mate.x)*.5,y+Math.min(n.a.h,n.a.partner.h)*.56,(z+mate.z)*.5);act=speed>.12?'pair':'meet';}
       const interval=n.lite&&Math.hypot(x-cam.position.x,z-cam.position.z)>19&&act!=='umbrella'?.058:0;

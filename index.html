@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>京都兜风｜鸭川到东山</title>
-    <link rel="stylesheet" href="./style.css?v=20261225r20" />
-    <link rel="stylesheet" href="./travel.css?v=20261225r20" />
+    <link rel="stylesheet" href="./style.css?v=20261225r21" />
+    <link rel="stylesheet" href="./travel.css?v=20261225r21" />
     <link rel="icon" href="data:," />
-      <link rel="stylesheet" href="./tour-r17.css?v=20261225r20">
-      <link rel="stylesheet" href="./tour-r18.css?v=20261225r20">
+      <link rel="stylesheet" href="./tour-r17.css?v=20261225r21">
+      <link rel="stylesheet" href="./tour-r18.css?v=20261225r21">
 </head>
   <body>
     <canvas id="view" aria-label="右舵驾驶模拟，按 W 起步"></canvas>
@@ -48,7 +48,7 @@
             </svg>
             <span>辅助开</span>
           </button>
-          <button id="atmosBtn" aria-label="切换时段与天气 U" title="切换时段与天气 U（白天/黄昏/夜晚/细雨）">
+          <button id="atmosBtn" aria-label="切换时段 U" title="切换时段 U（白天/黄昏/夜晚），四季天气在菜单">
             <svg viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="4.2" />
               <path d="M12 2.5v2.4m0 14.2v2.4M4.9 4.9l1.7 1.7m10.8 10.8 1.7 1.7M2.5 12h2.4m14.2 0h2.4M4.9 19.1l1.7-1.7m10.8-10.8 1.7-1.7" />
@@ -260,8 +260,14 @@
       <div class="choose atmos-row">
         <b>时段</b><button type="button" data-atmos="day" class="active">白天</button
         ><button type="button" data-atmos="sunset">黄昏</button
-        ><button type="button" data-atmos="dusk">夜晚</button
-        ><button type="button" data-atmos="rain">细雨</button>
+        ><button type="button" data-atmos="dusk">夜晚</button>
+      </div>
+      <div class="choose season-row">
+        <b>季节</b><button type="button" data-season="spring" class="active" aria-pressed="true">春樱</button>
+        <button type="button" data-season="summer">夏绿</button>
+        <button type="button" data-season="autumn">秋红叶</button>
+        <button type="button" data-season="winter">冬初雪</button>
+        <button type="button" data-season="rain">梅雨</button>
       </div>
       <label class="assist"
         ><input type="checkbox" id="assist" checked /> 驾驶辅助
@@ -404,54 +410,55 @@
         },45000);
       })();
     </script>
-    <script src="./lib/three.min.js?v=20261225r20"></script>
-    <script src="./lib/gltf-loader.js?v=20261225r20"></script>
-    <script src="./startup-r20.js?v=20261225r20"></script>
-    <script src="./software.js?v=20261225r20"></script>
-    <script src="./core.js?v=20261225r20"></script>
-    <script src="./cinematic-art.js?v=20261225r20"></script>
-    <script src="./people-art.js?v=20261225r20"></script>
-    <script src="./crowd-motion-r10.js?v=20261225r20"></script>
-    <script src="./crowd-appearance-r12.js?v=20261225r20"></script>
-    <script src="./gion-crowd.js?v=20261225r20"></script>
-    <script src="./coach-glass-r9.js?v=20261225r20"></script>
-    <script src="./gion-pilot.js?v=20261225r20"></script>
-    <script src="./street-atmos-r15.js?v=20261225r20"></script>
-    <script src="./gion-shop-life.js?v=20261225r20"></script>
-    <script src="./route-shop-r13.js?v=20261225r20"></script>
-    <script src="./route-life.js?v=20261225r20"></script>
-    <script src="./scene-details.js?v=20261225r20"></script>
-    <script src="./landscape.js?v=20261225r20"></script>
-    <script src="./night-r19.js?v=20261225r20"></script>
-    <script src="./street.js?v=20261225r20"></script>
-    <script src="./sedan.js?v=20261225r20"></script>
-    <script src="./traffic.js?v=20261225r20"></script>
-    <script src="./traffic-r14.js?v=20261225r20"></script>
-    <script src="./traffic-art.js?v=20261225r20"></script>
-    <script src="./street-sound-r16.js?v=20261225r20"></script>
-    <script src="./audio.js?v=20261225r20"></script>
-    <script src="./route.js?v=20261225r20"></script>
-    <script src="./prices.js?v=20261225r20"></script>
-    <script src="./places.js?v=20261225r20"></script>
-    <script src="./costs.js?v=20261225r20"></script>
-    <script src="./rules.js?v=20261225r20"></script>
-    <script src="./return.js?v=20261225r20"></script>
-    <script src="./photo-catalog-r20.js?v=20261225r20"></script>
-    <script src="./higashiyama.js?v=20261225r20"></script>
-    <script src="./guide.js?v=20261225r20"></script>
-    <script src="./forecourts.js?v=20261225r20"></script>
-    <script src="./album.js?v=20261225r20"></script>
-    <script src="./journey.js?v=20261225r20"></script>
-    <script src="./journal.js?v=20261225r20"></script>
-    <script src="./tour-r17.js?v=20261225r20"></script>
-    <script src="./navigation.js?v=20261225r20"></script>
-    <script src="./force-landscape.js?v=20261225r20"></script>
-    <script src="./tour-r18.js?v=20261225r20"></script>
-    <script src="./controls.js?v=20261225r20"></script>
-    <script src="./cinema.js?v=20261225r20"></script>
-    <script src="./art-status.js?v=20261225r20"></script>
-    <script src="./drive.js?v=20261225r20"></script>
-    <script src="./getout.js?v=20261225r20"></script>
+    <script src="./lib/three.min.js?v=20261225r21"></script>
+    <script src="./lib/gltf-loader.js?v=20261225r21"></script>
+    <script src="./startup-r20.js?v=20261225r21"></script>
+    <script src="./software.js?v=20261225r21"></script>
+    <script src="./core.js?v=20261225r21"></script>
+    <script src="./cinematic-art.js?v=20261225r21"></script>
+    <script src="./people-art.js?v=20261225r21"></script>
+    <script src="./crowd-motion-r10.js?v=20261225r21"></script>
+    <script src="./crowd-appearance-r12.js?v=20261225r21"></script>
+    <script src="./gion-crowd.js?v=20261225r21"></script>
+    <script src="./coach-glass-r9.js?v=20261225r21"></script>
+    <script src="./gion-pilot.js?v=20261225r21"></script>
+    <script src="./street-atmos-r15.js?v=20261225r21"></script>
+    <script src="./gion-shop-life.js?v=20261225r21"></script>
+    <script src="./route-shop-r13.js?v=20261225r21"></script>
+    <script src="./route-life.js?v=20261225r21"></script>
+    <script src="./scene-details.js?v=20261225r21"></script>
+    <script src="./landscape.js?v=20261225r21"></script>
+    <script src="./season-r21.js?v=20261225r21"></script>
+    <script src="./night-r19.js?v=20261225r21"></script>
+    <script src="./street.js?v=20261225r21"></script>
+    <script src="./sedan.js?v=20261225r21"></script>
+    <script src="./traffic.js?v=20261225r21"></script>
+    <script src="./traffic-r14.js?v=20261225r21"></script>
+    <script src="./traffic-art.js?v=20261225r21"></script>
+    <script src="./street-sound-r16.js?v=20261225r21"></script>
+    <script src="./audio.js?v=20261225r21"></script>
+    <script src="./route.js?v=20261225r21"></script>
+    <script src="./prices.js?v=20261225r21"></script>
+    <script src="./places.js?v=20261225r21"></script>
+    <script src="./costs.js?v=20261225r21"></script>
+    <script src="./rules.js?v=20261225r21"></script>
+    <script src="./return.js?v=20261225r21"></script>
+    <script src="./photo-catalog-r20.js?v=20261225r21"></script>
+    <script src="./higashiyama.js?v=20261225r21"></script>
+    <script src="./guide.js?v=20261225r21"></script>
+    <script src="./forecourts.js?v=20261225r21"></script>
+    <script src="./album.js?v=20261225r21"></script>
+    <script src="./journey.js?v=20261225r21"></script>
+    <script src="./journal.js?v=20261225r21"></script>
+    <script src="./tour-r17.js?v=20261225r21"></script>
+    <script src="./navigation.js?v=20261225r21"></script>
+    <script src="./force-landscape.js?v=20261225r21"></script>
+    <script src="./tour-r18.js?v=20261225r21"></script>
+    <script src="./controls.js?v=20261225r21"></script>
+    <script src="./cinema.js?v=20261225r21"></script>
+    <script src="./art-status.js?v=20261225r21"></script>
+    <script src="./drive.js?v=20261225r21"></script>
+    <script src="./getout.js?v=20261225r21"></script>
     <script>
       (function () {
         if(window.kyotoBoot)window.kyotoBoot.finish();

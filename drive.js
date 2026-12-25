@@ -774,8 +774,8 @@ function start() {
       setTimeout(() => {
         const cfg = ATMOS_PRESETS[currentAtmos];
         if (cfg && state?.go && !paused) {
-          const extra = currentAtmos === 'rain' ? ' · 雨刮与车灯已自动开启' : '';
-          flash((cfg.icon || '🌤') + ' 今日随机氛围：' + cfg.name + extra + '（按 U 随时切换）', 2.6);
+          const extra = isRainR21() ? ' · 雨刮与车灯已自动开启' : '';
+          flash((cfg.icon || '🌤') + ' 京都：' + seasonR21.name + ' · ' + cfg.short + extra + '（U切时段，菜单选季节）', 2.6);
         }
       }, 2600);
     }
@@ -1068,6 +1068,9 @@ if ($('wheelHorn')) {
     if (typeof triggerHorn === 'function') triggerHorn(state);
   };
 }
+document.querySelectorAll('.season-row [data-season]').forEach(b=>{b.onclick=()=>seasonR21.set(b.dataset.season,true);});
+seasonR21.sync();
+seasonR21.applyFoliage(null);
 document.querySelectorAll('.atmos-row [data-atmos]').forEach((b) => {
   b.onclick = () => typeof applyAtmosphere === 'function' && applyAtmosphere(b.dataset.atmos, true);
 });

@@ -320,7 +320,7 @@ function updateAirMotes(p) {
   const baseY = gradeY(-p.x);
   pts.position.set(p.x, baseY, -p.s);
   const swirl = currentAtmos === 'sunset' ? 0.014 : currentAtmos === 'day' ? 0.011 : 0.007;
-  const fall = currentAtmos === 'day' ? 0.0085 : currentAtmos === 'sunset' ? 0.011 : 0.004;
+  const fall = seasonR21.id==='winter'?.025:seasonR21.id==='autumn'?.014:currentAtmos === 'day' ? 0.0085 : currentAtmos === 'sunset' ? 0.011 : 0.004;
   for (let i = 0; i < count; i++) {
     const k = i * 3;
     const ph = phase[i];
@@ -364,7 +364,7 @@ const rainFX = (function () {
 })();
 function updateRainFX(p, dt = 0.016) {
   if (!rainFX) return;
-  const active = currentAtmos === 'rain';
+  const active = isRainR21();
   rainFX.lines.visible = active;
   if (!active) return;
   const { lines, pos, spd, count } = rainFX;
@@ -1397,14 +1397,15 @@ const ATMOS_PRESETS = {
     wetRoad: true,
   },
 };
-const ATMOS_ORDER = ['day', 'sunset', 'dusk', 'rain'];
+const ATMOS_ORDER = ['day', 'sunset', 'dusk'];
 let currentAtmos = 'day';
 function applyAtmosphere(id, announce = false) {
+  if(id==='rain'){seasonR21.set('rain',announce);return;}
   const previousAtmos=currentAtmos;
   // Prepare the requested reflection cube once, before the six-second fade.
-  if(announce)prepareEnvironmentMood(id);
+  if(announce)prepareEnvironmentMood(isRainR21()&&id==='day'?'rain':id);
   const r15Before=announce&&context?streetAtmosR15.snapshot():null;
-  const cfg = ATMOS_PRESETS[id] || ATMOS_PRESETS.day;
+  const cfg = seasonR21.config(id,ATMOS_PRESETS[id] || ATMOS_PRESETS.day,ATMOS_PRESETS.rain);
   currentAtmos = ATMOS_PRESETS[id] ? id : 'day';
   skyUniforms.sunDir.value.set(...cfg.sunDir).normalize();
   skyUniforms.zenithCol.value.setHex(cfg.zenith);
@@ -1420,12 +1421,12 @@ function applyAtmosphere(id, announce = false) {
   if (waterUniforms.zenithCol) waterUniforms.zenithCol.value.setHex(cfg.zenith);
   waterUniforms.fogCol.value.setHex(cfg.fog);
   waterUniforms.glintCol.value.setHex(cfg.waterGlint);
-  if (waterUniforms.rainAmt) waterUniforms.rainAmt.value = currentAtmos === 'rain' ? 1.0 : 0.0;
+  if (waterUniforms.rainAmt) waterUniforms.rainAmt.value = isRainR21() ? 1.0 : 0.0;
   if (waterUniforms.lanternAmt)
-    waterUniforms.lanternAmt.value = currentAtmos === 'dusk' ? 1.6 : currentAtmos === 'sunset' ? 0.65 : currentAtmos === 'rain' ? 0.56 : 0.03;
+    waterUniforms.lanternAmt.value = currentAtmos === 'dusk' ? 1.6 : currentAtmos === 'sunset' ? 0.65 : isRainR21() ? 0.56 : 0.03;
   if (typeof teahouseFacadeMat !== 'undefined' && teahouseFacadeMat?.emissiveIntensity !== undefined) {
     teahouseFacadeMat.emissiveIntensity =
-      currentAtmos === 'dusk' ? 1.12 : currentAtmos === 'sunset' ? 0.72 : currentAtmos === 'rain' ? 0.64 : 0.36;
+      currentAtmos === 'dusk' ? 1.12 : currentAtmos === 'sunset' ? 0.72 : isRainR21() ? 0.64 : 0.36;
   }
 
   sun.color.setHex(cfg.sunCol);
@@ -1445,6 +1446,7 @@ function applyAtmosphere(id, announce = false) {
   if (typeof hillVistaMats !== 'undefined') {
     hillVistaMats.forEach((m, i) => m.color.setHex(cfg.ridgeTint[min(i, cfg.ridgeTint.length - 1)] ?? 0xffffff));
   }
+  seasonR21.ground();
   if (typeof leaves !== 'undefined') leaves.forEach((m) => m.color.setHex(cfg.leafTint ?? 0xffffff));
   if (typeof willowMat !== 'undefined' && willowMat?.color) willowMat.color.setHex(cfg.leafTint ?? 0xffffff);
   if (typeof lit !== 'undefined' && lit?.color) lit.color.setHex(cfg.litCol);
@@ -1464,8 +1466,8 @@ function applyAtmosphere(id, announce = false) {
     }
   }
 
-  document.body.classList.toggle('weather-rain', currentAtmos === 'rain');
-  if (rainFX) rainFX.lines.visible = currentAtmos === 'rain';
+  document.body.classList.toggle('weather-rain', isRainR21());
+  if (rainFX) rainFX.lines.visible = isRainR21();
   if (airMotes) {
     airMotes.mat.color.setHex(cfg.moteCol);
     airMotes.mat.size = cfg.moteSize ?? 0.22;
@@ -1473,7 +1475,7 @@ function applyAtmosphere(id, announce = false) {
   }
   if (typeof playerHeadBeams !== 'undefined' && typeof headBeamMat !== 'undefined') {
     headBeamMat.opacity = cfg.beamOpacity;
-    headHaloMat.opacity = currentAtmos==='day'?.12:currentAtmos==='sunset'?.44:.78;
+    headHaloMat.opacity = currentAtmos==='day'?(isRainR21()?.44:.12):currentAtmos==='sunset'?.44:.78;
     tailHaloMat.opacity = currentAtmos==='day'?.22:currentAtmos==='sunset'?.45:.64;
     playerHeadBeams.visible = cfg.beamOpacity > 0.01;
   }
@@ -1485,15 +1487,15 @@ function applyAtmosphere(id, announce = false) {
     updateSunShadow(state, true);
   const ab = document.getElementById('atmosBtn');
   if (ab) {
-    ab.lastElementChild.textContent = cfg.short;
+    ab.lastElementChild.textContent = cfg.short+'·'+seasonR21.short;
     ab.dataset.atmos = currentAtmos;
   }
   document.querySelectorAll('[data-atmos]').forEach((b) => {
     if (b.id !== 'atmosBtn') b.classList.toggle('active', b.dataset.atmos === currentAtmos);
   });
   if (announce && typeof flash === 'function') {
-    const extra = currentAtmos === 'rain' ? ' · 雨刮与车灯已自动开启' : '';
-    flash((cfg.icon || '🌤') + ' 京都氛围：' + cfg.name + extra, 2.4);
+    const extra = isRainR21() ? ' · 雨刮与车灯已自动开启' : '';
+    flash((cfg.icon || '🌤') + ' 京都：' + seasonR21.name + ' · ' + cfg.short + extra, 2.4);
   }
 }
 function pickRandomAtmosphere(announce = false) {

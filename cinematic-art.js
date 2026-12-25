@@ -106,7 +106,7 @@ const cinematicArt=(()=>{
       if(r.original.normalScale)m.normalScale?.copy(r.original.normalScale);
       m.roughness=r.original.roughness;m.metalness=r.original.metalness;m.envMapIntensity=r.original.envMapIntensity;
       if(r.kind==='asphalt'&&typeof roadSurfaceMats!=='undefined'&&roadSurfaceMats.includes(m)){
-        const wet=currentAtmos==='rain';m.roughness=wet?.24:.72;m.metalness=wet?.18:.08;m.envMapIntensity=wet?1.42:.52;
+        const wet=isRainR21();m.roughness=wet?.24:.72;m.metalness=wet?.18:.08;m.envMapIntensity=wet?1.42:.52;
       }
     }
     m.needsUpdate=true;
@@ -119,19 +119,16 @@ const cinematicArt=(()=>{
     let count=0;
     for(const r of surfaces){
       const show=enabled&&stats.surfaceReady;swapSurface(r,show);if(show)count++;
+      if(r.kind==='tile')seasonR21.surface(r.mat,show?r.newMap:r.original.map);
       // This is a dry/wet response, not a screen-space filter.
       if(show&&r.kind==='asphalt'){
-        const wet=currentAtmos==='rain';r.mat.roughness=wet?.34:.88;r.mat.metalness=wet?.07:.015;r.mat.envMapIntensity=wet?.88:.23;
-      }else if(show&&r.kind==='stone'){const wet=currentAtmos==='rain';r.mat.roughness=wet?.55:.91;r.mat.metalness=.015;r.mat.envMapIntensity=wet?.28:.10;}
+        const wet=isRainR21();r.mat.roughness=wet?.34:.88;r.mat.metalness=wet?.07:.015;r.mat.envMapIntensity=wet?.88:.23;
+      }else if(show&&r.kind==='stone'){const wet=isRainR21();r.mat.roughness=wet?.55:.91;r.mat.metalness=.015;r.mat.envMapIntensity=wet?.28:.10;}
     }
     stats.materials=count;
     if(upperMat){upperMat.visible=enabled&&stats.upperReady;upperMat.emissiveIntensity=currentAtmos==='dusk'?.095:currentAtmos==='sunset'?.055:.035;}
     if(woodMat)woodMat.visible=enabled&&stats.surfaceReady;
-    for(const r of foliage){
-      const show=enabled&&stats.foliageReady;if(r.on===show)continue;r.on=show;
-      r.mat.map=show?textures.foliage[r.i]:r.oldMap;r.mat.alphaTest=show?.48:r.oldAlpha;
-      r.mat.emissiveIntensity=show?.10:r.oldEm;r.mat.needsUpdate=true;
-    }
+    seasonR21.applyFoliage(enabled&&stats.foliageReady?textures.foliage:null);
     if(typeof skyUniforms!=='undefined'){
       skyUniforms.r9CloudReady.value=enabled&&stats.skyReady?1:0;
       if(stats.skyReady)skyUniforms.r9Cloud.value=textures.cloud;

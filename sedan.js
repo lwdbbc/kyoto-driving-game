@@ -648,7 +648,7 @@ function buildCabin() {
     wiperArms.push(piv);
   }
   window.updateWipers = function (t) {
-    const raining = typeof currentAtmos !== 'undefined' && currentAtmos === 'rain';
+    const raining = typeof currentAtmos !== 'undefined' && isRainR21();
     const sweep = raining ? 0.52 * (1 - cos(t * 3.1)) : 0;
     for (let w of wiperArms) {
       w.rotation.z = toward(w.rotation.z, -sweep, 0.14);

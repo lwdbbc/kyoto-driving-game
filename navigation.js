@@ -264,6 +264,11 @@ function navigate(p) {
       p.gear === 0 ? '按 I 点火' : '先按 P 驻车',
       p.gear === 0 ? 'I' : 'P',
     );
+  const meet=hillMeetR24.cue(p);
+  if(meet&&meet.distance<34&&!lot&&!p.entry){
+    const gap=metres(meet.distance);
+    return make(meet.conflict?'stop':'straight',meet.conflict?'会车 · 请靠左':'东山狭巷会车',meet.conflict?'对向车 '+gap+' · 减速让行':'对向车 '+gap+' · 左侧低速通过',meet.conflict?'S':'');
+  }
   if (
     local &&
     (!f.back ||

@@ -77,6 +77,7 @@ function hasHornEmergency(p) {
   if (typeof extraTraffic !== 'undefined') {
     for (let c of extraTraffic) if (c.mesh.root.visible) cars.push(c);
   }
+  const meeting=hillMeetR24.current();if(meeting)cars.push(meeting);
   for (let c of cars) {
     if (checkTarget(c.x, c.s, 12.5, 3.2)) return true;
   }
@@ -366,6 +367,7 @@ function illegalParkingInfo(p, lot) {
       desc: '占压斑马线违规停放、阻碍行人正常过街',
     };
   }
+  if(hillMeetR24.lawfulWait(p))return null;
   const queue = Math.hypot(ai.x - p.x, ai.s - p.s) < 17;
   if (queue && !wrongLane) return null;
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;

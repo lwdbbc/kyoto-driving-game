@@ -152,6 +152,7 @@ function reset(run = false, begin = 0) {
   syncModels(0);
   setTraffic(0, -1);
   if(typeof updateExtraTraffic==='function')updateExtraTraffic(state,0);
+  hillMeetR24.reset(state);
 }
 function syncModels(dt) {
   let p = state;
@@ -285,7 +286,7 @@ function roadFits(p){
 }
 function vacant(q,p){
  if(!roadFits(q))return false;
- for(const c of [ai,{x:2.17,s:p.unit??106},{x:2.15,s:passingS(p)}])
+ for(const c of [ai,{x:2.17,s:p.unit??106},{x:2.15,s:passingS(p)},hillMeetR24.current()].filter(Boolean))
    if(Math.hypot(c.x-q.x,c.s-q.s)<6.2)return false;
  const people=walkers.map(w=>w.person);
  if(typeof lotWalkers!=='undefined')people.push(...lotWalkers,...beatOfficers.map(o=>o.m));
@@ -397,6 +398,7 @@ function constraints(p, prev) {
   if (typeof extraTraffic !== 'undefined') {
     for (let c of extraTraffic) if (c.mesh.root.visible) allCars.push(c);
   }
+  const meeting=hillMeetR24.current();if(meeting)allCars.push(meeting);
   for (let car of allCars) {
     let x = car.x - p.x,
       s = car.s - p.s,
@@ -456,6 +458,7 @@ function step(dt) {
   mobilePatrol(p, dt);
   trafficPosition(p, dt);
   if (typeof updateExtraTraffic === 'function') updateExtraTraffic(p, dt);
+  hillMeetR24.update(p,dt);
   let limit = 0.619 / (1 + 0.0132 * p.v * p.v),
     analog = mobileAxis(touchDrive.axis,p.v),
     manual = analog || (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),
@@ -523,6 +526,7 @@ function step(dt) {
   }
   if (!auto && p.entry) stopSteer(p, control, manual);
   if (!auto && p.home) homeDrive(p, control, manual);
+  hillMeetR24.control(p,control);
   if (p.hand || !p.engine || p.gear === 0 || (p.reverseOK && p.gear < 0 && assisted) || trip.flags?.trapped) {
     control.gas = 0;
     control.brake = 1;

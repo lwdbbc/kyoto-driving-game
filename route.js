@@ -98,8 +98,9 @@ function hillSpeed(d) {
 function guideHill(x, s, a, v) {
   const d = -x,
     k = max(3.35, abs(v) * 0.85) / Math.hypot(1, slope(d));
-  let turn = angleDiff(Math.atan2(k, lineS(d + k) - s), a);
-  return Math.atan((5.94 * sin(turn)) / max(3, Math.hypot(k, lineS(d + k) - s)));
+  const targetS=typeof hillMeetR24!=='undefined'?hillMeetR24.assistLine(state,d+k,lineS(d+k),1):lineS(d+k);
+  let turn = angleDiff(Math.atan2(k, targetS - s), a);
+  return Math.atan((5.94 * sin(turn)) / max(3, Math.hypot(k, targetS - s)));
 }
 function laneClear(d, s) {
   if (d >= LOT - 1 && d <= LOT + 31.45 && s > LOT_S - 14.4 && s < LOT_S + 10.95) {

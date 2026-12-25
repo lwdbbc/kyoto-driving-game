@@ -61,6 +61,7 @@ function homeDrive(p, c, manual) {
     look += Math.hypot(a[0] - b[0], a[1] - b[1]);
   }
   let [x, s, goal] = homeRoute[next];
+  if(-x>245&&-x<906)s=hillMeetR24.assistLine(p,-x,s,-1);
   if (next === homeRoute.length - 1) goal = min(2.3, max(0, p.s - 13) * 1.15);
   let time = signalState.time;
   if (p.x > -34 && p.x < -15.25 && !p.commitCross) {

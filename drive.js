@@ -267,6 +267,7 @@ function error(msg) {
 // exactly the same road/curb/obstacle boundaries as the driving collision.
 function roadPointClear(x,s){
   const inRoad =
+    loopR26.road(x,s) ||
     roadExtension(-x, s) ||
     (x <= -129.9 && laneClear(-x, s)) ||
     (s >= -15 && s < 264 && abs(x) < 4.74) ||
@@ -461,6 +462,7 @@ function step(dt) {
   trafficPosition(p, dt);
   if (typeof updateExtraTraffic === 'function') updateExtraTraffic(p, dt);
   hillMeetR24.update(p,dt);
+  loopR26.tick(p);
   let limit = 0.619 / (1 + 0.0132 * p.v * p.v),
     analog = mobileAxis(touchDrive.axis,p.v),
     manual = analog || (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),
@@ -471,7 +473,7 @@ function step(dt) {
   }
   const steeringByHand=!!analog||!!p.returning;
   // 转向辅助仅在玩家主动确认左转时请求。踏板始终由玩家控制。
-  if (!auto && !p.home && assisted && p.gear > 0 && p.x > -129.5) {
+  if (!p.r26Active && !auto && !p.home && assisted && p.gear > 0 && p.x > -129.5) {
     if (manual < 0 || p.x < -12 || p.s >= 234) p.guided = false;
     else if (!steeringByHand && manual > 0) engageTurn(p);
     if (p.guided) {
@@ -499,7 +501,7 @@ function step(dt) {
     p.parkAssist = false;
     flash('已接管倒车方向');
   }
-  if (!auto && assisted && !p.home && !p.entry && p.x <= -129.5 && (!inLot(p) || p.x <= -LOT + 1)) {
+  if (!p.r26Active && !auto && assisted && !p.home && !p.entry && p.x <= -129.5 && (!inLot(p) || p.x <= -LOT + 1)) {
     const d = -p.x,
       active =
         p.gear > 0 &&
@@ -514,7 +516,7 @@ function step(dt) {
       control.brake = max(control.brake, aid.brake);
     }
   }
-  if (!auto && !p.home && assisted && p.x < -15 && p.x > -136 && p.gear > 0) {
+  if (!p.r26Active && !auto && !p.home && assisted && p.x < -15 && p.x > -136 && p.gear > 0) {
     const dist = p.x - ai.x,
       gapSpeed = ai.v + max(0, dist - 10) * 0.39;
     const safe = min(
@@ -528,7 +530,8 @@ function step(dt) {
   }
   if (!auto && p.entry) stopSteer(p, control, manual);
   if (!auto && p.home) homeDrive(p, control, manual);
-  hillMeetR24.control(p,control);
+  if(!p.r26Active)hillMeetR24.control(p,control);
+  loopR26.control(p,control,manual);
   if (p.hand || !p.engine || p.gear === 0 || (p.reverseOK && p.gear < 0 && assisted) || trip.flags?.trapped) {
     control.gas = 0;
     control.brake = 1;
@@ -551,7 +554,7 @@ function step(dt) {
   if (abs(p.v) < 0.025 && !control.gas) p.v = 0;
   // 无按键时只修正小幅偏航。入弯需玩家按键。
   let dest = control.steer;
-  if (!auto && !p.home && !p.entry && !inLot(p) && !manual && !p.guided && p.v > 0 && p.x > -129.5) {
+  if (!p.r26Active && !auto && !p.home && !p.entry && !inLot(p) && !manual && !p.guided && p.v > 0 && p.x > -129.5) {
     if (p.s < 218 && abs(p.a) < 0.238 && abs(p.x + 2) < 2.23)
       dest = sat((p.x + 2) * 0.071 - p.a * 0.77, -0.115, 0.115);
     if (p.x < -12 && abs(p.a - PI / 2) < 0.32)
@@ -658,6 +661,7 @@ function render(audioTime) {
   cityGroup.visible = p.x > -315;
   hillView(p);
   updateLots(p);
+  loopR26.update(p);
   updatePatrol(p);
 
   player.cloak.visible = external;

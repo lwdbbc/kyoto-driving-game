@@ -13,15 +13,15 @@ const tourR17=(()=>{
     fushimi:{tag:'游戏3D地标复刻 · 伏见稻荷大社',intro:'京都伏见的稻荷大社以成列奉纳的朱红鸟居闻名，游戏取其连续门廊与山林参道的意象。',look:'观察朱红柱、黑色柱脚、层层重复的门廊与石灯。',tip:'现实参道为步行区；游戏内从外围停车场赏景，线路为压缩组合，不是真实导航。',source:'https://inari.jp/zh-tw/map/spot_07/'},
     kinkaku:{tag:'游戏3D地标复刻 · 鹿苑寺金阁',intro:'金阁的二、三层覆金箔，三层建筑结构各具特色，池水形成著名的庭园景观。',look:'观察三层轮廓、深色屋顶、金色墙面和镜湖池中的光。',tip:'从游戏外围车位停车；游戏地标之间距离经过压缩。',source:'https://www.shokoku-ji.jp/kinkakuji/guide/'},
     arashiyama:{tag:'游戏3D地标复刻 · 岚山竹林',intro:'京都嵯峨岚山的竹林小径以高耸竹林、清幽光影著称，现实小径供行人散步。',look:'观察竹节、倾斜竹梢、竹篱与石径的纵深。',tip:'机动车仅在游戏外围车位停车，竹林参道不开放驾驶。',source:'https://ja.kyoto.travel/tourism/single01.php?category_id=0&tourism_id=2683'},
-    peak:{tag:'游戏原创组合景点 · 东山眺望台',intro:'以东山高地远眺京都的景观为灵感设立停车终点，并非真实导航坐标。',look:'观察山脊、城市天际线以及黄昏与暮蓝的渐变。',tip:'必须按现有规则倒车入黄色车位，停稳拉手刹 3 秒才能取得打卡。返程仍使用 T。'},
+    peak:{tag:'游戏原创组合景点 · 东山眺望台',intro:'以东山高地远眺京都的景观为灵感设立停车终点，并非真实导航坐标。',look:'观察山脊、城市天际线以及黄昏与暮蓝的渐变。',tip:'必须按现有规则倒车入黄色车位，停稳拉手刹 3 秒才能取得打卡。山顶按 T 可启用原路线返程；四地标环线则自动走北郊另一条路回祇园。'},
     gas:{tag:'游戏服务设施 · 东山给油所',intro:'驾驶途中补充燃油的服务点，不计入观光景点。',look:'可以查看加油站相册作为行车途中休息。',tip:'挂 P 后熄火，再操作现有加油界面；加油不计观光打卡。'}
   };
   const plans=[
     {id:'free',name:'自由兜风',desc:'不设打卡目标，随心停靠。',ids:[]},
     {id:'classic',name:'古都经典',desc:'河畔、祇园、清水寺、山景；文化与风光兼顾。',ids:['river','gion','temple','peak']},
     {id:'slow',name:'街巷慢游',desc:'商场、格子町、庭院和竹径，体验街巷生活。',ids:['river','mall','gion','coin','garden','street','peak']},
-    {id:'landmarks',name:'四地标巡游',desc:'压缩观光路线：清水寺 → 伏见稻荷 → 金阁寺 → 岚山竹林（现实地点距离与路线不同）。',ids:['temple','fushimi','kinkaku','arashiyama']},
-    {id:'all',name:'十一景全收集',desc:'沿主路依次游览十一处观光停车点。',ids:sights.map(b=>b.id)}
+    {id:'landmarks',name:'四地标巡游',desc:'祇园按 T 进入独立环线：清水寺 → 伏见稻荷 → 金阁寺 → 岚山竹林 → 北郊水岸 → 祇园（游戏压缩路线）。',ids:['temple','fushimi','kinkaku','arashiyama']},
+    {id:'all',name:'十一景全收集',desc:'原路线七处 + 四地标独立环线四处，合计十一处且不重复。',ids:sights.map(b=>b.id)}
   ];
   let preferred='free',pending=false,viewerURL='',viewerBlob=null,viewNode=null;
   const tempCards=new Map(),validPlan=id=>plans.find(p=>p.id===id)||plans[0];
@@ -58,7 +58,7 @@ const tourR17=(()=>{
     const host=el('r17RoadPlan');if(!host)return;
     const p=plan(),done=p.ids.filter(has).length,fee=p.ids.reduce((n,id)=>n+(spotBy(id)?.rate||0),0);
     const possible=p.ids.filter(id=>!has(id)&&frame.trace.stations.some(s=>s.b.id===id&&s.m>=frame.m-12)&&(!frame.back||id==='river'||id==='peak'));
-    host.innerHTML='<div class="r17-plan-head"><b>推荐观光路线</b><small>按原道路顺序 · 自愿选择</small></div>'+
+    host.innerHTML='<div class="r17-plan-head"><b>推荐观光路线</b><small>原路线 / 四地标环线 · 自愿选择</small></div>'+
       '<div class="r17-plan-buttons">'+plans.map(x=>'<button type="button" data-r17-plan="'+x.id+'" class="'+(x.id===p.id?'prim':'')+'" aria-pressed="'+(x.id===p.id)+'">'+htmlText(x.name)+'</button>').join('')+'</div>'+
       '<p class="r17-plan-note">'+htmlText(p.desc)+(p.ids.length?' · 打卡 '+done+'/'+p.ids.length+' · 模拟停车费 '+(unlimited()?'免费':'¥'+fee.toLocaleString())+'（一次/站）':'')+'</p>'+
       (p.ids.length?'<div class="r17-route-chips">'+p.ids.map(id=>'<span class="'+(has(id)?'done':possible.includes(id)?'ahead':'passed')+'">'+(has(id)?'✓ ':'')+htmlText(spotBy(id).name)+'</span>').join('')+'</div>':'')+

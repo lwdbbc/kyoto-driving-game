@@ -353,5 +353,8 @@ const routeLife=(()=>{
     stats.stage=p.x>-15?(p.s<153?'鸭川桥':'祇园周边'):sectionName(-p.x);
     updateWalkers(active&&!pilot,cam,p.time,mode);
   }
-  return {registerShop,registerSidewalk,update,stats,shops,visitors,anchors,zones,activeRigs:()=>pool.filter(n=>n.rig.g.visible).map(n=>({rig:n.rig,a:n.a,p:n.current,lite:n.lite}))};
+  function registerLoopVisitor(x,y,z,dx,dz,region,section,id){
+    walker(x,y,z,dx,dz,kinds[id%3],1.7,1,id*.87,1.45,true,0,{region,role:section===1?'browse':section===2?'photograph':section===3?'meet':id%2?'pause':'shopping'});
+  }
+  return {registerShop,registerSidewalk,registerLoopVisitor,update,stats,shops,visitors,anchors,zones,activeRigs:()=>pool.filter(n=>n.rig.g.visible).map(n=>({rig:n.rig,a:n.a,p:n.current,lite:n.lite}))};
 })();

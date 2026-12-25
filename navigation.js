@@ -39,7 +39,7 @@ function routeSamples(back) {
   const trace = { points, length: points.at(-1).m };
   trace.turn = projectTrace(trace, back ? -6.65 : -2, back ? 234 : 223.35).m;
   trace.lot = projectTrace(trace, -LOT, LOT_S).m;
-  trace.stations = places.map((b) => ({
+  trace.stations = places.filter(b=>!b.r26).map((b) => ({
     b,
     m: projectTrace(
       trace,
@@ -102,6 +102,7 @@ const outboundTrace = routeSamples(false),
   inboundTrace = routeSamples(true);
 const metres = (n) => (n < 9.95 ? max(0, n).toFixed(1) + ' m' : Math.round(n) + ' m');
 function navFrame(p) {
+  if(loopR26.branch(p))return loopR26.frame(p);
   const back = trip.leg === 1 || !!p.home,
     trace = back ? inboundTrace : outboundTrace;
   const pos = projectTrace(trace, p.x, p.s);
@@ -264,6 +265,9 @@ function navigate(p) {
       p.gear === 0 ? '按 I 点火' : '先按 P 驻车',
       p.gear === 0 ? 'I' : 'P',
     );
+  if(p.r26Active||loopR26.branch(p))return loopR26.nav(p,make);
+  if(trip.mode!=='demo'&&loopR26.junction(p)&&!local)return make('right','四地标环线 · 右侧分岔','按 T 进入新路线 · 不选则原路直行','T','祇园 · 分岔起点');
+  if(p.r26Complete&&p.x>-145&&p.x<-100&&abs(p.s-234)<6&&!local)return make('done','环线完成 · 已返回祇园','可继续向四条行驶 · J 查看行程','J','祇园 · 环线终点');
   const meet=hillMeetR24.cue(p);
   if(meet&&meet.distance<34&&!lot&&!p.entry){
     const gap=metres(meet.distance);

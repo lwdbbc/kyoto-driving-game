@@ -151,7 +151,7 @@ function routeDisplay(p, nav) {
       road.push([a.x, a.s]);
     }
     paintLine(road, 37, '#fffbe9');
-    paintLine(road, 18, '#13665e');
+    paintLine(road, 18, f.loop&&f.m>=loopR26.returnM-90?'#246f9c':'#13665e');
     if (lot && lot.id !== 'peak' && !p.home) {
       const spur = [];
       for (let t = -20; t <= 20; t += 0.5) spur.push(bayPath(lot, t, t > 0));

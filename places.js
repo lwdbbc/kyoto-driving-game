@@ -8,10 +8,10 @@ const places = [
   ['gas', '东山给油所', 330, 9, '加油站', '停在油泵旁，挂 P 后按 I 熄火'],
   ['garden', '青枫庭院', 470, 9.7, '庭院停车场', '石灯、青枫与踏石小径'],
   ['street', '竹影小径', 550, 4.6, '路边车位', '在竹林边稍作停留'],
-  ['temple', '清水寺 · 东山', 640, 10, '外围停车场', '参道限步行，请从此处步行入山'],
-  ['fushimi', '伏见稻荷 · 千本鸟居', 710, 10, '外围停车场', '朱红鸟居参道 · 游戏压缩观光路线'],
-  ['kinkaku', '金阁寺 · 镜湖池', 790, 10, '外围停车场', '三层金阁与池畔庭园 · 游戏复刻'],
-  ['arashiyama', '岚山 · 竹林小径', 870, 10, '外围停车场', '竹林步道 · 游戏复刻'],
+  ['temple', '清水寺 · 东山', 280, 10, '外围停车场', '参道限步行，请从此处步行入山'],
+  ['fushimi', '伏见稻荷 · 千本鸟居', 390, 10, '外围停车场', '朱红鸟居参道 · 游戏压缩观光路线'],
+  ['kinkaku', '金阁寺 · 镜湖池', 500, 10, '外围停车场', '三层金阁与池畔庭园 · 游戏复刻'],
+  ['arashiyama', '岚山 · 竹林小径', 610, 10, '外围停车场', '竹林步道 · 游戏复刻'],
   ['peak', '东山眺望台', 934, 0, '山景停车场', '逢山暮色与京都远眺'],
 ].map(([id, name, d, offset, kind, desc]) => ({
   id,
@@ -21,12 +21,13 @@ const places = [
   kind,
   desc,
   rate: PRICES.rates[id],
-  r22New:['fushimi','kinkaku','arashiyama'].includes(id),
-  s: id === 'river' ? 13 : id === 'peak' ? 262.1 : lineS(d) - offset,
+  r22New:loopR26.ids.includes(id),
+  r26:loopR26.ids.includes(id),
+  s: id === 'river' ? 13 : id === 'peak' ? 262.1 : (loopR26.ids.includes(id)?loopR26.roadS:lineS(d)) - offset,
   x: id === 'river' ? -offset : -d,
   angle: id === 'river' || id === 'peak' ? 0 : PI / 2,
 }));
-const lineLots = places.slice(1, -1),
+const lineLots = places.slice(1, -1).filter(b=>!b.r26),
   spotBy = (id) => places.find((b) => b.id === id),
   sights = places.filter((b) => b.id !== 'gas');
 const atU = (p, b) => (b.id === 'river' ? p.s - b.d : -p.x - b.d);
@@ -45,13 +46,15 @@ function bayAt(p) {
   return places.find((b) => inBay(p, b));
 }
 function inLot(p) {
+  if(loopR26.lotContains(p.x,p.s)&&p.s<loopR26.roadS-3.7)return places.find(b=>b.r26&&abs(p.x-b.x)<20);
+  if(loopR26.branch(p)&&p.s>centerS(-p.x)+12)return null;
   if (p.x < -LOT + 1) return spotBy('peak');
   if (p.s < 25 && p.s > -13 && p.x < -4.43) return places[0];
   let d = -p.x;
   return lineLots.find((b) => abs(d - b.d) < 20 && sideV(d, p.s) > (b.id === 'street' ? 2.3 : 3.1));
 }
 function roadExtension(d, s) {
-  if (d < 40 || d > lineLots.at(-1).d + 22) return false;
+  if (d < 40 || d > Math.max(...lineLots.map(b=>b.d)) + 22) return false;
   let b = lineLots.find((b) => abs(d - b.d) < (b.id === 'mall' ? 19.25 : 19.55));
   if (!b) return false;
   let v = sideV(d, s),
@@ -69,6 +72,7 @@ function garageDepth(d, s) {
 function nearStop(p) {
   let lot = inLot(p);
   if (lot) return lot;
+  if(loopR26.branch(p))return places.find(b=>b.r26&&p.s>loopR26.roadS-5&&p.s<loopR26.roadS+5&&atU(p,b)>=-59&&atU(p,b)<3&&abs(angleDiff(p.a,PI/2))<.7);
   if (p.x < -895) return spotBy('peak');
   if (p.s < 21 && abs(p.x) < 15) return places[0];
   if (p.s < 180 && p.x > -15) return;
@@ -78,6 +82,7 @@ let trip;
 function newTrip(mode = 'standard') {
   return {
     mode,
+    r26Version:1,
     visited: [],
     stops: [],
     latch: null,
@@ -149,7 +154,7 @@ function canEnter(p, b) {
     !b ||
     b.id === 'peak' ||
     p.home ||
-    trip.leg === 1 ||
+    (trip.leg === 1&&!b.r26) ||
     p.entry ||
     p.gear !== 1 ||
     p.hand ||
@@ -161,8 +166,8 @@ function canEnter(p, b) {
   return (
     (river || (p.turn && p.x < -11)) &&
     entryMargin(p, b) >= 0 &&
-    abs(angleDiff(p.a, river ? 0 : bearing(-p.x))) < 0.56 &&
-    (river ? p.x < 0 : abs(p.s - lineS(-p.x)) < 2.8)
+    abs(angleDiff(p.a, river ? 0 : b.r26?PI/2:bearing(-p.x))) < 0.56 &&
+    (river ? p.x < 0 : abs(p.s - (b.r26?loopR26.roadS:lineS(-p.x))) < 2.8)
   );
 }
 function chooseStop(p) {
@@ -189,7 +194,7 @@ function bayPath(b, u, exit) {
     far = river ? 12 : 19;
   let z = ease((far - abs(u)) / (far - 3.1));
   if (!exit && u > 0) z = 1;
-  return river ? [-mix(2, b.offset, z), b.d + u] : [-b.d - u, lineS(b.d + u) - z * b.offset];
+  return river ? [-mix(2, b.offset, z), b.d + u] : [-b.d - u, (b.r26?loopR26.roadS:lineS(b.d + u)) - z * b.offset];
 }
 function stopSteer(p, control, manual) {
   let b = spotBy(p.entry);

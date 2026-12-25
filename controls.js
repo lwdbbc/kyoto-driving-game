@@ -137,7 +137,7 @@ function keyLabel(k, p) {
     case 'G':
       return p.entry && !p.parked ? '取消引导' : p.parked ? '出场' : '停车引导';
     case 'T':
-      return p.home ? '取消返程' : '返程';
+      return p.r26Active ? (p.r26Guide?'手动环线':'环线引导') : loopR26.junction(p)?'进入环线':p.home ? '取消返程' : '返程';
     case 'H':
       return trip.fuel <= 0 && !inBay(p, spotBy('gas')) ? '救援' : '加油';
     default:
@@ -242,6 +242,7 @@ function updateSpotBar(p, frame) {
   let nextText = '';
   if (!p.go) {
     nextText = '沿途 '+total+' 处景点 · 停稳下车观光';
+  } else if(p.r26Complete&&!p.r26Active&&p.x>-146&&p.x<-105&&p.s>227&&p.s<238){nextText='✓ 环线已返回祇园 · 可继续原路线';
   } else if (visitedCount >= total && !chosenPlan.ids.length) {
     nextText = '京都 '+total+' 景已集齐 · 随时可重温';
   } else if (here && here.id !== 'gas') {
@@ -344,7 +345,7 @@ function travelHUD(p, nav) {
   }
 }
 addSection(
-  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><section id="r18Overview"></section><section id="r17RoadPlan"></section><section id="r17RoadDetail" hidden></section><div id="roadList"></div><p id="roadHelp">路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
+  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><section id="r26Overview" style="margin:8px 0"></section><section id="r18Overview"></section><section id="r17RoadPlan"></section><section id="r17RoadDetail" hidden></section><div id="roadList"></div><p id="roadHelp">路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
 );
 function openRoadBook() {
   if (paused || showingTour || trip.ended || el('roadBook').open) return;
@@ -353,10 +354,11 @@ function openRoadBook() {
     nav = navigate(p),
     f = nav.frame,
     back = f.back;
-  el('roadHelp').textContent = back
+  el('roadHelp').textContent = f.loop?'独立环线：四地标去程 → 北郊水岸回程 → 祇园。按 T 切换辅助；到站按 G 停车。':back
     ? '沿左侧车道下山。东岸街口右转后过桥，在鸭川黄色车位停稳。'
     : '距离沿主路计算，按 G 选择沿途停车点，按住 W 驶入。山顶需倒车入位。';
-  el('roadTitle').textContent = back ? '东山眺望台 至 鸭川' : '鸭川 至 东山眺望台';
+  el('roadTitle').textContent = f.loop?'四地标独立环线 · 返回祇园':back ? '东山眺望台 至 鸭川' : '鸭川 至 东山眺望台';
+  el('r26Overview').innerHTML=loopR26.overview();
   el('roadNow').textContent = nav.area + '　·　' + nav.head + '　' + (auto ? '示范驾驶' : nav.detail);
   const points = f.trace.stations
     .filter((z) => !back || z.b.id === 'river' || z.b.id === 'peak')
@@ -369,7 +371,8 @@ function openRoadBook() {
         '　' +
         (unlimited() ? '免费' : b.id === 'gas' ? '¥' + PRICES.litre + '/L' : '¥' + b.rate + '/次'),
     }));
-  points.push({
+  if(f.loop){points.push({m:loopR26.returnM,name:'北郊水岸回程',note:'蓝色道路标线 · 沿另一条路返回'});points.push({m:loopR26.length,name:'祇园 · 环线终点',note:'完整一圈 · 无需掉头'});}
+  else points.push({
     m: f.trace.turn,
     name: '东岸街口',
     note: back ? '看灯右转 · 返回鸭川' : '绿灯左转 · 进入商店街',
@@ -380,6 +383,7 @@ function openRoadBook() {
       name: '东山街巷',
       note: '沿原路下山 · 靠左通行',
     });
+  if(!f.loop&&!back){const fork=projectTrace(f.trace,-177,lineS(177)).m;points.push({m:fork,name:'祇园 · 四地标环线入口',note:'按 T 右侧分岔 · 四处独立打卡 · 北郊回程'});}
   points.sort((a, b) => a.m - b.m);
   const current = inLot(p) || bayAt(p);
   let next = -1;

@@ -19,7 +19,7 @@ const hillMeetR24=(()=>{
   }
   function current(){return active?car:null;}
   function cue(p){
-    if(!active||owner!==p||p.gear!==1||p.hand||p.entry||inLot(p))return null;
+    if(loopR26.branch(p)||!active||owner!==p||p.gear!==1||p.hand||p.entry||inLot(p))return null;
     const d=-p.x,dir=playerDir(p);
     if(d<250||d>906||dir===car.dir||abs(angleDiff(p.a,bearing(d)+(dir<0?PI:0)))>.82)return null;
     const along=(car.d-d)*dir*Math.hypot(1,slope(d));
@@ -33,6 +33,7 @@ const hillMeetR24=(()=>{
   }
   function update(p,dt){
     if(owner!==p)reset(p);
+    if(loopR26.branch(p)){if(active){active=false;car.mesh.root.visible=false;}return;}
     const d=-p.x,dir=playerDir(p);
     let wants=0;
     if(active&&dir!==car.dir&&!p.entry&&!inLot(p)&&p.gear===1){

@@ -232,7 +232,7 @@ function buildForecourt(b) {
 for(const b of places)if(!b.r22New)buildForecourt(b);
 function updateLots(p) {
   if(startupR20.allowed){
-    const pending=places.find(b=>b.r22New&&Math.abs(p.x-b.x)<125&&!forecourts.some(o=>o.b===b));
+    const pending=places.find(b=>b.r22New&&!b.r26&&Math.abs(p.x-b.x)<125&&!forecourts.some(o=>o.b===b));
     if(pending){const prior=seed;seed=(87319+pending.d*197)>>>0;try{buildForecourt(pending);}finally{seed=prior;}}
   }
   for (let obj of forecourts) {
@@ -383,7 +383,7 @@ function updateLots(p) {
 // 高精细节日本京都府警察街头巡逻员（带制帽/金徽/白手套/反光斜挂带与平滑锁步步态）
 const beatOfficers = [];
 for (let [i, post] of [
-  46, 111, 177, 207, 54, 117, 193, 271, 346, 433, 516, 592, 674, 750, 827, 897,
+  46, 111, 177, 207, 54, 117, 218, 271, 346, 433, 516, 592, 674, 750, 827, 897,
 ].entries()) {
   let m = dressMan(scene, 0x6d91b5, 0x1b2538, 5);
   shadow(m.root, 0, 0, 0.76, 0.62, 0.024);

@@ -421,11 +421,14 @@ function bicycle(s, dir, x, alley=false) {
       const ahead=-(state.x-q.x)*alleyDir;
       const near=Math.abs(state.s-q.s)<2.5;
       let target=near&&ahead>-3.4&&ahead<12?0:2.65;
-      const remaining=alleyDir>0?235-alleyD:151-alleyD;
+      // R26 real junction replaces the former right-hand footway.
+      // Keep the same moving bicycle on the adjacent intact lane, never
+      // put it on the new junction crossing.
+      const remaining=alleyDir>0?285-alleyD:215-alleyD;
       target=min(target,sqrt(max(0,abs(remaining))*2.0));
       if(abs(remaining)<.08&&curSpeed<.25){turnT+=dt;target=0;if(turnT>=1.4){alleyDir*=-1;turnT=0;}}
       curSpeed=toward(curSpeed,target,dt*(target<curSpeed?4.6:1.4));
-      const next=sat(alleyD+alleyDir*curSpeed*dt/Math.hypot(1,slope(alleyD)),151,235);
+      const next=sat(alleyD+alleyDir*curSpeed*dt/Math.hypot(1,slope(alleyD)),215,285);
       const delta=Math.hypot(next-alleyD,at(next)-at(alleyD));
       alleyD=next;
       b.position.set(-alleyD,gradeY(alleyD)+.035,-at(alleyD));
@@ -530,7 +533,7 @@ function bicycle(s, dir, x, alley=false) {
 const bikes = [bicycle(18, 1, -6.09), bicycle(108, -1, 6.37), bicycle(158, -1, -6.91)];
 let alleyBikeR23=null;
 function updateAlleyBikeR23(t){
-  if(!alleyBikeR23&&state.x<-105&&state.x>-275&&(!globalThis.kyotoBoot||startupR20.allowed))alleyBikeR23=bicycle(199,-1,1,true);
+  if(!alleyBikeR23&&state.x<-105&&state.x>-275&&(!globalThis.kyotoBoot||startupR20.allowed))alleyBikeR23=bicycle(245,-1,1,true);
   if(alleyBikeR23)alleyBikeR23(t);
 }
 const idlePeople = [];

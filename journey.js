@@ -130,7 +130,7 @@ function travelKey(e) {
   }
   if (paused || trip.ended) return false;
   if (k === 'KeyT') {
-    activateHome(state);
+    if(!loopR26.toggle(state))activateHome(state);
     return true;
   }
   if (k === 'KeyH') {

@@ -49,6 +49,19 @@ function loadTrip(data) {
   state = item.state;
   ai = item.ai;
   trip = item.trip;
+  // R22 checkpoints moved, but all existing IDs, album/check-in and costs
+  // survive. Only a legacy save physically inside a retired pad is moved
+  // onto the contiguous old road; no migration of normal road positions.
+  if(!trip.r26Version){
+    const retired={temple:640,fushimi:710,kinkaku:790,arashiyama:870};
+    const old=Object.keys(retired).find(id=>abs(-state.x-retired[id])<20&&state.s<lineS(-state.x)-3.7);
+    if(old&&!roadFits(state)){
+      const d=-state.x;Object.assign(state,{s:lineS(d),a:bearing(d),v:0,gas:0,brake:0,steer:0,gear:1,hand:false,entry:'',parked:'',stopTime:0,leaving:false,parkAssist:false,home:false,returning:false,safeRoad:[]});
+      trip.active=null;trip.latch=null;
+    }
+    if(loopR26.ids.includes(state.entry)){state.entry='';state.leaving=false;}
+    trip.r26Version=1;
+  }
   modeChoice = trip.mode;
   el('mode').value = modeChoice;
   if (typeof syncDifficultyUI === 'function') syncDifficultyUI();
@@ -89,7 +102,7 @@ function routeSketch(c) {
   let ctx = c.getContext('2d'),
     w = c.width,
     h = c.height;
-  const map = (x, s) => [w - 49 + ((x - 12) * (w - 115)) / 960, h - 38 - (s * (h - 78)) / 305];
+  const map = (x, s) => [w - 49 + ((x - 12) * (w - 115)) / 960, h - 38 - (s * (h - 78)) / 550];
   ctx.fillStyle = '#e0e8dc';
   ctx.fillRect(0, 0, w, h);
   ctx.lineWidth = 24;
@@ -105,6 +118,7 @@ function routeSketch(c) {
   ctx.lineTo(...map(-2, 230));
   for (let d = 5; d < 938; d++) ctx.lineTo(...map(-d, lineS(d)));
   ctx.stroke();
+  ctx.strokeStyle='#c09855';ctx.lineWidth=4;ctx.beginPath();for(const p of loopR26.points)ctx.lineTo(...map(p.x,p.s));ctx.stroke();
   ctx.lineWidth = 4.5;
   ctx.strokeStyle = '#1d695e';
   ctx.beginPath();
@@ -119,7 +133,7 @@ function routeSketch(c) {
     ctx.arc(x, y, 6, 0, 7);
     ctx.fill();
     ctx.fillText(
-      ['鸭川', '四条', '祇园', '投币', '给油所', '庭院', '竹径', '清水寺', '眺望台'][i],
+      ({river:'鸭川',mall:'四条',gion:'祇园',coin:'格子町',gas:'给油所',garden:'庭院',street:'竹径',temple:'清水寺',fushimi:'伏见',kinkaku:'金阁',arashiyama:'岚山',peak:'眺望台'})[b.id],
       x,
       y + (i % 2 ? 27 : -16),
     );

@@ -376,6 +376,8 @@ function strip(g, col, d0, d1, start, end, steps = 10) {
   });
 }
 function roadside(g, d0, d1, sign, style) {
+  // R26 physical junction: remove right-side walls, shop shells, vegetation.
+  if(sign>0&&d0>=130&&d0<205)return;
   if (sign < 0 && lineLots.some((b) => abs(d0 + 5 - b.d) < 20)) return;
   const loc = (r, h) => (d) => [centerS(d) + sign * (roadSpan(d) + r), h];
   const band = (col, w, t, y, b) => {
@@ -504,6 +506,7 @@ for (let d = 130; d < LOT; d += 10) {
   if (d >= 170 && d < LOT - 20 && d % 30 === 20) {
     for (let side of [-1, 1]) {
       const c = d + 5;
+      if(side>0&&c>=130&&c<205)continue;
       if (side < 0 && lineLots.some((lot) => abs(c - lot.d) < 22)) continue;
       const sx = -c,
         sy = gradeY(c) + 0.09,
@@ -813,6 +816,6 @@ for (let [d, msg] of [
 bake(hillSigns);
 function hillView(p) {
   const d = -p.x;
-  for (let { g, d: q, range: r } of hillParts) g.visible = abs(d - q) < r;
-  hillSigns.visible = d > 50;
+  for (let { g, d: q, range: r } of hillParts) g.visible = abs(d - q) < r && abs(p.s-centerS(d))<105;
+  hillSigns.visible = d > 50 && abs(p.s-centerS(d))<65;
 }

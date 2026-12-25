@@ -260,7 +260,7 @@ const landmarksR22=(()=>{
     if(nodes.has(id))return nodes.get(id);
     const b=spotBy(id),m=meta[id],oldSeed=seed;
     seed=(55231+b.d*131)>>>0;
-    const root=group(scene,b.x,gradeY(b.d)+.04,-lineS(b.d)+b.offset+9.3);
+    const root=group(scene,b.x,gradeY(b.d)+.04,-b.s+9.3);
     root.name='landmark-r22-'+id;
     try{baseGround(root,m);buildFn[id](root);bake(root);
       root.traverse(o=>{if(o.isMesh){o.castShadow=!o.material.transparent&&!o.material.alphaTest;o.receiveShadow=true;}});
@@ -271,10 +271,10 @@ const landmarksR22=(()=>{
   function update(mode,cam,p){
     if(!p)return;
     // Nearest absent landmark only; no heavy creation during first frame.
-    const next=ids.filter(id=>!nodes.has(id)&&Math.abs(p.x-spotBy(id).x)<145).sort((a,b)=>Math.abs(p.x-spotBy(a).x)-Math.abs(p.x-spotBy(b).x))[0];
+    const next=ids.filter(id=>!nodes.has(id)&&Math.hypot(p.x-spotBy(id).x,p.s-spotBy(id).s)<145).sort((a,b)=>Math.hypot(p.x-spotBy(a).x,p.s-spotBy(a).s)-Math.hypot(p.x-spotBy(b).x,p.s-spotBy(b).s))[0];
     if(next)build(next);
     stats.visible=0;
-    for(const [id,node] of nodes)if(node){node.visible=Math.abs(p.x-spotBy(id).x)<145;if(node.visible)stats.visible++;}
+    for(const [id,node] of nodes)if(node){node.visible=Math.hypot(p.x-spotBy(id).x,p.s-spotBy(id).s)<145;if(node.visible)stats.visible++;}
     const light=streetAtmosR15.brightness();
     if(nightWindow?.emissiveIntensity!==undefined)nightWindow.emissiveIntensity=.05+light*.85;
     if(gold?.emissiveIntensity!==undefined)gold.emissiveIntensity=.10+light*.62;

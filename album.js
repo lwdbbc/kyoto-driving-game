@@ -79,7 +79,7 @@ function currentPhotoEntry(item,id) {
   return item;
 }
 const albumsReady = Promise.all(
-  sights.map(async (b) => {
+  albumSights.map(async (b) => {
     const saved=await storage('photos/' + b.id).catch(() => null);
     albums[b.id] = Array.isArray(saved)?saved.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
   }),
@@ -188,7 +188,7 @@ async function zipStore(items) {
 async function exportAlbum() {
   let items = [],
     data = { version: 1, places: {} };
-  for (let b of sights) {
+  for (let b of albumSights) {
     let rows = [],
       i = 0;
     for (let item of albums[b.id]) {
@@ -238,8 +238,9 @@ async function restoreAlbum(file) {
   let set = JSON.parse(await dict.get('album.json').text()),
     next = {};
   if (set.version !== 1) throw Error('相册版本不兼容');
-  for (let b of sights) {
+  for (let b of albumSights) {
     let list = [];
+    if(!Array.isArray(set.places[b.id]))continue;
     for (let entry of set.places[b.id]) {
       let part = dict.get('photos/' + b.id + '/' + entry.file);
       if (!part) throw Error('未找到照片');
@@ -281,7 +282,7 @@ addSection(`<dialog id="album" class="book"><div class="cap">京 都　 /　 私
 <div class="tools" id="tourKeys"><span id="photoPage"></span><button id="prevPhoto">上一张</button><button id="pausePhoto">暂停</button><button id="nextPhoto">下一张</button><button id="infoPhoto">信息</button><button id="fullPhoto">全屏</button><button id="leavePhoto">退出</button></div></dialog>`);
 function rows() {
   releaseURLs(albumURLs);
-  el('where').innerHTML = sights
+  el('where').innerHTML = albumSights
     .map((b) => '<option value="' + b.id + '">' + b.name + ' · ' + albums[b.id].length + ' 张</option>')
     .join('');
   el('where').value = albumId;
@@ -504,7 +505,7 @@ async function slide(i, session = slideSession) {
     let id = session.b.id;
     let photos = (trip.photos[id] ??= []);
     if (!photos.includes(entry.file)) photos.push(entry.file);
-    if (!trip.visited.includes(id)) {
+    if (sights.some(b=>b.id===id)&&!trip.visited.includes(id)) {
       trip.visited.push(id);
       trip.log.push({ t: trip.time, what: '观光 · ' + session.b.name });
       if (typeof saveTrip === 'function') saveTrip();

@@ -14,7 +14,7 @@ const tourR18=(()=>{
   }
   function hint(p,nav,spot,ready){
     const f=nav.frame;
-    if(!p.go||p.finish||trip.ended||trip.mode==='demo'||showingTour||auto||p.home||nav.icon==='stop'&&!(p.entry&&!p.leaving))return null;
+    if(!p.go||p.finish||trip.ended||trip.mode==='demo'||showingTour||auto||(p.home&&!spot?.r26)||nav.icon==='stop'&&!(p.entry&&!p.leaving))return null;
     const bay=bayAt(p),local=spotBy(p.entry)||bay||inLot(p);
     if(p.leaving)return null;
     if(local&&local.id!=='gas'){
@@ -71,7 +71,7 @@ const tourR18=(()=>{
     const remain=p.ids.filter(id=>!tourR17.has(id)&&f.trace.stations.some(s=>s.b.id===id&&s.m>=f.m-12)&&(!f.back||id==='river'));
     const fees=remain.reduce((n,id)=>n+(spotBy(id)?.rate||0),0);
     const pct=Math.round(100*Math.max(0,Math.min(1,f.m/f.trace.length)));
-    host.innerHTML='<div class="r18-summary"><b>本程道路进度 '+pct+'%</b><span>'+metres(f.left)+' 至'+(f.back?'鸭川':'东山终点')+'</span></div>'+
+    host.innerHTML='<div class="r18-summary"><b>本程道路进度 '+pct+'%</b><span>'+metres(f.left)+' 至'+(f.loop?'起点十字路口':f.back?'起点 / 鸭川':'清水寺终点')+'</span></div>'+
       '<div class="r18-progress" aria-hidden="true"><i style="width:'+pct+'%"></i></div>'+
       '<div class="r18-summary"><b>'+ (next?'下一站 '+htmlText(name(next.b)):'前方无待访推荐点')+'</b><span>'+
       (next?metres(Math.max(0,next.m-f.m))+' · '+rate(next.b):'沿原路线行驶')+'</span></div>'+

@@ -33,7 +33,7 @@ const hillMeetR24=(()=>{
   }
   function update(p,dt){
     if(owner!==p)reset(p);
-    if(loopR26.branch(p)){if(active){active=false;car.mesh.root.visible=false;}return;}
+    if(loopR26.branch(p)||(-p.x>=640&&-p.x<=712)){if(active){active=false;car.mesh.root.visible=false;}return;}
     const d=-p.x,dir=playerDir(p);
     let wants=0;
     if(active&&dir!==car.dir&&!p.entry&&!inLot(p)&&p.gear===1){
@@ -47,7 +47,7 @@ const hillMeetR24=(()=>{
         // The approaching vehicle originates >90m away, commonly beyond
         // a curved section, rather than materializing adjacent to the car.
         const start=d+dir*98;
-        if(start>=247&&start<=904){
+        if(start>=247&&start<=904&&!(Math.min(d,start)<712&&Math.max(d,start)>640)){
           if(!car){
             car={kind:'truck',mesh:buildKeiTruck(),serial:1,signalSide:0};
             trafficArt.registerHill(car.mesh);

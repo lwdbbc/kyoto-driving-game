@@ -299,7 +299,7 @@ function paintTravelDash(p) {
       300,
     );
     n.fillText('油 ' + Math.ceil(f * 100) + '%', 229, 300);
-    n.fillText('游览 ' + trip.visited.length + ' / ' + sights.length, 437, 300);
+    n.fillText('游览 ' + activeVisitCount() + ' / ' + sights.length, 437, 300);
     n.restore();
     navSurface.map.needsUpdate = true;
   }

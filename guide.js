@@ -56,7 +56,7 @@ function drawBird(a, p) {
   a.restore();
   a.fillStyle = '#f8f4dc';
   a.font = 'bold 29px sans-serif';
-  a.fillText('P   东山眺望台', 21, 40);
+  a.fillText('P   清水寺', 21, 40);
   a.textAlign = 'right';
   a.fillStyle = inside ? '#9fe8cf' : '#ffdf9e';
   a.fillText(p.gear === 0 ? 'P  驻车' : p.gear < 0 ? 'R  倒车' : 'D  前进', 536, 40);
@@ -151,7 +151,7 @@ function routeDisplay(p, nav) {
       road.push([a.x, a.s]);
     }
     paintLine(road, 37, '#fffbe9');
-    paintLine(road, 18, f.loop&&f.m>=loopR26.returnM-90?'#246f9c':'#13665e');
+    paintLine(road, 18, f.loop?'#246f9c':'#13665e');
     if (lot && lot.id !== 'peak' && !p.home) {
       const spur = [];
       for (let t = -20; t <= 20; t += 0.5) spur.push(bayPath(lot, t, t > 0));

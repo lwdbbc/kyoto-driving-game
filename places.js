@@ -8,11 +8,10 @@ const places = [
   ['gas', '东山给油所', 330, 9, '加油站', '停在油泵旁，挂 P 后按 I 熄火'],
   ['garden', '青枫庭院', 470, 9.7, '庭院停车场', '石灯、青枫与踏石小径'],
   ['street', '竹影小径', 550, 4.6, '路边车位', '在竹林边稍作停留'],
-  ['temple', '清水寺 · 东山', 280, 10, '外围停车场', '参道限步行，请从此处步行入山'],
-  ['fushimi', '伏见稻荷 · 千本鸟居', 390, 10, '外围停车场', '朱红鸟居参道 · 游戏压缩观光路线'],
-  ['kinkaku', '金阁寺 · 镜湖池', 500, 10, '外围停车场', '三层金阁与池畔庭园 · 游戏复刻'],
-  ['arashiyama', '岚山 · 竹林小径', 610, 10, '外围停车场', '竹林步道 · 游戏复刻'],
-  ['peak', '东山眺望台', 934, 0, '山景停车场', '逢山暮色与京都远眺'],
+  ['hachiman','八幡神社',640,10,'原清水寺外围停车场','单行道起点 · 参道请步行'],
+  ['ninen','二年坂',485,10,'新回程停车区','第27轮路线骨架'],
+  ['sannen','三年坂',245,10,'新回程停车区','第27轮路线骨架'],
+  ['peak','清水寺 · 东山观景台',934,0,'山景停车场','清水寺观景 · 安全掉头后返程'],
 ].map(([id, name, d, offset, kind, desc]) => ({
   id,
   name,
@@ -21,16 +20,18 @@ const places = [
   kind,
   desc,
   rate: PRICES.rates[id],
-  r22New:loopR26.ids.includes(id),
+  r22New:loopR26.ids.includes(id)||id==='hachiman',
   r26:loopR26.ids.includes(id),
-  s: id === 'river' ? 13 : id === 'peak' ? 262.1 : (loopR26.ids.includes(id)?loopR26.roadS:lineS(d)) - offset,
+  s: id === 'river' ? 13 : id === 'peak' ? 262.1 : (loopR26.ids.includes(id)?loopR26.roadS+offset:lineS(d)-offset),
   x: id === 'river' ? -offset : -d,
-  angle: id === 'river' || id === 'peak' ? 0 : PI / 2,
+  angle: id === 'river' || id === 'peak' ? 0 : loopR26.ids.includes(id)?-PI/2:PI / 2,
 }));
 const lineLots = places.slice(1, -1).filter(b=>!b.r26),
-  spotBy = (id) => places.find((b) => b.id === id),
-  sights = places.filter((b) => b.id !== 'gas');
-const atU = (p, b) => (b.id === 'river' ? p.s - b.d : -p.x - b.d);
+  sights = ['river','mall','gion','coin','garden','street','hachiman','peak','ninen','sannen'].map(id=>places.find(b=>b.id===id));
+const archivedSites=[['temple','历史 · 旧清水寺'],['fushimi','历史 · 伏见稻荷'],['kinkaku','历史 · 金阁寺'],['arashiyama','历史 · 岚山']].map(([id,name])=>({id,name,kind:'旧线路相册',rate:PRICES.rates[id],archived:true}));
+const albumSights=[...sights,...archivedSites],spotBy=id=>places.find(b=>b.id===id)||archivedSites.find(b=>b.id===id);
+const activeVisitCount=(t=trip)=>sights.filter(b=>t.visited.includes(b.id)).length;
+const atU = (p, b) => (b.id === 'river' ? p.s - b.d : b.r26?p.x+b.d:-p.x-b.d);
 const sideV = (d, s) => lineS(d) - s;
 function inBay(p, b) {
   if (!b || abs(p.x - b.x) > 5 || abs(p.s - b.s) > 5) return false;
@@ -46,7 +47,7 @@ function bayAt(p) {
   return places.find((b) => inBay(p, b));
 }
 function inLot(p) {
-  if(loopR26.lotContains(p.x,p.s)&&p.s<loopR26.roadS-3.7)return places.find(b=>b.r26&&abs(p.x-b.x)<20);
+  if(loopR26.lotAt(p))return loopR26.lotAt(p);
   if(loopR26.branch(p)&&p.s>centerS(-p.x)+12)return null;
   if (p.x < -LOT + 1) return spotBy('peak');
   if (p.s < 25 && p.s > -13 && p.x < -4.43) return places[0];
@@ -72,7 +73,7 @@ function garageDepth(d, s) {
 function nearStop(p) {
   let lot = inLot(p);
   if (lot) return lot;
-  if(loopR26.branch(p))return places.find(b=>b.r26&&p.s>loopR26.roadS-5&&p.s<loopR26.roadS+5&&atU(p,b)>=-59&&atU(p,b)<3&&abs(angleDiff(p.a,PI/2))<.7);
+  if(loopR26.branch(p))return places.find(b=>b.r26&&p.s>loopR26.roadS-5&&p.s<loopR26.roadS+5&&atU(p,b)>=-59&&atU(p,b)<3&&abs(angleDiff(p.a,-PI/2))<.7);
   if (p.x < -895) return spotBy('peak');
   if (p.s < 21 && abs(p.x) < 15) return places[0];
   if (p.s < 180 && p.x > -15) return;
@@ -82,7 +83,7 @@ let trip;
 function newTrip(mode = 'standard') {
   return {
     mode,
-    r26Version:1,
+    r26Version:1,r27Version:1,
     visited: [],
     stops: [],
     latch: null,
@@ -166,7 +167,7 @@ function canEnter(p, b) {
   return (
     (river || (p.turn && p.x < -11)) &&
     entryMargin(p, b) >= 0 &&
-    abs(angleDiff(p.a, river ? 0 : b.r26?PI/2:bearing(-p.x))) < 0.56 &&
+    abs(angleDiff(p.a, river ? 0 : b.r26?-PI/2:bearing(-p.x))) < 0.56 &&
     (river ? p.x < 0 : abs(p.s - (b.r26?loopR26.roadS:lineS(-p.x))) < 2.8)
   );
 }
@@ -182,10 +183,11 @@ function chooseStop(p) {
   const leaving = inBay(p, b) || p.parked === b.id;
   if (!leaving && !canEnter(p, b))
     return flash(
-      trip.leg === 1 ? '返程请按 T 引导至鸭川' : '当前无法接入停车引导，请手动驶入或沿主路继续',
+      trip.leg === 1 ? '返程请按 T 引导至起点' : '当前无法接入停车引导，请手动驶入或沿主路继续',
     );
   p.leaving = leaving;
   p.entry = b.id;
+  p.home=false;
   p.guided = false;
   flash(leaving ? '按住 W 并回主路' : '按住 W 驶入标线车位 · A/D 接管');
 }
@@ -194,7 +196,7 @@ function bayPath(b, u, exit) {
     far = river ? 12 : 19;
   let z = ease((far - abs(u)) / (far - 3.1));
   if (!exit && u > 0) z = 1;
-  return river ? [-mix(2, b.offset, z), b.d + u] : [-b.d - u, (b.r26?loopR26.roadS:lineS(b.d + u)) - z * b.offset];
+  return river ? [-mix(2,b.offset,z),b.d+u] : b.r26?[-b.d+u,loopR26.roadS+z*b.offset]:[-b.d-u,lineS(b.d+u)-z*b.offset];
 }
 function stopSteer(p, control, manual) {
   let b = spotBy(p.entry);

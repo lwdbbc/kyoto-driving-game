@@ -39,12 +39,12 @@ function routeSamples(back) {
   const trace = { points, length: points.at(-1).m };
   trace.turn = projectTrace(trace, back ? -6.65 : -2, back ? 234 : 223.35).m;
   trace.lot = projectTrace(trace, -LOT, LOT_S).m;
-  trace.stations = places.filter(b=>!b.r26).map((b) => ({
+  trace.stations = places.filter(b=>back||!b.r26).map((b) => ({
     b,
     m: projectTrace(
       trace,
       b.id === 'river' ? (back ? -6.12 : -2) : b.id === 'peak' ? -LOT : b.x,
-      b.id === 'river' ? 13 : b.id === 'peak' ? LOT_S : lineS(b.d),
+      b.id === 'river' ? 13 : b.id === 'peak' ? LOT_S : b.r26?loopR26.roadS:lineS(b.d),
     ).m,
   }));
   // 每段平滑 S 弯在中点换向，按真实路径里程提前报告方向，避开切线采样噪声。
@@ -251,7 +251,7 @@ function navigate(p) {
     return make(
       'done',
       p.finish ? '已倒车入位' : '行程结束',
-      p.finish ? '东山眺望台' : '按 J 查看成绩单',
+      p.finish ? '清水寺 · 东山观景台' : '按 J 查看成绩单',
     );
   if (trip.fuel <= 0 && bay?.id !== 'gas') return make('stop', '燃油已耗尽', '按 H 申请送油救援', 'H');
   if (trip.leg === 2 && bay?.id === 'river') return make('done', '已返回鸭川', '按 J 查看本次旅行', 'J');
@@ -266,8 +266,8 @@ function navigate(p) {
       p.gear === 0 ? 'I' : 'P',
     );
   if(p.r26Active||loopR26.branch(p))return loopR26.nav(p,make);
-  if(trip.mode!=='demo'&&loopR26.junction(p)&&!local)return make('right','四地标环线 · 右侧分岔','按 T 进入新路线 · 不选则原路直行','T','祇园 · 分岔起点');
-  if(p.r26Complete&&p.x>-145&&p.x<-100&&abs(p.s-234)<6&&!local)return make('done','环线完成 · 已返回祇园','可继续向四条行驶 · J 查看行程','J','祇园 · 环线终点');
+  if(p.r26Complete&&abs(p.x)<6&&p.s>207&&p.s<240&&!local)return make('done','✓ 已返回起点十字路口','可继续到鸭川或查看行程','J','A · 环线终点');
+  const bc=loopR26.bApproach(p);if(bc&&!local){if(!loopR26.green(p,bc.down))return make('stop',loopR26.aspect(p,bc.down)===1?'B 丁字路口 · 黄灯减速':'B 丁字路口 · 红灯停车','停在停止线前，等待绿灯','S');return make(bc.down?'bendL':'straight',bc.down?'B 丁字路口 · 左转进入新回程':'B 丁字路口 · 直行清水寺',bc.down?(p.home?'按住 W · 注意转弯':'按 T 启用返程引导'):'单行道 · 绿灯通行',bc.down&&!p.home?'T':'W');}
   const meet=hillMeetR24.cue(p);
   if(meet&&meet.distance<34&&!lot&&!p.entry){
     const gap=metres(meet.distance);
@@ -302,7 +302,7 @@ function navigate(p) {
         '向右驶出停车场',
         p.home ? '按住 W · 返程引导中' : '按 T 接入返程引导',
         p.home ? 'W' : 'T',
-        '东山眺望台',
+        '清水寺 · 东山观景台',
       );
     if (d > 15.25 && d < 34 && !p.commitCross) {
       const t = signalState.time,

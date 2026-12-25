@@ -62,6 +62,20 @@ function loadTrip(data) {
     if(loopR26.ids.includes(state.entry)){state.entry='';state.leaving=false;}
     trip.r26Version=1;
   }
+  if(!trip.r27Version){
+    // Preserve all previous visits, check-ins, user photo records and costs.
+    // Retired R26 geometry is not a legal location; only recover a vehicle
+    // saved on that removed branch, without resetting its trip.
+    if(state.r26Active||state.home||!roadFits(state)||(trip.leg===1&&state.x>-700&&state.s>100)){
+      const summit=trip.leg===1&&state.x<-815;
+      const d=summit?850:150;
+      Object.assign(state,{x:-d,s:summit?hillS(d)+.7:lineS(d),a:bearing(d)+(summit?PI:0),v:0,gas:0,brake:0,steer:0,gear:1,hand:false,entry:'',parked:'',stopTime:0,leaving:false,parkAssist:false,home:false,returning:false,safeRoad:[],turn:true,r26Active:false,r26Complete:false});
+      if(!summit)trip.leg=0;
+      trip.active=null;trip.latch=null;
+    }
+    state.r26Active=false;state.r26Complete=false;state.r27Return=false;
+    trip.r27Version=1;
+  }
   modeChoice = trip.mode;
   el('mode').value = modeChoice;
   if (typeof syncDifficultyUI === 'function') syncDifficultyUI();
@@ -89,10 +103,10 @@ function restoreSaved() {
 }
 function reasons(t) {
   let out = [];
-  if (t.visited.length) out.push('初见京都');
-  if (t.visited.length >= 4) out.push('街巷漫游');
-  if (['river','mall','gion','coin','garden','street','temple','peak'].every(id=>t.visited.includes(id))) out.push('八景集齐');
-  if (t.visited.length === sights.length) out.push('十一景集齐');
+  if (activeVisitCount(t)) out.push('初见京都');
+  if (activeVisitCount(t) >= 4) out.push('街巷漫游');
+  if(t.r27Laps)out.push('完成京都环线 '+t.r27Laps+' 圈');
+  if(activeVisitCount(t)===sights.length)out.push('十景集齐');
   if (t.leg > 0) out.push('山顶倒车');
   if (t.leg === 2) out.push('往返鸭川');
   if (t.km >= 1 && !t.infractions.length) out.push('文明驾驶');
@@ -118,7 +132,7 @@ function routeSketch(c) {
   ctx.lineTo(...map(-2, 230));
   for (let d = 5; d < 938; d++) ctx.lineTo(...map(-d, lineS(d)));
   ctx.stroke();
-  ctx.strokeStyle='#c09855';ctx.lineWidth=4;ctx.beginPath();for(const p of loopR26.points)ctx.lineTo(...map(p.x,p.s));ctx.stroke();
+  ctx.strokeStyle='#3988a7';ctx.lineWidth=4;ctx.beginPath();for(const p of loopR26.points)ctx.lineTo(...map(p.x,p.s));ctx.stroke();
   ctx.lineWidth = 4.5;
   ctx.strokeStyle = '#1d695e';
   ctx.beginPath();
@@ -133,7 +147,7 @@ function routeSketch(c) {
     ctx.arc(x, y, 6, 0, 7);
     ctx.fill();
     ctx.fillText(
-      ({river:'鸭川',mall:'四条',gion:'祇园',coin:'格子町',gas:'给油所',garden:'庭院',street:'竹径',temple:'清水寺',fushimi:'伏见',kinkaku:'金阁',arashiyama:'岚山',peak:'眺望台'})[b.id],
+      ({river:'鸭川',mall:'四条',gion:'祇园',coin:'格子町',gas:'给油所',garden:'庭院',street:'竹径',hachiman:'八幡',ninen:'二年坂',sannen:'三年坂',peak:'清水寺'})[b.id],
       x,
       y + (i % 2 ? 27 : -16),
     );
@@ -281,7 +295,7 @@ function journalTab(tab = 'overview') {
     );
     el('jNote').textContent = '文明驾驶 ' + stats.civil + ' 分 · 已合并同一次违章的持续触发';
   } else {
-    root.innerHTML = '<div class="r17-journal-progress"><b>停车打卡纪念册 '+tourR17.count()+'/'+sights.length+'</b><small> · 赏景和拍照打卡分别记录</small></div>'+sights
+    root.innerHTML = '<div class="r17-journal-progress"><b>停车打卡纪念册 '+tourR17.count()+'/'+sights.length+'</b><small> · 赏景和拍照打卡分别记录</small></div>'+albumSights
       .map((b) => {
         let seen = trip.visited.includes(b.id),
           count = albums[b.id]?.length || 0;
@@ -380,7 +394,7 @@ function arrivalBar(p) {
   );
   if (!box.hidden)
     el('arriveText').textContent =
-      trip.ended || (trip.leg === 1 ? '东山 · 已倒车入位' : '已回到鸭川') + '　' + stampTime(trip.time);
+      trip.ended || (trip.leg === 1 ? '清水寺 · 已倒车入位' : '已回到鸭川') + '　' + stampTime(trip.time);
 }
 function journalInit() {
   storage('journey')

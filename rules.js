@@ -293,7 +293,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
       impVal +
       '</strong></div>' +
       '<div class="im-kpi"><span>执法记录</span><strong>' +
-      (isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + trip.visited.length + '/' + sights.length + ' 景') +
+      (isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
       '</strong></div>';
   }
   mod.hidden = false;
@@ -367,7 +367,7 @@ function illegalParkingInfo(p, lot) {
       desc: '占压斑马线违规停放、阻碍行人正常过街',
     };
   }
-  if(hillMeetR24.lawfulWait(p))return null;
+  if(hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p))return null;
   const queue = Math.hypot(ai.x - p.x, ai.s - p.s) < 17;
   if (queue && !wrongLane) return null;
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;
@@ -427,9 +427,11 @@ function ruleStep(p, dt, prev) {
     p.gear > 0 &&
     kmh > 4 &&
     (lot
-      ? lot.id !== 'river' && lot.id !== 'peak' && lot.id !== 'street' && dir < -0.85
+      ? lot.id !== 'river' && lot.id !== 'peak' && lot.id !== 'street' && (lot.r26?dir>.85:dir<-.85)
       : p.s > 29 && p.s < 216 && abs(p.x) < 5
         ? forward * p.x > 0.45
+        : -p.x>=640&&-p.x<700&&Math.abs(p.s-centerS(-p.x))<4?dir<-.65
+        : loopR26.branch(p)?false
         : p.x < -17 && p.x > -129
           ? (p.s - 232) * dir > 0.45
           : false);

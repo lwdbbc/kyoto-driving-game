@@ -271,7 +271,7 @@ const landmarksR22=(()=>{
   function update(mode,cam,p){
     if(!p)return;
     // Nearest absent landmark only; no heavy creation during first frame.
-    const next=ids.filter(id=>!nodes.has(id)&&Math.hypot(p.x-spotBy(id).x,p.s-spotBy(id).s)<145).sort((a,b)=>Math.hypot(p.x-spotBy(a).x,p.s-spotBy(a).s)-Math.hypot(p.x-spotBy(b).x,p.s-spotBy(b).s))[0];
+    const next=ids.filter(id=>!spotBy(id)?.archived&&!nodes.has(id)&&Math.hypot(p.x-spotBy(id).x,p.s-spotBy(id).s)<145).sort((a,b)=>Math.hypot(p.x-spotBy(a).x,p.s-spotBy(a).s)-Math.hypot(p.x-spotBy(b).x,p.s-spotBy(b).s))[0];
     if(next)build(next);
     stats.visible=0;
     for(const [id,node] of nodes)if(node){node.visible=Math.hypot(p.x-spotBy(id).x,p.s-spotBy(id).s)<145;if(node.visible)stats.visible++;}

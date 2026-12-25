@@ -377,7 +377,7 @@ function strip(g, col, d0, d1, start, end, steps = 10) {
 }
 function roadside(g, d0, d1, sign, style) {
   // R26 physical junction: remove right-side walls, shop shells, vegetation.
-  if(sign>0&&d0>=130&&d0<205)return;
+  if(sign>0&&d0>=680&&d0<725)return;
   if (sign < 0 && lineLots.some((b) => abs(d0 + 5 - b.d) < 20)) return;
   const loc = (r, h) => (d) => [centerS(d) + sign * (roadSpan(d) + r), h];
   const band = (col, w, t, y, b) => {
@@ -817,5 +817,7 @@ bake(hillSigns);
 function hillView(p) {
   const d = -p.x;
   for (let { g, d: q, range: r } of hillParts) g.visible = abs(d - q) < r && abs(p.s-centerS(d))<105;
+  // Summit backdrop belongs to the summit, not the new northward arm.
+  vista.visible=d>850&&abs(p.s-centerS(d))<75&&!loopR26.branch(p);
   hillSigns.visible = d > 50 && abs(p.s-centerS(d))<65;
 }

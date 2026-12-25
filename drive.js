@@ -427,6 +427,7 @@ function constraints(p, prev) {
     incident('red');
     p.red = true;
   }
+  loopR26.violation(p,prev);
   if (p.s >= 221 && p.s < 238 && p.x < -8) p.turn = true;
 }
 function engageTurn(p) {

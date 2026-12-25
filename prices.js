@@ -19,7 +19,7 @@ const PRICES = {
     fushimi: 300,
     kinkaku: 400,
     arashiyama: 250,
-    peak: 400,
+    peak: 400,hachiman:400,ninen:250,sannen:250,
   },
   penalties: {
     parking: 500,
@@ -47,7 +47,7 @@ const DIFFICULTIES = [
     badge: '休闲',
     locked: false,
     assistDefault: true,
-    summary: '免计旅费与油耗，专注悠闲兜风与 11 处京都观光打卡。',
+    summary: '免计旅费与油耗，专注悠闲兜风与 10 处京都观光打卡。',
     meta: '资金 ∞ · 油耗免计 · 默认开启辅助驾驶',
   },
   {

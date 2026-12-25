@@ -137,7 +137,7 @@ function keyLabel(k, p) {
     case 'G':
       return p.entry && !p.parked ? '取消引导' : p.parked ? '出场' : '停车引导';
     case 'T':
-      return p.r26Active ? (p.r26Guide?'手动环线':'环线引导') : loopR26.junction(p)?'进入环线':p.home ? '取消返程' : '返程';
+      return p.home?'取消返程':'返程引导';
     case 'H':
       return trip.fuel <= 0 && !inBay(p, spotBy('gas')) ? '救援' : '加油';
     default:
@@ -224,7 +224,7 @@ function updateSpotBar(p, frame) {
   const hide = trip.mode === 'demo' || p.finish || trip.ended || !el('parkMap').hidden;
   bar.hidden = hide;
   if (hide) return;
-  const visitedCount = trip.visited.length;
+  const visitedCount = activeVisitCount();
   const total = sights.length;
   const here = bayAt(p) || inLot(p);
   const recommended=tourR17.next(frame);
@@ -242,7 +242,7 @@ function updateSpotBar(p, frame) {
   let nextText = '';
   if (!p.go) {
     nextText = '沿途 '+total+' 处景点 · 停稳下车观光';
-  } else if(p.r26Complete&&!p.r26Active&&p.x>-146&&p.x<-105&&p.s>227&&p.s<238){nextText='✓ 环线已返回祇园 · 可继续原路线';
+  } else if(p.r26Complete&&abs(p.x)<7&&p.s>207&&p.s<240){nextText='✓ 已返回起点十字路口 · 可继续兜风';
   } else if (visitedCount >= total && !chosenPlan.ids.length) {
     nextText = '京都 '+total+' 景已集齐 · 随时可重温';
   } else if (here && here.id !== 'gas') {
@@ -334,7 +334,7 @@ function travelHUD(p, nav) {
     '%<small>' +
     trip.km.toFixed(2) +
     ' km　' +
-    trip.visited.length +
+    activeVisitCount() +
     '/' +
     sights.length +
     ' 景</small></div>' +
@@ -354,14 +354,14 @@ function openRoadBook() {
     nav = navigate(p),
     f = nav.frame,
     back = f.back;
-  el('roadHelp').textContent = f.loop?'独立环线：四地标去程 → 北郊水岸回程 → 祇园。按 T 切换辅助；到站按 G 停车。':back
-    ? '沿左侧车道下山。东岸街口右转后过桥，在鸭川黄色车位停稳。'
+  el('roadHelp').textContent = f.loop?'返程新路：二年坂 → 三年坂 → 起点十字路口。按 T 切换辅助；到站按 G 停车。':back
+    ? '沿双向短段下山，B 丁字路口左转沿新回程返回 A 起点。'
     : '距离沿主路计算，按 G 选择沿途停车点，按住 W 驶入。山顶需倒车入位。';
-  el('roadTitle').textContent = f.loop?'四地标独立环线 · 返回祇园':back ? '东山眺望台 至 鸭川' : '鸭川 至 东山眺望台';
+  el('roadTitle').textContent = f.loop?'新回程 · 返回起点':back ? '清水寺 至 起点十字路口' : '鸭川 至 清水寺';
   el('r26Overview').innerHTML=loopR26.overview();
   el('roadNow').textContent = nav.area + '　·　' + nav.head + '　' + (auto ? '示范驾驶' : nav.detail);
   const points = f.trace.stations
-    .filter((z) => !back || z.b.id === 'river' || z.b.id === 'peak')
+    .filter((z) => !back || z.b.id === 'river' || z.b.id === 'peak' || z.b.r26)
     .map(({ b, m }) => ({
       b,
       m,
@@ -371,7 +371,7 @@ function openRoadBook() {
         '　' +
         (unlimited() ? '免费' : b.id === 'gas' ? '¥' + PRICES.litre + '/L' : '¥' + b.rate + '/次'),
     }));
-  if(f.loop){points.push({m:loopR26.returnM,name:'北郊水岸回程',note:'蓝色道路标线 · 沿另一条路返回'});points.push({m:loopR26.length,name:'祇园 · 环线终点',note:'完整一圈 · 无需掉头'});}
+  if(f.loop){points.push({m:loopR26.returnM,name:'B 丁字红绿灯',note:'蓝色道路标线 · 新回程'});points.push({m:loopR26.length,name:'A 起点十字路口',note:'完整一圈'});}
   else points.push({
     m: f.trace.turn,
     name: '东岸街口',
@@ -379,11 +379,11 @@ function openRoadBook() {
   });
   if (back)
     points.push({
-      m: f.trace.stations.find((o) => o.b.id === 'gion').m,
-      name: '东山街巷',
-      note: '沿原路下山 · 靠左通行',
+      m: projectTrace(f.trace,-700,centerS(700)).m,
+      name: 'B 丁字路口',
+      note: '返程走新路 · 靠左通行',
     });
-  if(!f.loop&&!back){const fork=projectTrace(f.trace,-177,lineS(177)).m;points.push({m:fork,name:'祇园 · 四地标环线入口',note:'按 T 右侧分岔 · 四处独立打卡 · 北郊回程'});}
+  if(!f.loop&&!back){const fork=projectTrace(f.trace,-700,lineS(700)).m;points.push({m:fork,name:'B 丁字红绿灯',note:'八幡之后单行 · 去程直行清水寺'});}
   points.sort((a, b) => a.m - b.m);
   const current = inLot(p) || bayAt(p);
   let next = -1;

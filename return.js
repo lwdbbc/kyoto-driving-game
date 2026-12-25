@@ -6,12 +6,12 @@ function wp(x, s, limit) {
 }
 for (let s = 262; s < 266.7; s += 0.4) wp(-934, s, 2.54);
 for (let a = 0; a < PI / 2; a += 0.0625) wp(-928 - 6 * cos(a), 266.7 + 6 * sin(a), 2.54);
-for (let d = 928; d >= 7; d -= 0.5) {
+for (let d = 928; d >= 712; d -= 0.5) {
   let s = d >= 168 ? hillS(d) + 0.7 : centerS(d) + 0.7 + 1.3 * (1 - ease((d - 130) / 38));
   wp(-d, s, d > 905 ? 2.58 : d > 130 ? min(4.89, hillSpeed(d)) : d > 38 ? 7 : 3.72);
 }
-for (let a = 0; a < PI / 2; a += 0.05) wp(-6.65 + 8.65 * sin(a), 225.35 + 8.65 * cos(a), 3.52);
-for (let s = 225.35; s > 12.98; s -= 0.35)
+for (const q of loopR26.points)wp(q.x,q.s,q.m<23?2.65:q.x<-681&&q.s>368?3.4:q.x>-42?3.9:5.35);
+for (let s = 206.65; s > 12.98; s -= 0.35)
   wp(2 - 8.12 * ease((29 - s) / 13), s, s > 202 ? 3.56 : s > 52 ? 8.66 : s > 32 ? 5.3 : 2.35);
 wp(-6.12, 13, 0);
 wp(-6.12, 10, 0);
@@ -35,7 +35,7 @@ function activateHome(p) {
   p.home = true;
   p.entry = '';
   p.guided = false;
-  flash('返程引导 · 按住 W，下山返回鸭川');
+  flash('返程引导 · 按住 W，经丁字路口、二年坂、三年坂返回起点');
 }
 function homeDrive(p, c, manual) {
   if (manual || p.gear < 0) {
@@ -61,10 +61,11 @@ function homeDrive(p, c, manual) {
     look += Math.hypot(a[0] - b[0], a[1] - b[1]);
   }
   let [x, s, goal] = homeRoute[next];
-  if(-x>245&&-x<906)s=hillMeetR24.assistLine(p,-x,s,-1);
+  if(-x>712&&-x<906)s=hillMeetR24.assistLine(p,-x,s,-1);
+  goal=loopR26.capFor(p,goal);
   if (next === homeRoute.length - 1) goal = min(2.3, max(0, p.s - 13) * 1.15);
   let time = signalState.time;
-  if (p.x > -34 && p.x < -15.25 && !p.commitCross) {
+  if (!p.r26Complete && !p.r26Active && p.x > -34 && p.x < -15.25 && !p.commitCross && p.s<245) {
     if (time >= 4 && time <= 13.8 && p.x > -20) p.commitCross = true;
     if (!p.commitCross) {
       let gap = -p.x - 18.27;
@@ -126,17 +127,17 @@ function logStep(p, dt) {
     trip.track.push([+p.x.toFixed(2), +p.s.toFixed(2)]);
   if (trip.latch === 'peak' && p.stopTime >= 3 && trip.leg === 0) {
     trip.leg = 1;
-    trip.log.push({ what: '东山眺望台 · 倒车入位', t: trip.time });
+    trip.log.push({ what: '清水寺 · 倒车入位', t: trip.time });
   }
   if (trip.leg === 1 && trip.latch === 'river' && p.stopTime >= 3 && !trip.ended) {
     trip.leg = 2;
     p.home = false;
     trip.log.push({ what: '返回鸭川 · 行程完成', t: trip.time });
-    if (trip.mode === 'challenge') result('已安全返回鸭川');
+    // R27: completing the loop never forces a restart.
   }
 }
 function grades(t) {
-  let count = t.visited.length,
+  let count = activeVisitCount(t),
     initial = PRICES.start[t.mode] || 0,
     spent = t.ledger.reduce((n, v) => n + v.amount, 0);
   return {

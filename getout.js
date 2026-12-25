@@ -214,7 +214,7 @@
     // A broken/undecoded photo never earns the original discovery record.
     if(id!=='gas'&&!tourR17.legal(spot))return;
     const seen=trip.photos[id]??=[];if(!seen.includes(item.file))seen.push(item.file);
-    if(id!=='gas'&&!trip.visited.includes(id)){trip.visited.push(id);trip.log.push({t:trip.time,what:'观光 · '+spot.name});saveTrip();}
+    if(sights.some(b=>b.id===id)&&!trip.visited.includes(id)){trip.visited.push(id);trip.log.push({t:trip.time,what:'观光 · '+spot.name});saveTrip();}
     else if(id==='gas'&&!trip.log.some(row=>row.what==='加油赏图 · '+spot.name)){trip.log.push({t:trip.time,what:'加油赏图 · '+spot.name});saveTrip();}
   }
   function showPanel(){

@@ -366,25 +366,27 @@ const walkers = [
   return { person, d, delay, z: -222.44 - i * 0.73, isKimono: style === 4 };
 });
 const bikeList = [];
-function bicycle(s, dir, x) {
+function bicycle(s, dir, x, alley=false) {
   let b = group(scene, x, 0.166, -s, dir > 0 ? 0 : PI),
     man = dressMan(b, dir > 0 ? 0xede0c6 : 0x3d6076, 0x333a40, dir > 0 ? 3 : 2, true);
   man.pelvis.position.set(0, 0.995, 0.109);
   man.upper.rotation.x = -0.432;
-  let frame = group(b);
+  let frame = group(b), rolling=[];
   for (let z of [-0.569, 0.569]) {
-    ring(frame, 0x262627, 0, 0.332, z, 0.313, 0.021, 0, PI / 2, 28);
-    ring(frame, silver, 0, 0.332, z, 0.284, 0.009, 0, PI / 2, 28);
+    const wheel=group(b,0,.332,z);rolling.push(wheel);
+    ring(wheel, 0x262627, 0, 0, 0, 0.313, 0.021, 0, PI / 2, 28);
+    ring(wheel, silver, 0, 0, 0, 0.284, 0.009, 0, PI / 2, 28);
     for (let i = 0; i < 12; i++)
       rod(
-        frame,
+        wheel,
         0xa5937a,
-        [0, 0.33, z],
-        [0, 0.33 + 0.29 * cos((i * PI) / 6), z + 0.29 * sin((i * PI) / 6)],
+        [0, 0, 0],
+        [0, 0.29 * cos((i * PI) / 6), 0.29 * sin((i * PI) / 6)],
         0.005,
         0.005,
         4,
       );
+    bake(wheel);
   }
   let pts = [
     [0, 0.33, 0.569],
@@ -406,8 +408,42 @@ function bicycle(s, dir, x) {
     curSpeed = 3.77,
     pedalPhase = 0,
     lastT = null;
-  bikeList.push({ root: b });
+  const rec={root:b,alley,speed:0,yielding:false};bikeList.push(rec);
+  let alleyD=s,alleyDir=dir,turnT=0;
   return (t) => {
+    if(alley){
+      const reset=lastT===null||t<lastT,dt=reset||t-lastT>.5?0:max(0,t-lastT);
+      lastT=t;if(reset){alleyD=s;alleyDir=dir;curSpeed=0;turnT=0;}
+      // Quiet east-Higashiyama lane: follow the actual curved pavement,
+      // stay near the edge, brake for a car ahead instead of clipping.
+      const at=d=>centerS(d)+x*(roadSpan(d)-.49);
+      const q={x:-alleyD,s:at(alleyD)};
+      const ahead=-(state.x-q.x)*alleyDir;
+      const near=Math.abs(state.s-q.s)<2.5;
+      let target=near&&ahead>-3.4&&ahead<12?0:2.65;
+      const remaining=alleyDir>0?235-alleyD:151-alleyD;
+      target=min(target,sqrt(max(0,abs(remaining))*2.0));
+      if(abs(remaining)<.08&&curSpeed<.25){turnT+=dt;target=0;if(turnT>=1.4){alleyDir*=-1;turnT=0;}}
+      curSpeed=toward(curSpeed,target,dt*(target<curSpeed?4.6:1.4));
+      const next=sat(alleyD+alleyDir*curSpeed*dt/Math.hypot(1,slope(alleyD)),151,235);
+      const delta=Math.hypot(next-alleyD,at(next)-at(alleyD));
+      alleyD=next;
+      b.position.set(-alleyD,gradeY(alleyD)+.035,-at(alleyD));
+      const yaw=bearing(alleyD)+(alleyDir<0?PI:0);
+      const targetYaw=yaw+(alleyDir>0?-1:1)*PI*ease(turnT/1.4);
+      b.rotation.y+=angleDiff(targetYaw,b.rotation.y)*min(1,dt*4.5);
+      if(reset)b.rotation.y=yaw;
+      b.visible=Math.hypot(b.position.x-state.x,b.position.z+state.s)<56;
+      rec.speed=curSpeed;rec.yielding=target===0&&near;rec.d=alleyD;
+      pedalPhase+=delta*1.32;
+      for(const wheel of rolling)wheel.rotation.x-=delta/.313;
+      for(const l of man.limbs){
+        l.shoulder.rotation.x=1.02;l.elbow.rotation.x=.14;
+        let q=pedalPhase+PI*(l.d<0),px=.11+.15*sin(q),py=.59+.155*cos(q),ang=Math.acos(sat(Math.hypot(px,py)/.851));
+        l.hip.rotation.x=Math.atan2(px,py)+ang;l.knee.rotation.x=-2*ang;l.foot.rotation.x=ang-Math.atan2(px,py);
+      }
+      return;
+    }
     if (lastT === null || t < lastT || t - lastT > 1) {
       posS = (((s + dir * t * 3.77) % 198) + 198) % 198;
       curX = x;
@@ -476,6 +512,8 @@ function bicycle(s, dir, x) {
     b.rotation.y = (dir > 0 ? 0 : PI) + steerYaw;
     b.visible = Math.abs(b.position.z + state.s) < 56;
     pedalPhase += dt * (curSpeed * 1.32);
+    for(const wheel of rolling)wheel.rotation.x-=curSpeed*dt/.313;
+    rec.speed=curSpeed;rec.yielding=targetSpeed<.1;
     for (let l of man.limbs) {
       l.shoulder.rotation.x = 1.02;
       l.elbow.rotation.x = 0.14;
@@ -490,6 +528,11 @@ function bicycle(s, dir, x) {
   };
 }
 const bikes = [bicycle(18, 1, -6.09), bicycle(108, -1, 6.37), bicycle(158, -1, -6.91)];
+let alleyBikeR23=null;
+function updateAlleyBikeR23(t){
+  if(!alleyBikeR23&&state.x<-105&&state.x>-275&&(!globalThis.kyotoBoot||startupR20.allowed))alleyBikeR23=bicycle(199,-1,1,true);
+  if(alleyBikeR23)alleyBikeR23(t);
+}
 const idlePeople = [];
 const kimonoPalettes = [
   [0xb5383c, 0xe8c36e],
@@ -578,42 +621,32 @@ function pushOutOfCar(px, ps, car, halfW = 1.48, halfL = 3.08) {
 function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0) {
   const { person, d, delay, z } = w;
   const baseS = -z;
-  const dx = d * (cycle % 2 ? -1 : 1);
-  const startX = -dx * 5.82,
-    endX = dx * 5.82;
-  const f = clock < 0 ? 0 : sat((t - 6 - delay) / 8.6);
-  const dt = w.lastT === null || elapsed < w.lastT || elapsed - w.lastT > 0.5 ? 0 : elapsed - w.lastT;
-  w.lastT = elapsed;
-  if (w.wx === undefined) {
-    w.lastCycle = cycle;
-    w.wx = startX;
-    w.ws = baseS;
-    w.walkPhase = w.walkPhase || 0;
+  const reset = w.lastT === undefined || elapsed < w.lastT;
+  const dt = reset || elapsed-w.lastT>.5 ? 0 : elapsed-w.lastT;
+  w.lastT=elapsed;
+  if(reset||w.wx===undefined){
+    w.side=-d;w.wx=w.side*5.82;w.ws=baseS;w.walkPhase=0;
+    w.crossing=false;w.lastCrossCycle=-1;
   }
-  if (w.lastCycle !== cycle) {
-    w.lastCycle = cycle;
+  // Green opens at 6s; start only in the first four seconds, then
+  // keep walking to the far curb even if the pedestrian lamp turns red.
+  // A blocked walker must never reverse in mid-road at the next cycle.
+  if(!w.crossing&&clock>=0&&t>=6+delay&&t<10.15&&w.lastCrossCycle!==cycle
+      &&abs(w.wx-w.side*5.82)<.18&&abs(w.ws-baseS)<.24){
+    w.crossing=true;w.lastCrossCycle=cycle;
   }
-  let goalX = mix(startX, endX, f);
-  let goalS = baseS;
-  // 过完红绿灯（f >= 1）或未触发红绿灯前不再原地罚站：转弯沿花岗岩人行道继续漫步，再平滑返回斑马线口等候下一轮
-  if (clock < 0) {
-    const strollSpan = 7.5;
-    goalX = startX;
-    goalS = baseS - 3.5 + sin(elapsed * 0.14 + delay * 1.3) * strollSpan;
-  } else if (f >= 1) {
-    const afterStart = 6 + delay + 8.6;
-    const remSpan = max(4, 42 - afterStart);
-    const prog = sat((t - afterStart) / remSpan, 0, 1);
-    const strollDir = w.d > 0 ? -1 : 1;
-    const excursion = sin(prog * PI) * (strollDir > 0 ? 5.2 : 11.5);
-    goalX = endX + Math.sign(endX) * 0.25;
-    goalS = sat(baseS + strollDir * excursion, 206.5, 226.8);
-  }
+  const dx=-w.side;
+  let goalX=(w.crossing?dx:w.side)*5.82,goalS=baseS;
+  // A waiting pedestrian stays behind the curb, looks for traffic, and
+  // does not enter the road while red. Completed walkers queue at the
+  // opposite curb for the next green rather than teleporting.
   let halted = false;
   let faceCar = null;
   const blockers = [];
   if (typeof state !== 'undefined' && state) blockers.push(state);
   if (typeof ai !== 'undefined' && ai && !ai.gone) blockers.push(ai);
+  if(typeof extraTraffic!=='undefined')for(const c of extraTraffic)if(!c.pending)blockers.push(c);
+  if(typeof state!=='undefined'&&!state.passPending)blockers.push({x:2.15,s:passingS(state),a:PI,v:state.passSpeed??8.62});
   if (typeof impoundScene !== 'undefined' && impoundScene.active && impoundCar?.root?.visible)
     blockers.push(impoundScene);
   for (let car of blockers) {
@@ -621,12 +654,12 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0) {
     const carNearCross = abs(car.s - w.ws) < 3.7 && abs(car.x) < 5.5;
     if (!carNearCross) continue;
     const moving = abs(car.v || 0) > 0.45;
-    if (moving && abs(loc.lat) < 2.25 && abs(loc.fwd) < 4.4 && abs(w.wx) < 5.1) {
+    if (moving && abs(loc.lat) < 2.7 && abs(loc.fwd) < ((car.mesh?.halfL??2.45)+2.0) && (abs(w.wx)<5.1||w.crossing&&abs(w.wx-car.x)<3.1)) {
       halted = true;
       faceCar = car;
       break;
     }
-    if (f > 0 && f < 1 && (abs(w.wx - car.x) < 3.55 || abs(goalX - car.x) < 2.6)) {
+    if (w.crossing && !moving && (car===state||car===ai) && (abs(w.wx - car.x) < 3.55 || abs(goalX - car.x) < 2.6)) {
       const ca = abs(cos(car.a)),
         sa = abs(sin(car.a));
       const extS = 3.25 * ca + 1.55 * sa + 0.55;
@@ -658,12 +691,13 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0) {
     }
   }
   for (let car of blockers) {
-    const out = pushOutOfCar(w.wx, w.ws, car, 1.48, 3.06);
+    const out = pushOutOfCar(w.wx,w.ws,car,(car.mesh?.halfW??1.0)+.48,(car.mesh?.halfL??2.45)+.61);
     if (out.pushed) {
       w.wx = out.x;
       w.ws = out.s;
     }
   }
+  if(w.crossing&&abs(w.wx-goalX)<.045&&abs(w.ws-baseS)<.09){w.crossing=false;w.side=dx;}
   // 严控 X 坐标绝不越入商铺墙体或桥栏外侧
   w.wx = sat(w.wx, -6.48, 6.48);
   const mvX = w.wx - prevX,
@@ -675,18 +709,22 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0) {
   person.root.visible = Math.hypot(state.x - w.wx, state.s - w.ws) < 54;
   person.root.position.set(w.wx, 0.018 + 0.151 * ease((abs(w.wx) - 4.64) / 0.36), -w.ws);
   if (halted && faceCar) {
-    person.root.rotation.y = Math.atan2(-(faceCar.x - w.wx), faceCar.s - w.ws);
+    const yaw=Math.atan2(-(faceCar.x-w.wx),faceCar.s-w.ws);
+    person.root.rotation.y+=angleDiff(yaw,person.root.rotation.y)*min(1,dt*4.2);
     person.walk(w.walkPhase, 0);
   } else if (mvDist > 0.0015) {
-    person.root.rotation.y = Math.atan2(-mvX, mvS);
+    const yaw=Math.atan2(-mvX,mvS);
+    person.root.rotation.y+=angleDiff(yaw,person.root.rotation.y)*min(1,dt*6);
     person.walk(w.walkPhase, sat(spd / 0.85, 0, 1));
   } else {
-    person.root.rotation.y = (-dx * PI) / 2;
+    const yaw=(w.side*PI)/2;
+    if(reset)person.root.rotation.y=yaw;else person.root.rotation.y+=angleDiff(yaw,person.root.rotation.y)*min(1,dt*3.2);
     person.walk(w.walkPhase, 0);
-    if (person.head) person.head.rotation.y = 0.28 * sin(elapsed * 0.85 + delay);
+    if (person.head) person.head.rotation.y = 0.34 * sin(elapsed * 0.65 + delay);
   }
 }
 const signalState = { phase: 0, walk: false, time: 0, cycle: 0 };
+function crossingBusy(){return walkers.some(w=>w.crossing&&abs(w.wx)<5.35);}
 function setTraffic(elapsed, clock) {
   let t = clock < 0 ? 0 : clock % 42,
     cycle = max(0, Math.floor(clock / 42)),
@@ -700,6 +738,7 @@ function setTraffic(elapsed, clock) {
     item.m.color.set(item.walk === walk ? (walk ? 0x37f09c : 0xff4b38) : 0x24302e);
   for (let w of walkers) updateCrosswalkWalker(w, elapsed, t, cycle, clock);
   for (let m of bikes) m(elapsed);
+  updateAlleyBikeR23(elapsed);
   idlePeople.forEach((pItem, i) => {
     const m = pItem.m;
     const vis = Math.hypot(pItem.x0 - state.x, pItem.s0 - state.s) < 48;
@@ -1064,6 +1103,8 @@ function bridgeFlowPlan(p,s,halfL,speed,desired,kind){
   if((p.unit??106)>-31)plan.follow(-(p.unit??106),2.47,p.unitSpeed??8.27);
   if(abs(p.x-2.15)<2.45)plan.follow(-p.s,2.45,max(0,-(p.v||0)*cos(p.a||0)));
   if(signalState.phase!==0)plan.stopAt(-(kind==='bus'?245.5:249));
+  // A vehicle already inside the junction must yield at the zebra too.
+  if(crossingBusy()&&s>228.5+halfL)plan.stopAt(-(228.5+halfL));
   return plan;
 }
 function trafficSpawnClear(p,lane,axis,halfL,kind){
@@ -1091,6 +1132,14 @@ function syncExtraTrafficVisual(c,p,dt,braking){
   else {c.mesh.root.position.set(c.x,gradeY(-c.x)+.005,-c.s);c.mesh.root.rotation.set(0,c.a,0,'YXZ');}
   if(c.mesh.wheels&&dt)for(const w of c.mesh.wheels)w.rotation.x-=(c.v*dt)/(w.userData.r||.33);
   if(c.mesh.brakeLamps)for(const bl of c.mesh.brakeLamps)bl.material=braking?lampOn:redLens;
+  if(!c.mesh.r23Blink){
+    const lens=c.kind==='bus'?[.86,.78,-3.87,.65,3.87,.29]:c.kind==='taxi'?[.66,.60,-2.28,.58,2.28,.19]:[.54,.58,-1.79,.43,1.72,.17];
+    const [x,y,z,ry,rz,w]=lens;
+    c.mesh.r23Blink=[-1,1].map(d=>[box(c.mesh.root,turnOn,d*x,y,z,w,.075,.026),box(c.mesh.root,turnOn,d*x,ry,rz,w,.075,.026)]);
+  }
+  const on=sin((p.time+.001)*PI/.39)>0;
+  for(let i=0;i<2;i++)for(const m of c.mesh.r23Blink[i])m.visible=on&&c.signalSide===i+1;
+  c.braking=braking;
 }
 function updateExtraTraffic(p,dt){
   // The new/restarted drive must not retain traffic halfway through the last
@@ -1099,7 +1148,7 @@ function updateExtraTraffic(p,dt){
     extraTrafficOwner=p;trafficFlowStats.hardStops=trafficFlowStats.heldSpawns=0;trafficFlowStats.minimumClearance=Infinity;
     for(const c of extraTraffic){
       c.x=c.initialX;c.s=c.initialS;c.v=c.baseV;c.pending=Math.hypot(c.x-p.x,c.s-p.s)<9;
-      c.spawnHold=false;c.serial=0;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';
+      c.spawnHold=false;c.serial=0;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';c.serviceDepartTime=null;
     }
   }
   for(const c of extraTraffic){
@@ -1111,7 +1160,7 @@ function updateExtraTraffic(p,dt){
         syncExtraTrafficVisual(c,p,0,false);continue;
       }
       if(c.lane==='bridge')c.s=-spawn;else c.x=spawn;
-      c.v=c.baseV*.82;c.pending=false;c.spawnHold=false;c.serial=(c.serial||0)+1;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';if(c.kind==='bus')c.x=2.15;if(c.kind==='taxi')c.s=234.4;
+      c.v=c.baseV*.82;c.pending=false;c.spawnHold=false;c.serial=(c.serial||0)+1;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';c.serviceDepartTime=null;if(c.kind==='bus')c.x=2.15;if(c.kind==='taxi')c.s=234.4;
     }
     // Small smooth differences in road speed avoid mechanically synchronized
     // cars. Bus slowest, commercial sedan fastest; no random sudden braking.
@@ -1128,10 +1177,10 @@ function updateExtraTraffic(p,dt){
       }
       if(typeof trafficR14!=='undefined'&&c.kind==='bus'&&!c.serviceDone&&(c.dwell>0||c.s<=171.24&&c.s>=170.8&&c.v<.42)){
         c.stopPhase='dwell';c.x=toward(c.x,3.24,dt*.45);c.serviceAtX=c.x;c.dwell+=dt;c.v=0;
-        c.doorOpen=ease((c.dwell-.45)/.85)*(1-ease((c.dwell-6.8)/.85));
+        c.doorOpen=ease((c.dwell-.35)/.95)*(1-ease((c.dwell-10.3)/1.0));
         c.signalSide=0;
         next={axis:-c.s,v:0,braking:true};
-        if(c.dwell>=8.0){c.serviceDone=true;c.serviceDepartTime=p.time;c.stopPhase='depart';c.doorOpen=0;c.signalSide=2;}
+        if(c.dwell>=11.75){c.serviceDone=true;c.serviceDepartTime=p.time;c.stopPhase='depart';c.doorOpen=0;c.signalSide=2;}
       } else {
         next=plan.step(dt,4.5,1.8);
         if(c.kind==='bus'&&c.serviceDone){c.x=toward(c.x,2.15,dt*.32);if(abs(c.x-2.15)<.015){c.signalSide=0;c.stopPhase='cruise';}}

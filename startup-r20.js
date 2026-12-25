@@ -1,7 +1,7 @@
 'use strict';
 // R20: single version key for direct static hosting. The release packer
 // additionally nests all static paths under an immutable release directory.
-const KYOTO_ASSET_VERSION='20261225r22';
+const KYOTO_ASSET_VERSION='20261225r23';
 const startupR20=(()=>{
   let allowed=false,active=0,seq=0,started=false,firstReady=0;
   const pending=[],stats={queued:0,started:0,finished:0,active:0,peak:0,firstReadyMs:0};

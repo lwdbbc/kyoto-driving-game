@@ -182,7 +182,8 @@ const trafficR14=(()=>{
     bake(steps);steps.visible=false;
     return {doors,steps};
   }
-  let stopSign=null,serviceActor=null,waitingActor=null;
+  let stopSign=null,serviceActors=null;
+  const serviceStatus={waiting:0,boarding:0,alighting:0,departed:0,serial:0};
   function serviceVisual(c,rec,time,near){
     if(!rec.door)return;
     const open=c?.doorOpen||0,show=!!(near&&open>.006);
@@ -190,37 +191,60 @@ const trafficR14=(()=>{
     rec.door.steps.visible=show;
     rec.door.doors.forEach((p,i)=>{const d=i?1:-1;p.visible=show;p.position.z=-.105+d*(.263+open*.53);p.position.x=-1.139-open*.045;});
   }
-  function servicePeople(c,p,enabled){
+  function servicePeople(c,p,doorReady){
     if(!c||!p)return;
-    // One physical stop, outside the carriageway. Waiting passenger exists
-    // before arrival, alighting passenger remains walking on the sidewalk
-    // afterwards. Actors disappear only after boarding or off camera.
-    if(!stopSign){stopSign=busStop(scene,5.38,-168.35,PI,'四条河原町');bake(stopSign);}
-    const near=Math.hypot(p.x-5.5,p.s-171)<95;
-    if(enabled&&near&&!serviceActor){
-      serviceActor=dressMan(scene,0xa06a43,0x404c58,1);serviceActor.root.scale.setScalar(.89);
-      waitingActor=dressMan(scene,0x506c82,0x766858,2);waitingActor.root.scale.setScalar(.89);
+    const near=Math.hypot(p.x-5.5,p.s-171)<75;
+    if(!near&&!serviceActors)return;
+    if(!stopSign){
+      stopSign=busStop(scene,5.38,-168.35,PI,'四条河原町');
+      // Painted service bay and yellow boarding marker, aligned to
+      // the actual left curb; do not modify any driveable boundaries.
+      const marking=group(stopSign);
+      plane(marking,label('バスのりば','#eee6cb','#35584a',256,96,44,'sans-serif'),0,1.25,.04,.38,.18);
+      bake(stopSign);
+      floor(scene,0xe5c15a,5.42,.172,-170.9,.42,1.18);
+      for(let i=0;i<4;i++)floor(scene,0xe8d9b4,4.45,.021,-166.8-i*2.2,.14,1.40);
     }
-    if(!serviceActor)return;
-    const t=c.dwell||0,serial=c.serial||0;
-    if(serial){
-      waitingActor.root.visible=false;serviceActor.root.visible=enabled&&near;
-      serviceActor.root.position.set(5.58,.15,-149.5);serviceActor.root.rotation.y=PI;serviceActor.walk(0,0);return;
+    if(near&&!serviceActors){
+      serviceActors=[
+        dressMan(scene,0xa06a43,0x404c58,1),
+        dressMan(scene,0x506c82,0x766858,2),
+        dressMan(scene,0xe0c5a1,0x3f4d57,3)
+      ];
+      serviceActors.forEach((m,i)=>m.root.scale.setScalar([.98,.94,1.035][i]));
     }
-    const elapsed=t+(c.serviceDone?max(0,p.time-(c.serviceDepartTime||p.time)):0);
-    waitingActor.root.visible=enabled&&near&&t<6.65;
-    if(waitingActor.root.visible){
-      const f=ease((t-3.8)/2.6);
-      waitingActor.root.position.set(mix(5.35,c.x+1.05,f),mix(.15,.39,f),mix(-170.15,-171.1,f));
-      waitingActor.root.rotation.y=PI/2;waitingActor.walk(p.time*5.1,t>=3.8&&t<6.65?.75:0);
+    if(!serviceActors)return;
+    Object.assign(serviceStatus,{waiting:0,boarding:0,alighting:0,departed:0,serial:c.serial||0});
+    const t=c.dwell||0,departed=c.serviceDone,
+      elapsed=t+(departed?max(0,p.time-(c.serviceDepartTime??p.time)):0);
+    const active=near&&!c.pending;
+    const doorX=(c.serviceAtX||3.24)+1.14,doorZ=-(departed?171:c.s)+.105;
+    const [out,...queue]=serviceActors;
+    // Alighting rider traverses the door threshold then walks away along
+    // the pavement. Boarding passengers wait on separate curb positions
+    // until the exit has cleared. No spawn/disappear in open street.
+    let off=ease((t-1.4)/2.5);
+    let walkAway=max(0,elapsed-3.9);
+    out.root.visible=active&&(doorReady||departed)&&t>=1.4&&walkAway<13;
+    if(out.root.visible){
+      out.root.position.set(mix(doorX-.23,5.73,off),mix(.45,.16,off),doorZ+min(12,walkAway*.94));
+      out.root.rotation.y=off<.98?-PI/2:PI;
+      out.walk(p.time*5.4,.82);serviceStatus[off<.98?'alighting':'departed']++;
     }
-    serviceActor.root.visible=enabled&&near&&t>1.05;
-    if(serviceActor.root.visible){
-      const f=ease((t-1.05)/2.45),worldX=mix((c.serviceAtX||3.24)+1.01,5.58,f);
-      serviceActor.root.position.set(worldX,mix(.39,.15,f),-171.10+min(21.6,max(0,elapsed-3.5)*.88));
-      serviceActor.root.rotation.y=f<.97?-PI/2:PI;
-      serviceActor.walk(elapsed*5.3,elapsed<28.05?.79:0);
-    }
+    queue.forEach((m,i)=>{
+      const begin=4.1+i*2.8,finish=begin+2.55;
+      const f=doorReady?ease((t-begin)/(finish-begin)):0;
+      m.root.visible=active&&!departed&&f<.999;
+      if(!m.root.visible)return;
+      const waitingX=5.69+i*.42, waitingZ=-172.15-i*.85;
+      const approach=ease((t-begin)/1.5);
+      // Approach along sidewalk first; then step through the actual door.
+      m.root.position.set(mix(waitingX,doorX-.20,f),mix(.16,.45,ease((f-.28)/.72)),mix(waitingZ,doorZ,approach));
+      m.root.rotation.y=f>.1?PI/2:Math.atan2(-(doorX-waitingX),-(doorZ-waitingZ));
+      const moving=f>.001&&f<.999;m.walk(p.time*5.2,moving?.78:0);
+      if(!moving&&m.head)m.head.rotation.y=.26*sin(p.time*.65+i);
+      serviceStatus[moving?'boarding':'waiting']++;
+    });
   }
   function sync(rec,serial,near,c,time){
     applyProfile(rec,serial);
@@ -229,5 +253,5 @@ const trafficR14=(()=>{
     rec.cabin.group.visible=near;
     if(rec.door)serviceVisual(c,rec,time,near);
   }
-  return {profiles,uniforms,install,glazingGeometry,plates,applyProfile,cabin,rails,busDoor,sync,servicePeople};
+  return {profiles,uniforms,install,glazingGeometry,plates,applyProfile,cabin,rails,busDoor,sync,servicePeople,serviceStatus};
 })();

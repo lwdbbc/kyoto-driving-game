@@ -357,7 +357,6 @@ const trafficArt=(()=>{
     }
     const activeKinds=[];let brakeActive=0,detailedCount=0;
     const busService=extraTraffic.find(c=>c.kind==='bus');
-    if(hasR14&&typeof trafficDriverState==='function')trafficR14.servicePeople(busService,trafficDriverState(),enabled);
     const nearCars=new Set(candidates.filter(({rec,d})=>enabled&&rec.car.root.visible&&(d<34||rec.kind==='bus'&&busService?.doorOpen>.01&&d<46)&&loaded.has(rec.kind)).sort((a,b)=>(b.rec.kind==='bus'&&busService?.doorOpen>.01?100:0)-(a.rec.kind==='bus'&&busService?.doorOpen>.01?100:0)+a.d-b.d).slice(0,mode==='high'?2:1).map(x=>x.rec));
     const fleet=[];let cabinCount=0,occupantCount=0,openDoors=0;
     for(const {rec,d} of candidates){
@@ -375,7 +374,16 @@ const trafficArt=(()=>{
         if(show){fleet.push(rec.profile.name);if(near){cabinCount++;occupantCount+=rec.cabin.count;}if(rec.r14u.r14Door.value)openDoors++;}
         }
       }
+      if(rec.car.r23Blink){
+        const c=extraTraffic.find(x=>x.mesh===rec.car),on=sin((trafficClock()+.001)*PI/.39)>0;
+        for(let i=0;i<2;i++)for(const m of rec.car.r23Blink[i])m.visible=!rec.active&&on&&c?.signalSide===i+1;
+      }
       if(rec.active){activeKinds.push(rec.kind);if(syncLamps(rec))brakeActive++;if(rec.detailed)detailedCount++;}
+    }
+    if(hasR14&&typeof trafficDriverState==='function'){
+      const busRec=records.find(r=>r.kind==='bus');
+      const ready=!!(busRec?.active&&nearCars.has(busRec)&&busRec.door);
+      trafficR14.servicePeople(busService,trafficDriverState(),ready);
     }
     state.active=activeKinds.length;state.activeKinds=activeKinds;state.loaded=loaded.size;state.requested=requested.size;
     state.errors=errorCount;state.originalsRestored=state.active===0;state.brakeActive=brakeActive;state.mode=mode;state.detailed=detailedCount;state.fleet=fleet;state.cabins=cabinCount;state.occupants=occupantCount;state.openDoors=openDoors;

@@ -167,7 +167,7 @@ function syncModels(dt) {
     dt,
   );
   if (!ai.gone) {
-    moveCar(lead, ai.v, 0, ai.stopped, 0, dt);
+    moveCar(lead,ai.v,0,ai.stopped,ai.d>197&&ai.d<237&&sin((p.time+.001)*PI/.39)>0?1:0,dt);
   }
   moveCar(opposite, p.passSpeed ?? 8.62, 0, p.passSpeed < 6, 0, dt);
   wheel.rotation.z = p.steer * 2.68;
@@ -204,7 +204,7 @@ function driveAI(dt) {
     return;
   }
   let gap = Infinity;
-  if (ai.d < 219 && signalState.phase !== 0) gap = 216.5 - ai.d;
+  if (ai.d < 219 && (signalState.phase !== 0||crossingBusy())) gap = 216.5 - ai.d;
   for (let { person } of walkers) {
     let h = person.root.position;
     if (abs(h.x - ai.x) < 1.71 && -h.z > ai.s && ai.d < 224) gap = min(gap, -h.z - ai.s - 3.9);
@@ -241,7 +241,7 @@ function pilot(dt) {
       ai.v + gap * 0.49,
       p.x < -98 ? 5.04 : 10.8,
     );
-  if (d < 220 && signalState.phase > 0) goal = min(goal, sqrt(max(0, 215 - d) * 3.69));
+  if (d < 220 && (signalState.phase > 0||crossingBusy())) goal = min(goal, sqrt(max(0, 215 - d) * 3.69));
   if (gap < 0.62 && ai.v < 0.2) goal = 0;
   let gas = sat((goal - p.v) * 0.96 + 0.127),
     brake = sat((p.v - goal) * 0.57);

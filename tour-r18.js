@@ -46,7 +46,7 @@ const tourR18=(()=>{
     if(d>100||b.id==='peak')return null;
     // G eligibility uses the game's exact speed-sensitive entryMargin. A
     // missed entrance is never treated as a reason to stop on the roadway.
-    const sameRoad=b.id==='river'?p.x<0&&p.s<21:p.turn&&p.x<-11&&Math.abs(p.s-(b.r26?loopR26.roadS:lineS(-p.x)))<2.8;
+    const sameRoad=b.id==='river'?p.x<0&&p.s<21:p.turn&&p.x<-11&&Math.abs(p.s-(b.r26?loopR26.siteS(b.id):lineS(-p.x)))<2.8;
     if(sameRoad&&entryMargin(p,b)<0&&d>=-12){
       return status('missed',name(b)+' · 已过辅助入口','沿主路继续 · 不急停、不逆行','',b);
     }

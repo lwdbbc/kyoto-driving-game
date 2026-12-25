@@ -401,6 +401,7 @@ function constraints(p, prev) {
   if (typeof extraTraffic !== 'undefined') {
     for (let c of extraTraffic) if (c.mesh.root.visible) allCars.push(c);
   }
+  allCars.push(...loopR26.trafficCars());
   const meeting=hillMeetR24.current();if(meeting)allCars.push(meeting);
   for (let car of allCars) {
     let x = car.x - p.x,
@@ -464,6 +465,7 @@ function step(dt) {
   if (typeof updateExtraTraffic === 'function') updateExtraTraffic(p, dt);
   hillMeetR24.update(p,dt);
   loopR26.tick(p);
+  loopR26.updateTraffic(p,dt);
   let limit = 0.619 / (1 + 0.0132 * p.v * p.v),
     analog = mobileAxis(touchDrive.axis,p.v),
     manual = analog || (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),

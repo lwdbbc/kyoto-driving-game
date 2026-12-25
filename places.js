@@ -9,8 +9,8 @@ const places = [
   ['garden', '青枫庭院', 470, 9.7, '庭院停车场', '石灯、青枫与踏石小径'],
   ['street', '竹影小径', 550, 4.6, '路边车位', '在竹林边稍作停留'],
   ['hachiman','八幡神社',640,10,'原清水寺外围停车场','单行道起点 · 参道请步行'],
-  ['ninen','二年坂',485,10,'新回程停车区','第27轮路线骨架'],
-  ['sannen','三年坂',245,10,'新回程停车区','第27轮路线骨架'],
+  ['ninen','二年坂',590,10,'新回程停车区','第27轮路线骨架'],
+  ['sannen','三年坂',115,10,'新回程停车区','第27轮路线骨架'],
   ['peak','清水寺 · 东山观景台',934,0,'山景停车场','清水寺观景 · 安全掉头后返程'],
 ].map(([id, name, d, offset, kind, desc]) => ({
   id,
@@ -22,7 +22,7 @@ const places = [
   rate: PRICES.rates[id],
   r22New:loopR26.ids.includes(id)||id==='hachiman',
   r26:loopR26.ids.includes(id),
-  s: id === 'river' ? 13 : id === 'peak' ? 262.1 : (loopR26.ids.includes(id)?loopR26.roadS+offset:lineS(d)-offset),
+  s: id === 'river' ? 13 : id === 'peak' ? 262.1 : (loopR26.ids.includes(id)?loopR26.siteS(id)+offset:lineS(d)-offset),
   x: id === 'river' ? -offset : -d,
   angle: id === 'river' || id === 'peak' ? 0 : loopR26.ids.includes(id)?-PI/2:PI / 2,
 }));
@@ -73,7 +73,7 @@ function garageDepth(d, s) {
 function nearStop(p) {
   let lot = inLot(p);
   if (lot) return lot;
-  if(loopR26.branch(p))return places.find(b=>b.r26&&p.s>loopR26.roadS-5&&p.s<loopR26.roadS+5&&atU(p,b)>=-59&&atU(p,b)<3&&abs(angleDiff(p.a,-PI/2))<.7);
+  if(loopR26.branch(p))return places.find(b=>b.r26&&p.s>loopR26.siteS(b.id)-2.7&&p.s<loopR26.siteS(b.id)+3.8&&atU(p,b)>=-59&&atU(p,b)<3&&abs(angleDiff(p.a,-PI/2))<.7);
   if (p.x < -895) return spotBy('peak');
   if (p.s < 21 && abs(p.x) < 15) return places[0];
   if (p.s < 180 && p.x > -15) return;
@@ -83,7 +83,7 @@ let trip;
 function newTrip(mode = 'standard') {
   return {
     mode,
-    r26Version:1,r27Version:1,
+    r26Version:1,r27Version:1,r27bVersion:1,
     visited: [],
     stops: [],
     latch: null,
@@ -168,7 +168,7 @@ function canEnter(p, b) {
     (river || (p.turn && p.x < -11)) &&
     entryMargin(p, b) >= 0 &&
     abs(angleDiff(p.a, river ? 0 : b.r26?-PI/2:bearing(-p.x))) < 0.56 &&
-    (river ? p.x < 0 : abs(p.s - (b.r26?loopR26.roadS:lineS(-p.x))) < 2.8)
+    (river ? p.x < 0 : abs(p.s - (b.r26?loopR26.siteS(b.id):lineS(-p.x))) < 2.8)
   );
 }
 function chooseStop(p) {
@@ -196,7 +196,7 @@ function bayPath(b, u, exit) {
     far = river ? 12 : 19;
   let z = ease((far - abs(u)) / (far - 3.1));
   if (!exit && u > 0) z = 1;
-  return river ? [-mix(2,b.offset,z),b.d+u] : b.r26?[-b.d+u,loopR26.roadS+z*b.offset]:[-b.d-u,lineS(b.d+u)-z*b.offset];
+  return river ? [-mix(2,b.offset,z),b.d+u] : b.r26?[-b.d+u,loopR26.siteS(b.id)+z*b.offset]:[-b.d-u,lineS(b.d+u)-z*b.offset];
 }
 function stopSteer(p, control, manual) {
   let b = spotBy(p.entry);

@@ -1,7 +1,7 @@
 'use strict';
 function speedLimit(p) {
   const z = PRICES.limits;
-  return inLot(p) ? z.lot : p.x < -140 ? z.hill : p.s < 153 ? z.bridge : z.city;
+  return inLot(p)?z.lot:loopR26.limit(p)??(p.x<-140?z.hill:p.s<153?z.bridge:z.city);
 }
 let vbTimer = 0;
 function showViolationAlert(code, what, amount, where = '', depositPart = 0) {
@@ -367,7 +367,7 @@ function illegalParkingInfo(p, lot) {
       desc: '占压斑马线违规停放、阻碍行人正常过街',
     };
   }
-  if(hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p))return null;
+  if(hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
   const queue = Math.hypot(ai.x - p.x, ai.s - p.s) < 17;
   if (queue && !wrongLane) return null;
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;

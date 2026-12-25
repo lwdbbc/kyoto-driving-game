@@ -76,6 +76,24 @@ function loadTrip(data) {
     state.r26Active=false;state.r26Complete=false;state.r27Return=false;
     trip.r27Version=1;
   }
+  if(!trip.r27bVersion){
+    // R27's previous return corridor was at s390. Preserve data and
+    // move only obsolete road/parking positions to the new closest safe
+    // LEFT travel lane. Existing old-route positions stay unchanged.
+    if(state.r26Active||(!roadFits(state)&&state.s>264)){
+      const oldId=state.parked||state.entry;
+      const dest=oldId==='ninen'?spotBy('ninen'):oldId==='sannen'?spotBy('sannen'):null;
+      const q=dest?loopR26.project(dest.x,loopR26.siteS(dest.id)):loopR26.project(state.x,state.s);
+      const pt=loopR26.point(q.m);
+      if(dest&&inBay({...state,x:dest.x,s:dest.s,a:dest.angle},dest)){
+       Object.assign(state,{x:dest.x,s:dest.s,a:dest.angle,v:0,entry:'',leaving:false,parkAssist:false,home:false,r26Active:true,r27Return:true,safeRoad:[]});
+      }else{
+       Object.assign(state,{x:pt.x,s:pt.s,a:pt.a,v:0,gear:1,hand:false,entry:'',parked:'',stopTime:0,leaving:false,parkAssist:false,home:false,r26Active:true,r27Return:true,safeRoad:[]});
+       trip.active=null;trip.latch=null;
+      }
+    }else if(state.home){state.home=false;state.hi=0;}
+    trip.r27bVersion=1;
+  }
   modeChoice = trip.mode;
   el('mode').value = modeChoice;
   if (typeof syncDifficultyUI === 'function') syncDifficultyUI();

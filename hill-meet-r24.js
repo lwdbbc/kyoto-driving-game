@@ -4,11 +4,11 @@
 // The 1.45m normal offset is conservative through the tightest bends;
 // normal traffic is kept separate from the existing bridge flow.
 const hillMeetR24=(()=>{
-  const gates={1:[325,495,650,795],'-1':[815,655,495,355]};
+  const gates={1:[325,495,565,650,795],'-1':[815,655,495,355]};
   const stats={spawned:0,passed:0,stops:0,minClearance:Infinity};
   let owner=null, car=null, active=false, used=new Set(), met=false, lastStopped=false, blend=0;
   const lateral=(d,s)=>(s-centerS(d))/Math.hypot(1,slope(d));
-  const lane=(d,dir)=>centerS(d)-dir*1.45*Math.hypot(1,slope(d));
+  const lane=(d,dir)=>centerS(d)-dir*(1.45+.47*bWiden(d))*Math.hypot(1,slope(d));
   const bearingAt=(d,dir)=>Math.atan2(1,(lane(d+.4,dir)-lane(d-.4,dir))/.8)+(dir<0?PI:0);
   function poseAt(d,dir){return {x:-d,s:lane(d,dir),a:bearingAt(d,dir)};}
   function playerDir(p){return sin(p.a)>=0?1:-1;}
@@ -33,7 +33,7 @@ const hillMeetR24=(()=>{
   }
   function update(p,dt){
     if(owner!==p)reset(p);
-    if(loopR26.branch(p)||(-p.x>=640&&-p.x<=712)){if(active){active=false;car.mesh.root.visible=false;}return;}
+    if(loopR26.branch(p)||loopR26.southArm(p.x,p.s)||(-p.x>=686&&-p.x<=720)){if(active){active=false;car.mesh.root.visible=false;}return;}
     const d=-p.x,dir=playerDir(p);
     let wants=0;
     if(active&&dir!==car.dir&&!p.entry&&!inLot(p)&&p.gear===1){
@@ -47,7 +47,7 @@ const hillMeetR24=(()=>{
         // The approaching vehicle originates >90m away, commonly beyond
         // a curved section, rather than materializing adjacent to the car.
         const start=d+dir*98;
-        if(start>=247&&start<=904&&!(Math.min(d,start)<712&&Math.max(d,start)>640)){
+        if(start>=247&&start<=904&&!(Math.min(d,start)<720&&Math.max(d,start)>685)){
           if(!car){
             car={kind:'truck',mesh:buildKeiTruck(),serial:1,signalSide:0};
             trafficArt.registerHill(car.mesh);
@@ -106,7 +106,7 @@ const hillMeetR24=(()=>{
   // a user's analog wheel/keyboard input always takes precedence.
   function assistLine(p,d,base,dir){
     if(owner!==p||!active||dir===car.dir||p.entry||inLot(p))return base;
-    return mix(base,centerS(d)-dir*1.18*Math.hypot(1,slope(d)),blend);
+    return mix(base,centerS(d)-dir*(1.18+.74*bWiden(d))*Math.hypot(1,slope(d)),blend);
   }
   function control(p,control){
     const c=cue(p);if(!c||(!assisted&&!auto&&!p.home))return;

@@ -511,7 +511,8 @@ function step(dt) {
         d < LOT + 22.75 &&
         abs(angleDiff(p.a, bearing(d))) < 0.91 &&
         abs(p.s - lineS(d)) < roadSpan(d);
-    const plan = p.parkAssist ? reverseControl(p) : active ? forwardControl(p) : null;
+    const down=p.gear>0&&d>=145&&d<926&&abs(angleDiff(p.a,bearing(d)+PI))<.88&&abs(p.s-downLineS(d))<roadSpan(d);
+    const plan = p.parkAssist ? reverseControl(p) : active ? forwardControl(p) : down ? guideDown(p) : null;
     if (plan) {
       if (!manual && !steeringByHand) control.steer = plan.steer;
       const aid = pedal(p, plan);

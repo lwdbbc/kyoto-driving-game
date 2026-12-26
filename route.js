@@ -54,9 +54,11 @@ function bearing(d) {
 function angleDiff(a, b) {
   return Math.atan2(sin(a - b), cos(a - b));
 }
+// R27D: wider marked two-way approach between Hachiman and junction B.
+const bWiden=d=>ease((d-612)/20)*(1-ease((d-705)/25));
 function roadHalf(d) {
   return (
-    2.86 +
+    2.86 + 1.45*bWiden(d) +
     1.94 * (1 - ease((d - 130) / 40)) +
     0.45 * ease((d - 830) / 44) +
     0.15 * cos((d - 170) * 0.035) * ease((d - 150) / 25)
@@ -69,8 +71,10 @@ function laneOffset(d) {
   return -0.49 * ease((d - 135) / 46) * (1 - ease((d - 865) / 35));
 }
 function lineS(d) {
-  return hillS(d) + laneOffset(d);
+  return hillS(d) + laneOffset(d)-1.35*bWiden(d)*Math.hypot(1,slope(d));
 }
+function downLineS(d){return centerS(d)+(.7+1.22*bWiden(d))*Math.hypot(1,slope(d));}
+function guideDown(p){let d=-p.x,k=max(3.2,abs(p.v)*.85)/Math.hypot(1,slope(d)),z=d-k,s=hillMeetR24.assistLine(p,z,downLineS(z),-1),delta=angleDiff(Math.atan2(-k,s-p.s),p.a);return {goal:hillSpeed(d),steer:Math.atan(5.94*sin(delta)/max(3,Math.hypot(k,s-p.s)))};}
 function roadSpan(d) {
   return roadHalf(d) * Math.hypot(1, slope(d));
 }

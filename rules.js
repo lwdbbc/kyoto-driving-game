@@ -430,8 +430,8 @@ function ruleStep(p, dt, prev) {
       ? lot.id !== 'river' && lot.id !== 'peak' && lot.id !== 'street' && (lot.r26?dir>.85:dir<-.85)
       : p.s > 29 && p.s < 216 && abs(p.x) < 5
         ? forward * p.x > 0.45
-        : -p.x>=640&&-p.x<700&&Math.abs(p.s-centerS(-p.x))<4?dir<-.65
-        : loopR26.branch(p)?false
+        : loopR26.branch(p)||loopR26.southArm(p.x,p.s)?false
+        : -p.x>=640&&-p.x<685&&Math.abs(p.s-centerS(-p.x))<roadSpan(-p.x)?(p.s-centerS(-p.x))*dir>0.65
         : p.x < -17 && p.x > -129
           ? (p.s - 232) * dir > 0.45
           : false);

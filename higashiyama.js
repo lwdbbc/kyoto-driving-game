@@ -495,10 +495,10 @@ for (let d = 130; d < LOT; d += 10) {
   const edge = (sign) => (q) => [centerS(q) + sign * roadSpan(q), 0.001];
   strip(b, laneMat, d, d1, edge(-1), edge(1));
   for (let k of [-1, 1]) roadside(b, d, d1, k, scenery(d + 5, k));
-  if (d < 160)
+  if (d < 160 || d>=620&&d<690)
     strip(
       b,
-      yellowStripe,
+      d<160?yellowStripe:unlit(0xfffdf0),
       d,
       d + 5,
       (q) => [centerS(q) - 0.055, 0.016],
@@ -508,7 +508,7 @@ for (let d = 130; d < LOT; d += 10) {
   if (d >= 170 && d < LOT - 20 && d % 30 === 20) {
     for (let side of [-1, 1]) {
       const c = d + 5;
-      if(side>0&&c>=130&&c<205)continue;
+      if(side>0&&c>=130&&c<205||c>=680&&c<720)continue;
       if (side < 0 && lineLots.some((lot) => abs(c - lot.d) < 22)) continue;
       const sx = -c,
         sy = gradeY(c) + 0.09,

@@ -144,6 +144,11 @@ function routeDisplay(p, nav) {
         '#fff9e7',
       );
     }
+    if(Math.abs(p.x+700)<95&&Math.abs(p.s-270)<100){
+      paintLine([[-650,centerS(650)],[-685,centerS(685)],[-700,270],[-750,centerS(750)]],19,'#fffbe9');
+      paintLine([[-700,211],[-700,270],[-700,318]],19,'#fffbe9');
+      paintLine([[-700,211],[-700,266]],10,'#84958c');
+    }
     const road = [];
     for (let i = max(0, f.index - 136); i < min(f.trace.points.length, f.index + 400); i++) {
       let a = f.trace.points[i];

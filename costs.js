@@ -5,6 +5,7 @@ function unlimited() {
 function namedPlace(p) {
   let b = inLot(p);
   if (b) return b.name;
+  if(loopR26.southArm(p.x,p.s))return 'B 十字路口 · 新线路预留';
   if(loopR26.branch(p))return loopR26.stage(p);
   if (p.x < -129) return sectionName(-p.x);
   return p.x < -10 && p.s > 200

@@ -35,7 +35,7 @@ function activateHome(p) {
   p.home = true;
   p.entry = '';
   p.guided = false;
-  flash('返程引导 · 按住 W，经丁字路口、二年坂、三年坂返回起点');
+  flash('返程引导 · 按住 W，经十字路口、二年坂、三年坂返回起点');
 }
 function homeDrive(p, c, manual) {
   if (manual || p.gear < 0) {

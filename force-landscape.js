@@ -22,7 +22,7 @@
   const prevent = e => { if (e.cancelable) e.preventDefault(); };
   const nonPassive = {capture:true,passive:false};
   function inScrollableUI(t) {
-    return t.target instanceof Element && !!t.target.closest('dialog[open],#quickKeys:not([hidden]),#getOutAlbum:not([hidden])');
+    return t.target instanceof Element && !!t.target.closest('dialog[open],#quickKeys:not([hidden]),#getOutAlbum:not([hidden]),#impoundModal:not([hidden])');
   }
   function restoreOrigin() {
     if (window.scrollX || window.scrollY) window.scrollTo(0,0);

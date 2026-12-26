@@ -2393,3 +2393,37 @@ html.drive-viewport-held:not(.force-landscape) #mobileDrive {
   position:absolute; inset:0; width:100%; height:100%;
 }
 html.drive-viewport-held { overscroll-behavior:none; touch-action:none; }
+
+/* R35 moving-police status is independent of the red fine toast at top.
+   Keep it over the car, above the speedometer, clear of wheel and pedals. */
+#impoundBanner[data-r35="yes"]{
+ top:auto;bottom:calc(var(--edge,14px) + 72px);z-index:12;
+ width:max-content;min-width:0;max-width:min(405px,45vw);border-radius:10px;
+}
+#impoundBanner[data-r35="yes"] .ib-row{display:grid;gap:2px}
+#impoundBanner[data-r35="yes"] .ib-row strong,
+#impoundBanner[data-r35="yes"] .ib-row span{display:block;white-space:normal;line-height:1.25;letter-spacing:normal}
+#impoundBanner[data-r35="yes"] .ib-row span{font-size:11px}
+html.force-landscape #impoundBanner[data-r35="yes"]{top:auto;bottom:calc(var(--B,10px) + 68px);max-width:45%}
+#impoundModal[data-r35="yes"]{z-index:35;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#impoundModal[data-r35="yes"] .im-actions{position:sticky;bottom:0;padding:6px 0 2px;background:#181923f5;z-index:2}
+@media(max-height:520px){
+ #impoundModal[data-r35="yes"] .im-card{padding:10px 14px}
+ #impoundModal[data-r35="yes"] .im-card h2{font-size:17px;margin:5px 0 7px}
+ #impoundModal[data-r35="yes"] .im-photo-wrap{height:105px;aspect-ratio:auto}
+ #impoundModal[data-r35="yes"] .im-detention-box{padding:6px;gap:3px}
+ #impoundModal[data-r35="yes"] .im-det-icon{width:30px;height:30px}
+ #impoundModal[data-r35="yes"] .im-card p{font-size:12px;line-height:1.35}
+ #impoundModal[data-r35="yes"] .im-grid{gap:5px;margin-top:6px}
+ #impoundModal[data-r35="yes"] .im-kpi{padding:4px 7px}
+}
+
+@media(max-height:520px){
+ #impoundModal[data-r35="yes"] .im-card{overflow:visible;padding:7px 12px}
+ #impoundModal[data-r35="yes"] .im-card h2{font-size:16px;margin:3px 0 5px}
+ #impoundModal[data-r35="yes"] .im-visual{margin-bottom:5px}
+ #impoundModal[data-r35="yes"] .im-photo-wrap{height:88px}
+ #impoundModal[data-r35="yes"] .im-actions{margin-top:5px}
+ #impoundModal[data-r35="yes"] .im-actions button{padding:6px 14px;min-height:36px}
+ #impoundModal[data-r35="yes"] .im-kpi strong{font-size:13px}
+}

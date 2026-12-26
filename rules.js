@@ -156,9 +156,9 @@ function incident(code, speed = 0) {
 }
 function hideImpoundUI() {
   const ban = document.getElementById('impoundBanner');
-  if (ban) ban.hidden = true;
+  if (ban) {ban.hidden=true;delete ban.dataset.r35;}
   const mod = document.getElementById('impoundModal');
-  if (mod) mod.hidden = true;
+  if (mod) {mod.hidden=true;delete mod.dataset.r35;}
 }
 function updateImpoundBanner(sec, maxSec, reasonTitle, stageMode) {
   const ban = document.getElementById('impoundBanner');
@@ -221,6 +221,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   if (ban) ban.hidden = true;
   if (!mod) return;
   const f = trip.flags || {};
+  const moving=!!(f.r35Case?.done&&f.r35Case.stage==='detained');
   const escapeCount = max(isWanted ? 1 : 0, f.escapeCount || 0);
   const hitCount = f.hitCount || 0;
   const depTotal = trip.depositDeducted || 0;
@@ -239,9 +240,9 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const detSub = document.getElementById('impoundDetSub');
   const gridEl = document.getElementById('impoundGrid');
 
-  if (badgeEl) badgeEl.textContent = isWanted ? '🚨 京都府警察 · 交通機動隊 拦截拘留' : '🚔 京都府警察 · 现场违停暂扣';
+  if (badgeEl) badgeEl.textContent = moving?'游戏模拟 · 交通执法':isWanted ? '🚨 京都府警察 · 交通機動隊 拦截拘留' : '🚔 京都府警察 · 现场违停暂扣';
   if (headEl) headEl.textContent = customTitle || (isWanted ? '逃逸被截停 · 罚款及行政拘留决定' : '车辆已被依法暂扣 · 违停处置决定');
-  if (stampEl) stampEl.textContent = isWanted ? '截停拘留' : '违停暂扣';
+  if (stampEl) stampEl.textContent = moving?'模拟处置':isWanted ? '截停拘留' : '违停暂扣';
   if (camLoc) camLoc.textContent = 'CAM-04 · ' + where;
 
   if (snapImg) {
@@ -253,10 +254,10 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
     }
   }
   if (detTitle) {
-    detTitle.textContent = isWanted ? '行政拘留 ' + detainDays + ' 日' : '现场暂扣车辆';
+    detTitle.textContent = moving?'模拟扣车及拘留':isWanted ? '行政拘留 ' + detainDays + ' 日' : '现场暂扣车辆';
   }
   if (detSub) {
-    detSub.textContent = isWanted
+    detSub.textContent = moving?'严重或重复交通违规 · 本轮模拟结束，可重新出发；收藏照片保留':isWanted
       ? '抗拒执法逃逸' +
         (escapeCount > 1 ? '（' + escapeCount + ' 次）' : '') +
         (hitCount > 0 ? ' · 途中碰撞 ' + hitCount + ' 次' : '') +
@@ -293,7 +294,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
       impVal +
       '</strong></div>' +
       '<div class="im-kpi"><span>执法记录</span><strong>' +
-      (isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
+      (moving?'模拟执法记录':isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
       '</strong></div>';
   }
   mod.hidden = false;
@@ -307,7 +308,7 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   const depPart = unlimited() ? 0 : max(0, scaled - paid);
   trip.infractions.push({
     code: 'impound',
-    what: isWanted ? '逃逸被截停扣车及拘留（' + where + '）' : '违停扣车（' + reasonTitle + '）',
+    what: f.r35Case?.stage==='detained'?'严重交通违规 · 模拟扣车拘留':isWanted ? '逃逸被截停扣车及拘留（' + where + '）' : '违停扣车（' + reasonTitle + '）',
     at: trip.time,
     where,
     x: p.x,
@@ -367,7 +368,7 @@ function illegalParkingInfo(p, lot) {
       desc: '占压斑马线违规停放、阻碍行人正常过街',
     };
   }
-  if(lawfulParkingYield(p)||typeof r31Autopilot!=='undefined'&&r31Autopilot.lawfulWait(p)||typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
+  if(r35Enforcement.lawfulWait(p)||lawfulParkingYield(p)||typeof r31Autopilot!=='undefined'&&r31Autopilot.lawfulWait(p)||typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
   const queue = Math.hypot(ai.x - p.x, ai.s - p.s) < 17;
   if (queue && !wrongLane) return null;
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;
@@ -407,54 +408,7 @@ function ruleStep(p, dt, prev) {
     f.clear += dx;
     if (trip.time - f.touch > 2 && f.clear > 3) f.hitLock = false;
   }
-  if (kmh > limit + 4 && p.gear > 0 && (limit===PRICES.limits.lot||r28Speed.assistedMode(p))) {
-    f.within = 0;
-    f.fast = (f.fast || 0) + dt;
-    if (f.fast > 1.8 && !f.speedLock) {
-      f.speedLock = true;
-      offense(
-        'fast',
-        '超速 · 限 ' + limit,
-        kmh - limit > 15 ? PRICES.penalties.veryFast : PRICES.penalties.fast,
-      );
-    }
-  } else {
-    f.fast = 0;
-    f.within = (f.within || 0) + dt;
-    if (f.within > 3) f.speedLock = false;
-  }
-  const wrong =
-    p.gear > 0 &&
-    kmh > 4 &&
-    !lawfulParkingTurn(p) &&
-    (lot
-      ? false
-      : p.s > 29 && p.s < 216 && abs(p.x) < 5
-        ? forward * p.x > 0.45
-        : loopR26.branch(p)||loopR26.southArm(p.x,p.s)?false
-        : -p.x>=640&&-p.x<685&&Math.abs(p.s-centerS(-p.x))<roadSpan(-p.x)?(p.s-centerS(-p.x))*dir>0.65
-        : p.x < -17 && p.x > -129
-          ? (p.s - 232) * dir > 0.45
-          : false);
-  if (wrong) {
-    f.rightTime = 0;
-    f.wrongDist = (f.wrongDist || 0) + dx;
-    if (f.wrongDist > 1.2 && !f.warnWrong) {
-      f.warnWrong = true;
-      flash('请靠左侧车道行驶');
-    }
-    if (f.wrongDist > 7 && !f.wrongLock) {
-      f.wrongLock = true;
-      offense('wrong', '逆向行驶', PRICES.penalties.wrong);
-    }
-  } else {
-    f.rightTime = (f.rightTime || 0) + dt;
-    if (f.rightTime > 2) {
-      f.wrongLock = false;
-      f.warnWrong = false;
-      f.wrongDist = 0;
-    }
-  }
+  r35Enforcement.roadRules(p,dt,prev,lot,limit);
   // 单车与警车追逐主循环：
   // 1) 常规违停 5s 先罚 ¥500 + 倒计时；倒计时前开走绝不追赶；
   // 2) 倒计时归零、交警到车旁后再逃逸（>10m），进入低速警车追赶（警车明显慢于玩家，甩开至警笛消失即摆脱）；
@@ -466,7 +420,9 @@ function ruleStep(p, dt, prev) {
   const parkInfo = kmh < 0.35 ? illegalParkingInfo(p, lot) : null;
 
   // 状态 A：已被警车物理封堵在车前（锁车截停），等待车前执法动画与取证抓拍后展示罚款与拘留画面
-  if (f.trapped && !f.impounded) {
+  if(r35Enforcement.policeStep(p,dt)) {
+    // Moving-traffic enforcement owns its own physical patrol scene.
+  } else if (f.trapped && !f.impounded) {
     f.trappedElapsed = (f.trappedElapsed || 0) + dt;
     updateImpoundBanner(0, maxImpound, '', 'trapped');
     const doneAnim =

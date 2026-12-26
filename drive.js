@@ -345,31 +345,74 @@ function recoverCar(p){
  if(p.entry&&p.leaving){p.entry='';p.leaving=false}
  return true;
 }
-// Project travel onto the closest clear tangent, without increasing distance.
-function slideRoad(p,prev){
- const dx=p.x-prev.x,ds=p.s-prev.s;
- const len=Math.hypot(dx,ds),desired=p.a;
- p.x=prev.x;p.s=prev.s;p.a=prev.a;
+// R35: resolve scraping on the road envelope and real parked/moving car bodies.
+// Positive depth means two oriented bumper rectangles intersect. A negative
+// result is a real separation on at least one of the four SAT axes.
+function carContactDepth(p,c){
+ const ah=2.42,aw=.92,bh=c.mesh?.halfL??2.45,bw=c.mesh?.halfW??.96;
+ const dx=c.x-p.x,ds=c.s-p.s;
+ if(abs(dx)>ah+aw+bh+bw||abs(ds)>ah+aw+bh+bw)return -1;
+ const aa=p.a,ba=c.a??0,rot=ba-aa,co=abs(cos(rot)),si=abs(sin(rot));
+ return min(ah+bh*co+bw*si-abs(ds*cos(aa)-dx*sin(aa)),
+  aw+bh*si+bw*co-abs(dx*cos(aa)+ds*sin(aa)),
+  bh+ah*co+aw*si-abs(ds*cos(ba)-dx*sin(ba)),
+  bw+ah*si+aw*co-abs(dx*cos(ba)+ds*sin(ba)));
+}
+// Accept only a safe pose, or a genuine separation from an overlap an NPC
+// created between ticks. Side-scrapes can keep moving parallel at contact;
+// entering a vehicle body or crossing a wall is never made passable.
+function resolveScrape(p,prev,near=[]){
+ const dx=p.x-prev.x,ds=p.s-prev.s,len=Math.hypot(dx,ds),desired=p.a;
+ const a0=prev.a,da=desired-a0;
+ const before=near.map(c=>carContactDepth(prev,c));
+ const clear=q=>roadFits(q)&&near.every((c,i)=>{
+   const d=carContactDepth(q,c),old=before[i];
+   return d<=1e-6||(old>0&&d<old-1e-6);
+ });
+ const safe=q=>clear(q)&&clear({x:(q.x+prev.x)/2,s:(q.s+prev.s)/2,a:(q.a+a0)/2});
+ p.x=prev.x;p.s=prev.s;p.a=a0;
+ // Rare stale/out-of-bounds initial pose: fix only by a small road-valid
+ // separating adjustment. Normal collisions never teleport the car.
  if(!roadFits(prev)){
-   for(const radius of [.012,.035,.075])for(let i=0;i<16;i++){
-    const q={x:prev.x+radius*sin(i*PI/8),s:prev.s+radius*cos(i*PI/8),a:prev.a};
-    if(roadFits(q)){Object.assign(p,q);p.v=0;return}
+   for(const r of [.012,.035,.075])for(let i=0;i<16;i++){
+     const q={x:prev.x+r*sin(i*PI/8),s:prev.s+r*cos(i*PI/8),a:a0};
+     if(clear(q)){Object.assign(p,q);p.v=0;return true}
    }
  }
- if(len>0){
-  const angle=Math.atan2(dx,ds);
-  for(const a of [desired,prev.a]){
-   let best=0,q;
-   for(const theta of [0,PI/2,...Array.from({length:24},(_,i)=>angle+(i%2?1:-1)*Math.ceil(i/2)*PI/36)]){
-    const u=sin(theta),v=cos(theta),along=dx*u+ds*v;
-    if(abs(along)<=max(best,len*.46))continue;
-    const candidate={x:prev.x+along*u,s:prev.s+along*v,a};
-    if(roadFits(candidate)){best=abs(along);q=candidate}
-   }
-   if(q){Object.assign(p,q);p.v*=Math.exp(-.45*len*(1-best/len));return}
+ if(len<1e-7){p.v=0;return false}
+ const angle=Math.atan2(dx,ds);
+ // Include both world axes, NPC body tangents and evenly spaced nearby
+ // forward travel directions. A projection is never longer than the input.
+ const angles=[angle,0,PI/2,...near.flatMap(c=>[c.a??0,(c.a??0)+PI/2])];
+ for(let i=1;i<=12;i++)angles.push(angle+i*PI/36,angle-i*PI/36);
+ let best=null,bestProgress=0;
+ for(const theta of angles){
+  const u=sin(theta),v=cos(theta),along=dx*u+ds*v;
+  if(abs(along)<len*.30||abs(along)/len<bestProgress-1e-7)continue;
+  for(const turn of [1,.5,0]){
+   const q={x:prev.x+along*u,s:prev.s+along*v,a:a0+da*turn};
+   const progress=abs(along)/len;
+   if(progress<=bestProgress+1e-7||!safe(q))continue;
+   best=q;bestProgress=progress;
   }
  }
- p.v=0;
+ if(best){
+   Object.assign(p,best);
+   // Rubbing slows motion, but friction is distance-based; repeatedly
+   // touching a kerb does not reset throttle or pin the car at zero.
+   const speed=abs(p.v),loss=Math.exp(-.65*len*(1-bestProgress));
+   p.v=Math.sign(p.v)*min(speed*loss,max(3.4,speed*Math.exp(-.8*len)));
+   return true;
+ }
+ // A square-on impact may approach up to the first valid position, but not
+ // beyond it. It stops; steer away, release or reverse to depart naturally.
+ let low=0,high=1;
+ for(let i=0;i<9;i++){
+   const u=(low+high)/2,q={x:prev.x+dx*u,s:prev.s+ds*u,a:a0+da*u};
+   if(safe(q))low=u;else high=u;
+ }
+ if(low>.001)Object.assign(p,{x:prev.x+dx*low,s:prev.s+ds*low,a:a0+da*low});
+ p.v=0;return false;
 }
 function constraints(p, prev) {
   p.contact=false;
@@ -379,15 +422,6 @@ function constraints(p, prev) {
   }
   if (typeof bikeList !== 'undefined') {
     for (let b of bikeList) if (b.root.visible && checkPerson(p, b.root.position, prev, 'bike')) return;
-  }
-  if(!roadFits(p)){
-    p.contact=true;
-    if(trip.flags.hitLock)trip.flags.touch=trip.time;
-    if(abs(p.v)>1.3&&!trip.flags.hitLock){
-      incident('hit',abs(p.v));
-      error('碰到路沿，请回正或倒车');
-    }
-    slideRoad(p,prev);
   }
   const allCars = [ai, { x: 2.17, s: p.unit ?? 106, a: PI }, { x: 2.15, s: passingS(p), a: PI }];
   if (
@@ -404,24 +438,22 @@ function constraints(p, prev) {
   }
   allCars.push(...loopR26.trafficCars());
   const meeting=hillMeetR24.current();if(meeting)allCars.push(meeting);
-  for (let car of allCars) {
-    let x = car.x - p.x,
-      s = car.s - p.s,
-      along = s * cos(p.a) - x * sin(p.a),
-      side = x * cos(p.a) + s * sin(p.a);
-    let hitL = (car.mesh?.halfL ? car.mesh.halfL + 2.45 : 4.91) - abs(sin(car.a - p.a)) * 1.42;
-    let hitW = car.mesh?.halfW ? car.mesh.halfW + 0.92 : 1.88;
-    if (abs(along) < hitL && abs(side) < hitW && along * p.v >= 0) {
-      p.x = prev.x;
-      p.s = prev.s;
-      p.a=prev.a;
-      p.contact=true;
-      if (abs(p.v) > 0.73) {
-        incident('hit', abs(p.v));
-        error('距离过近，注意留出车距');
-      }
-      p.v = car === ai ? min(p.v, ai.v * 0.81) : 0;
+  // Gather only nearby bodies before resolving the requested displacement;
+  // the fallback candidate must satisfy road AND every nearby car at once.
+  const near=allCars.filter(c=>abs(c.x-prev.x)<9&&abs(c.s-prev.s)<9);
+  const roadHit=!roadFits(p);
+  const carHit=near.some(c=>{
+   const depth=carContactDepth(p,c),old=carContactDepth(prev,c);
+   return depth>1e-6&&(old<=0||depth>=old-1e-6);
+  });
+  if(roadHit||carHit){
+    p.contact=true;
+    if(trip.flags.hitLock)trip.flags.touch=trip.time;
+    if(abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
+      incident('hit',abs(p.v));
+      error(roadHit?'碰擦路边设施 · 沿路驶离或转向':'碰擦车辆 · 留出车距后驶离');
     }
+    resolveScrape(p,prev,near);
   }
   for (let { person } of walkers) if (checkPerson(p, person.root.position, prev)) break;
   if (prev.s < 216.95 && p.s >= 216.95 && signalState.phase === 2 && abs(p.x) < 5) {

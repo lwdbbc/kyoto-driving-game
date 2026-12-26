@@ -129,7 +129,7 @@ const tourR17=(()=>{
     }catch(e){return {error:e.message||'未能生成纪念照'};}finally{pending=false;}
   }
   async function read(id){
-    const meta=record(id);if(!meta)return {error:'此处尚未打卡'};
+    const meta=record(id)||r35Enforcement.album().checkins[id];if(!meta)return {error:'此处尚未打卡'};
     const blob=tempCards.get(meta.key)||await storage(meta.key).catch(()=>null);
     if(!blob)return {error:'纪念照文件不可读取，原打卡记录仍保留。停在此景点并选一张照片可重制纪念照，不重复打卡或收费。',missing:true,meta};
     return {meta,blob,persisted:!tempCards.has(meta.key)};

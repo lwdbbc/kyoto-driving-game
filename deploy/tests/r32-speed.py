@@ -46,7 +46,10 @@ with sync_playwright() as pw:
   data['setup']=loc
   (out/f'{name}.json').write_text(json.dumps(data,ensure_ascii=False,indent=2))
   print(name,'errors',data['errors'],'contacts',data['contacts'],'max speed',max(s['v'] for s in data['samples']),'infractions',data['infractions'],flush=True)
-  assert not data['errors'] and not data['contacts'] and not data['infractions'] and not data['assisted'] and not data['enabled']
+  assert not data['errors'] and not data['contacts'] and not data['assisted'] and not data['enabled']
+  # R35 supersedes R32 free manual overspeed economy: unrestricted movement remains,
+  # but sustained >=120% in the 20 zone must be charged once; 40→43 is only a warning.
+  assert [i['code'] for i in data['infractions']]==(['fast'] if name.endswith('20') else []),data
   assert max(x['v'] for x in data['samples'])>(20.5 if name.endswith('20') else 40.5)
   p.evaluate('render()');p.screenshot(path=str(out/f'{name}.png'))
  # Capture warning and entry from actual camera (both travel directions)

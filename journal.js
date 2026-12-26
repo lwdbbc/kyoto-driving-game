@@ -327,6 +327,7 @@ function journalTab(tab = 'overview') {
   } else {
     root.innerHTML = '<div class="r17-journal-progress"><b>停车打卡纪念册 '+tourR17.count()+'/'+sights.length+'</b><small> · 赏景和拍照打卡分别记录</small></div>'+albumSights
       .map((b) => {
+        const hist=r35Enforcement.album(),historical=hist.visited.includes(b.id),pastCard=!!hist.checkins[b.id];
         let seen = trip.visited.includes(b.id),
           count = albums[b.id]?.length || 0;
         return (
@@ -339,6 +340,7 @@ function journalTab(tab = 'overview') {
           ' / 次　' +
           (seen
             ? '已解锁 · 看过 ' + (trip.photos[b.id]?.length || 0) + ' 张'
+            : historical ? '历史已赏景 · 看过 '+(hist.photos[b.id]?.length||0)+' 张'
             : trip.stops.includes(b.id)
               ? '已停车'
               : '未到访') +
@@ -349,10 +351,10 @@ function journalTab(tab = 'overview') {
           '</button><button data-look="' +
           b.id +
           '" ' +
-          (count && (seen || trip.mode === 'free') ? '' : 'disabled') +
+          (count && (seen || historical || trip.mode === 'free') ? '' : 'disabled') +
           '>' +
           (count ? '回顾 ' + count + ' 张' : '待添加') +
-          '</button>'+(tourR17.has(b.id)?'<button data-r17-card="'+b.id+'" class="prim">✓ 纪念照</button>':'')+'</div></div>'
+          '</button>'+(tourR17.has(b.id)?'<button data-r17-card="'+b.id+'" class="prim">✓ 纪念照</button>':pastCard?'<button data-r17-card="'+b.id+'">历史纪念照</button>':'')+'</div></div>'
         );
       })
       .join('');
@@ -385,11 +387,13 @@ function scheduleReport() {
   setTimeout(openWhenReady, 130);
 }
 function newDrive() {
+  const priorAlbum=r35Enforcement.archiveRestart(trip);
   if (el('journal').open) el('journal').close();
   if (el('panel').open) toggleMenu(false);
   modeChoice = el('mode').value;
   paused = false;
   reset();
+  trip.r35Album=priorAlbum;
   el('arrived').hidden = true;
   prev = performance.now();
   render();
@@ -427,6 +431,7 @@ function arrivalBar(p) {
       trip.ended || (trip.leg === 1 ? '清水寺 · 已倒车入位' : '已回到鸭川') + '　' + stampTime(trip.time);
 }
 function journalInit() {
+  r35Enforcement.hydrateAlbum();
   storage('journey')
     .then(showResume)
     .catch(() => (el('saveStatus').textContent = '本地存储不可用'));

@@ -305,6 +305,7 @@ function travelHUD(p, nav) {
   const limit = speedLimit(p),
     v = Math.round(abs(p.v) * 3.6),
     f = trip.flags;
+  const trafficWarning=r35Enforcement.lawfulWait(p)?'':r35Enforcement.warning(p);
   const status =
     trip.fuel <= 0
       ? '燃油耗尽 · H 救援'
@@ -312,11 +313,9 @@ function travelHUD(p, nav) {
         ? '违停已处理，请驶离'
         : f.anchor && f.parking >= 2
           ? '禁止停车 · ' + Math.ceil(PRICES.grace + 2 - f.parking) + ' 秒内驶离'
-          : v > limit + 4
-            ? (r28Speed.assistedMode(p)||limit===PRICES.limits.lot?'超出限速 · 请减速':'超过建议速度 · 仅提示')
-            : f.warnWrong
-              ? '请靠左行驶'
-              : trip.fuel < PRICES.tank * 0.1
+          : trafficWarning
+            ? trafficWarning
+            : trip.fuel < PRICES.tank * 0.1
                 ? '油量不足 10% · 请尽快加油'
                 : trip.fuel < PRICES.tank * 0.2
                   ? '油量不足 20%'

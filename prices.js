@@ -37,7 +37,7 @@ const PRICES = {
   repair: [500, 1500, 3000],
   grace: 5,
   impoundSec: 27,
-  limits: { bridge: 40, city: 35, hill: 20, lot: 10 },
+  limits: { bridge: 40, city: 40, hill: 40, lot: 10 },
 };
 const kyotoPhotos = {};
 const DIFFICULTIES = [

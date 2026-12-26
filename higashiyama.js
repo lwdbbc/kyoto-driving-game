@@ -388,6 +388,9 @@ function roadside(g, d0, d1, sign, style) {
       for (let i = 0; i < attr.count; i++) attr.setXY(i, attr.getY(i), attr.getX(i));
     }
   };
+  if(r28OpenHill((d0+d1)/2)){
+    band(greenGround,0,7,.02,-.17);band(stripe,-.204,-.136,.021,.021);return;
+  }
   band(sideMat, 0, 1.14, 0.099, 0.11);
   band(curbMat, 0, 0, -0.03, 0.1);
   band(stripe, -0.204, -0.136, 0.021, 0.021);

@@ -16,7 +16,7 @@ const routeLife=(()=>{
   const lookCounts=new Map(),outfitKeys=new Set();
   const neutralTop=[0x987b69,0x59747d,0xa5a07c,0x536960,0x765c69,0xc1ad94,0x5b4c52,0x8f7765,0xb09776,0x4e6579,0x9c6260,0x788274];
   const neutralBottom=[0x394b60,0x6a6161,0x4d5944,0x5c5061,0x424d52,0x867866,0x565065,0x77716a,0x455d67,0x796b53];
-  const regionProfiles={city:[8,20,7,17,14,24,26,30,22,4,21,31,29,27,28,15,11,10,12,13,16,19,3,2],hill:[15,4,21,16,11,30,29,6,27,10,31,19,22,28,1,25,12,2,13,3],river:[0,1,4,10,12,15,16,6,11,13,25,22,24,2,3,19,5,27,30,31,7,29,17,28],lookout:[4,11,13,22,28,1,27,16,21,25,30,10]};
+  const regionProfiles={city:[8,20,7,17,14,24,26,30,22,4,21,31,29,27,28,15,11,10,12,13,16,19,3,2],hill:[15,4,21,16,11,30,29,6,27,10,31,19,22,28,1,25,12,2,13,3],river:[0,1,4,10,12,15,16,6,11,13,25,22,24,2,3,19,5,27,30,31,7,29,17,28],lookout:[4,11,13,22,28,1,27,16,21,25,30,10],r28Pottery:[15,18,6,9,21,16,11,24,3,27,10,23,29,14,17,31,2,22],r28Tea:[0,5,13,25,28,12,4,30,19,26,1,11,7,22,3,16,20,29]};
   const regionCounts=new Map();
   function outfitKey(p){return [p.kind,p.top,p.bottom,p.pattern,p.hair,p.accent,p.trim].join('/');}
   // Route variants have their own identity range; never touch the R12 Gion
@@ -25,14 +25,16 @@ const routeLife=(()=>{
   function appearanceFor(region,role,force){
     const k=regionCounts.get(region)||0;regionCounts.set(region,k+1);
     const roster=regionProfiles[region]||regionProfiles.city;
-    const baseId=force??(role==='greet'?[9,18,23][k%3]:role==='photograph'?[0,5,25][k%3]:roster[k%roster.length]);
+    const traditional=region==='r28Pottery'||region==='r28Tea';
+    const baseId=force??(traditional?roster[k%roster.length]:role==='greet'?[9,18,23][k%3]:role==='photograph'?[0,5,25][k%3]:roster[k%roster.length]);
     const base=crowdAppearanceR12.profiles[baseId],id=anchors.length,repeat=lookCounts.get(baseId)||0;lookCounts.set(baseId,repeat+1);
     const ap={...base,lookID:10000+id};
     // A palette is shared, but the combinations are non-repeating. The
     // neutral tones stay readable in shade and remain distinct from Gion.
     let n=0;do {
       const t=id+repeat*7+n*3;
-      ap.top=neutralTop[(baseId*5+t)%neutralTop.length];ap.bottom=neutralBottom[(baseId*3+Math.floor(t/3)+n)%neutralBottom.length];
+      const palette=region==='r28Pottery'?[0xc7ab87,0x665039,0xb07b5d,0x8b6e4b,0x5e7273,0x825f49,0xa49b83,0x587275]:region==='r28Tea'?[0x824a48,0x526071,0xb78985,0x4d5c51,0x995e72,0x81705b,0xb4a092,0x725d8a]:neutralTop;
+      ap.top=palette[(baseId*5+t)%palette.length];ap.bottom=neutralBottom[(baseId*3+Math.floor(t/3)+n)%neutralBottom.length];
       ap.pattern=(base.pattern+repeat+n)%3;ap.trim=[0x8c684c,0x506879,0xa89474,0x685459,0x53695c,0x837c73,0xa26c55,0x4e5677][(id+repeat+n)%8];
       n++;if(n>70){ap.trim=(ap.trim+(id+1)*13)&0xffffff;break;}
     }while(outfitKeys.has(outfitKey(ap)));
@@ -266,7 +268,9 @@ const routeLife=(()=>{
     const seam=(gionCrowd.stats.total||0)>25,mainLimit=touchDevice?(weak?26:mode==='high'?38:32):44;
     const limit=seam?Math.min(mainLimit,24):mainLimit,nearLimit=touchDevice?(weak?4:mode==='high'?8:6):10;
     const poolLimit=limit+10;cam.updateMatrixWorld(true);view.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-    let selection=active?anchors.filter(a=>Math.hypot(a.x-cam.position.x,a.z-cam.position.z)<63).map(a=>({a,p:sample(a,t)})).filter(({p})=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<56&&!avoid(p.x,p.z)):[];
+    const onR28Loop=typeof state!=='undefined'&&loopR26.branch(state)&&state.x<-47&&state.s>centerS(-state.x)+8;
+    const visibleRegion=a=>{const newStreet=a.region==='r28Pottery'||a.region==='r28Tea';return onR28Loop?newStreet:!newStreet;};
+    let selection=active?anchors.filter(a=>visibleRegion(a)&&Math.hypot(a.x-cam.position.x,a.z-cam.position.z)<63).map(a=>({a,p:sample(a,t)})).filter(({p})=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<56&&!avoid(p.x,p.z)):[];
     selection.forEach(q=>{q.dist=Math.hypot(q.p.x-cam.position.x,q.p.z-cam.position.z);q.inView=visibleAt(q.p,q.a.h);q.score=relevance(q.p.x,q.p.z,cam)+(q.inView?0:9);});
     selection.sort((a,b)=>a.score-b.score);selection=selection.slice(0,limit);
     const chosen=new Map(selection.map((q,i)=>[q.a,{...q,lite:i>=nearLimit||q.dist>22}]));
@@ -354,7 +358,8 @@ const routeLife=(()=>{
     updateWalkers(active&&!pilot,cam,p.time,mode);
   }
   function registerLoopVisitor(x,y,z,dx,dz,region,section,id){
-    walker(x,y,z,dx,dz,kinds[id%3],1.7,1,id*.87,1.45,true,0,{region,role:section===1?'browse':section===2?'photograph':section===3?'meet':id%2?'pause':'shopping'});
+    const roles=region==='r28Pottery'?['browse','shopping','greet','meet','window','pause']:region==='r28Tea'?['photograph','queue','meet','shopping','pause','window']:null;
+    walker(x,y,z,dx,dz,kinds[id%3],1.7,1,id*.87,1.45,true,0,{region,role:roles?roles[id%roles.length]:section===1?'browse':section===2?'photograph':section===3?'meet':id%2?'pause':'shopping'});
   }
   return {registerShop,registerSidewalk,registerLoopVisitor,update,stats,shops,visitors,anchors,zones,activeRigs:()=>pool.filter(n=>n.rig.g.visible).map(n=>({rig:n.rig,a:n.a,p:n.current,lite:n.lite}))};
 })();

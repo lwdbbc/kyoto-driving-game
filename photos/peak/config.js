@@ -1,6 +1,12 @@
 // 按播放顺序填写 file、title、info、seconds，不要填写网址。
 kyotoPhotos.peak = [
   {
+    "file": "r28-preview.webp",
+    "title": "清水寺 · 木构舞台",
+    "info": "游戏内三维场景截图，非实地照片。木构悬造与山景眺望；后续原相册照片完整保留。",
+    "seconds": 6
+  },
+  {
     "file": "01.webp",
     "title": "古都瓦海",
     "info": "登高俯瞰京都连绵黛瓦与夏云，视野开阔",

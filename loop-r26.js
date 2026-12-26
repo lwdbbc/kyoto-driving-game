@@ -23,6 +23,8 @@ const loopR26=(()=>{
  for(let i=0;i<points.length-1;i++){const a=points[i],b=points[i+1];for(let x=Math.floor((min(a.x,b.x)-half-2)/20);x<=Math.floor((max(a.x,b.x)+half+2)/20);x++)for(let s=Math.floor((min(a.s,b.s)-half-2)/20);s<=Math.floor((max(a.s,b.s)+half+2)/20);s++){let k=x+':'+s;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(i);}}
  function point(m){m=sat(m,0,length);let l=0,r=points.length-1;while(r-l>1){let i=(l+r)>>1;if(points[i].m<=m)l=i;else r=i;}const a=points[l],b=points[r],t=(m-a.m)/(b.m-a.m||1);return {x:mix(a.x,b.x,t),s:mix(a.s,b.s,t),a:Math.atan2(a.x-b.x,b.s-a.s)};}
  function project(x,s,local=false){let best=null,near=buckets.get(key(x,s)),indices=local?(near||[]):near||Array.from({length:points.length-1},(_,i)=>i);for(let i of indices){let a=points[i],b=points[i+1],dx=b.x-a.x,ds=b.s-a.s,t=sat(((x-a.x)*dx+(s-a.s)*ds)/(dx*dx+ds*ds||1)),X=a.x+t*dx,S=a.s+t*ds,off=Math.hypot(x-X,s-S);if(!best||off<best.off)best={m:mix(a.m,b.m,t),index:i,x:X,s:S,off,heading:Math.atan2(-dx,ds)};}return best;}
+ const commercialRanges=[{id:"ninen",lo:project(-644,318).m,hi:project(-536,318).m},{id:"sannen",lo:project(-169,286).m,hi:project(-61,286).m}];
+ const commerceAt=m=>commercialRanges.find(r=>m>=r.lo&&m<=r.hi);
  function lotContains(x,s){return ids.some(id=>abs(x+sites[id])<19.8&&s>=siteS(id)-.1&&s<siteS(id)+16);}
  function lotAt(p){return ids.filter(id=>p.s>siteS(id)+2.6&&p.s<siteS(id)+16).map(spotBy).find(b=>abs(p.x-b.x)<19.8)||null;}
  const lateral=(q,x,s)=>(x-q.x)*cos(q.heading)+(s-q.s)*sin(q.heading);
@@ -40,7 +42,7 @@ const loopR26=(()=>{
  function laneGoal(q,dir,look){const z=point(q.m+dir*look);if(dir>0)return z;return {x:z.x+laneSeparation*cos(z.a),s:z.s+laneSeparation*sin(z.a),a:z.a+PI};}
  function junction(){return false;} // no selectable Gion fork
  function toggle(){return false;} // existing T button enables homeDrive
- function stage(p){if(p.s<270&&abs(p.x)<10)return 'A · 东岸十字路口';if(-p.x>B-35&&p.s<305)return 'B · 十字路口返程';if(p.x<-365)return '二年坂 · 双向支线';if(p.x<-60)return '三年坂 · 双向支线';return '返回起点十字路口';}
+ function stage(p){if(p.s<270&&abs(p.x)<10)return 'A · 东岸十字路口';if(-p.x>B-35&&p.s<305)return 'B · 十字路口返程';let q=project(p.x,p.s,true),r=q&&commerceAt(q.m);if(r)return r.id==='ninen'?'二年坂 · 陶艺坡道':'三年坂 · 茶屋塔影';if(p.x<-48)return '田园连络道 · 双向';return '返回起点十字路口';}
  // The HUD, minimap, safe-road recovery and station ordering must follow
  // the driver's direction, not always B→A.
  const reversePoints=points.slice().reverse().map(z=>{const q=point(z.m);return {x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),m:length-z.m};});
@@ -100,12 +102,14 @@ const loopR26=(()=>{
  function routeSpeed(q){
   if(!q)return 5.2;let p=point(q.m);
   if(q.m<30||p.x<-685&&p.s<318||p.x>-42)return 3.25;
-  // Short designated scenic approaches. Central clear connector can
-  // sustain 30 km/h, avoiding a long 20 km/h empty stretch.
-  if(ids.some(id=>abs(p.x+sites[id])<48))return 5.25;
-  return 8.0;
+  if(commerceAt(q.m))return 5.25;
+  let bend=abs(angleDiff(point(q.m+12).a,point(q.m-12).a));
+  return min(10.7,10.7-5.4*min(1,bend*2.5));
+
  }
- function limit(p){const q=project(p.x,p.s,true);if(!branch(p)&&!(q&&q.off<7&&p.s>max(264,centerS(-p.x)+10)))return null;return routeSpeed(q)<5?20:routeSpeed(q)<6?20:30;}
+ function limit(p){const q=project(p.x,p.s,true);if(!q||!branch(p)&&!(q.off<7&&p.s>max(264,centerS(-p.x)+10)))return null;return commerceAt(q.m)?20:40;}
+ function approachLimit(p){const q=project(p.x,p.s,true);if(!q||!branch(p))return null;let dir=alongReturn(p,q)?1:-1,cap=40/3.6;if(commerceAt(q.m))return 20/3.6;for(const r of commercialRanges){let dist=dir>0?r.lo-q.m:q.m-r.hi;if(dist>=0)cap=min(cap,sqrt((20/3.6)**2+4.2*max(0,dist-3)));}return cap;}
+
  function capFor(p,target){
   if(abs(p.x+700)<19&&p.s>250&&p.s<292)target=min(target,4.6);
   let a=bApproach(p);if(a&&!green(p,a.dir)){let gap=max(0,a.gap);target=min(target,sqrt(3.4*gap),gap*.85);}
@@ -173,6 +177,9 @@ const loopR26=(()=>{
   base=group();
   // Low, continuous supporting ground between old road and new path. Avoid
   // layering across existing carriageways; road geometry uses same grade.
+  // Continuous underlying countryside, below all accepted driving/parking
+  // surfaces. Prevent visible blue "world edge" between field patches.
+  grid(base,greenGround,148,40,(u,v)=>{let x=mix(-750,-27,u),s=mix(215,450,v);return [x,gradeY(-x)-.42,-s];});
   grid(base,greenGround,100,15,(u,v)=>{let x=mix(-740,16,u),s=mix(278,351,v);return [x,gradeY(-x)-.20,-s];});
   grid(base,greenGround,30,24,(u,v)=>{let x=mix(-736,-673,u),s=mix(247,340,v);return [x,gradeY(-x)-.12,-s];});
   // Four-arm junction pad, with a 9m reserve road and temporary turnaround.
@@ -184,7 +191,11 @@ const loopR26=(()=>{
   for(let s=225;s<251;s+=5)southStrip(-700.055,-699.945,s,s+2.6,signalWhite,.067);
   for(let x of [-704.35,-695.65])southStrip(x-.05,x+.05,224,254,signalWhite,.067);
   southStrip(-711.5,-688.5,201,201.24,signalWhite,.067);
-  for(let m=12;m<length-37;m+=36)strip(base,[leftEdge,rightEdge],m,min(m+36,length-37),laneMat,.112);
+  const breaks=[12,...commercialRanges.flatMap(r=>[r.lo,r.hi]),length-37].sort((a,b)=>a-b);
+  for(let i=1;i<breaks.length;i++){const lo=breaks[i-1],hi=breaks[i],r=commerceAt((lo+hi)/2),mat=r?r28Speed.stone(r.id):laneMat;
+   for(let m=lo;m<hi;m+=18)strip(base,[leftEdge,rightEdge],m,min(m+18,hi),mat,.112);
+  }
+
   strip(base,[leftEdge,rightEdge],0,12,laneMat,.042);
   strip(base,[leftEdge,rightEdge],length-37,length,laneMat,.012);
   for(let m=24;m<length-26;m+=5)strip(base,[1.99,2.11],m,min(length-26,m+2.6),signalWhite,.126);
@@ -247,6 +258,19 @@ const loopR26=(()=>{
   if(lo>length-120&&lo<length-75){sign(g,point(lo+12),'起点交差点　直進');const q=point(lo+12);sign(g,{...q,a:q.a+PI},'三年坂　二年坂　清水寺',-1);}
   if(lo<length-45&&lo>40&&abs(angleDiff(point(lo+30).a,point(lo).a))>.10){sign(g,point(lo+2),'徐行　カーブ');sign(g,{...point(lo+30),a:point(lo+30).a+PI},'徐行　カーブ',-1);}
   if(Math.floor(lo/36)%4===2&&lo>70&&lo<length-120)sign(g,point(lo+12),stage({x:point(lo+12).x,s:point(lo+12).s}));
+  for(const r of commercialRanges)for(const [m,k,dir] of [[r.lo,20,1],[r.hi,40,1],[r.hi,20,-1],[r.lo,40,-1]])if(m>=lo&&m<hi){
+   const p=point(m),w=dir>0?-4.25:8.4,x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);
+   r28Speed.sign(g,x,s,p.a+(dir<0?PI:0),k);
+  }
+  for(const x0 of [-435,-248]){
+   const mm=project(x0, x0<-400?318:291).m;
+   if(mm>=lo&&mm<hi)for(const dir of [1,-1]){
+    const p=point(mm),w=dir>0?-4.25:8.4,x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);
+    r28Speed.sign(g,x,s,p.a+(dir<0?PI:0),40);
+   }
+  }
+  if(typeof r28Commerce!=='undefined')r28Commerce.build(g,z,lo,hi);
+  if(typeof r28Nature!=='undefined')r28Nature.build(g,z,lo,hi);
   bake(g);nodes.set(z,g);
  }
  function makeLot(b){const g=group();grid(g,laneMat,24,4,(u,v)=>{let x=b.x+mix(-19.8,19.8,u),s=mix(siteS(b.id),siteS(b.id)+16,v);return [x,gradeY(-x)+.055,-s];});bayOutline(g,b);siteBoard(g,b.x-6,gradeY(b.d)+.05,-b.s-3,-PI/2,'P　'+b.name,4.8);bake(g);lots.set(b.id,g);}
@@ -353,5 +377,5 @@ const loopR26=(()=>{
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,nav,update,overview,green,aspect,bApproach,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
+ return {commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,nav,update,overview,green,aspect,bApproach,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
 })();

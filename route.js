@@ -94,9 +94,13 @@ const stages = [
 function sectionName(d) {
   return stages.find((s) => d < s[0])?.[1] || '山景停车场';
 }
+// Reserved open highland corridor; preserve parking and heritage sites.
+function r28OpenHill(d){return d>=270&&d<390&&abs(d-330)>25||d>=495&&d<616&&abs(d-550)>22||d>=725&&d<865;}
 function hillSpeed(d) {
   let bend = abs(angleDiff(bearing(d + 9), bearing(d - 3)));
   let scenic = (d > 390 && d < 489) || (d > 620 && d < 711);
+  // Posted 40 is a ceiling, not permission to take blind hill bends at 40.
+  if(r28OpenHill(d)){let q=max(bend,abs(angleDiff(bearing(d+16),bearing(d-16))));return min(9.35,9.35-6.2*min(1,q*1.75),d>LOT-28?3.26:9.35);}
   return min(scenic ? 4.29 : 5.03, 5.35 - 2.78 * min(0.89, bend), d > LOT - 28 ? 3.26 : 6);
 }
 function guideHill(x, s, a, v) {

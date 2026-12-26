@@ -1,4 +1,4 @@
-// Generated from photos/*/config.js. Regenerate with prepare-release.py.
+// Generated from photos/*/config.js.
 kyotoPhotos.arashiyama = [
   {
     "file": "01.webp",
@@ -159,6 +159,15 @@ kyotoPhotos.gion = [
   }
 ];
 
+kyotoPhotos.hachiman = [
+  {
+    "file": "r28-preview.webp",
+    "title": "八幡神社 · 白墙石垣鸟居",
+    "info": "游戏内三维场景截图，非实地照片。白墙、石垣、朱红鸟居和外围车位。",
+    "seconds": 6
+  }
+];
+
 kyotoPhotos.kinkaku = [
   {
     "file": "01.webp",
@@ -202,8 +211,23 @@ kyotoPhotos.mall = [
   }
 ];
 
+kyotoPhotos.ninen = [
+  {
+    "file": "r28-preview.webp",
+    "title": "二年坂 · 陶艺坡道",
+    "info": "游戏内三维场景截图，非实地照片。暖灰石板、陶艺门店和陶器陈列。",
+    "seconds": 6
+  }
+];
+
 // 按播放顺序填写 file、title、info、seconds，不要填写网址。
 kyotoPhotos.peak = [
+  {
+    "file": "r28-preview.webp",
+    "title": "清水寺 · 木构舞台",
+    "info": "游戏内三维场景截图，非实地照片。木构悬造与山景眺望；后续原相册照片完整保留。",
+    "seconds": 6
+  },
   {
     "file": "01.webp",
     "title": "古都瓦海",
@@ -267,6 +291,15 @@ kyotoPhotos.river = [
     "title": "鸭川暮夜",
     "info": "华灯初上，岸边暖灯倒映在静谧河面",
     "seconds": 4
+  }
+];
+
+kyotoPhotos.sannen = [
+  {
+    "file": "r28-preview.webp",
+    "title": "三年坂 · 茶屋塔影",
+    "info": "游戏内三维场景截图，非实地照片。深色木构、茶座、暖帘和塔影。",
+    "seconds": 6
   }
 ];
 

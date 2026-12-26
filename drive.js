@@ -555,6 +555,7 @@ function step(dt) {
     (0.27 + 0.003 * v * v) -
     p.brake * (2.37 + 5.66 * p.brake);
   p.v = p.gear * max(0, v + accel * dt);
+  if(p.gear>0&&trip.mode!=='demo')p.v=min(p.v,r28Speed.cap(p));
   if (abs(p.v) < 0.025 && !control.gas) p.v = 0;
   // 无按键时只修正小幅偏航。入弯需玩家按键。
   let dest = control.steer;
@@ -657,12 +658,13 @@ function render(audioTime) {
   soundMix(p, paused, external, audioTime);
   let cam = driverCam,
     root = player.root;
+  const onR28Loop=loopR26.branch(p)&&p.x<-47&&p.s>centerS(-p.x)+8;
   for (let { g, x, z, d } of blocks)
-    g.visible = Math.hypot(p.x - x, p.s + z) < d;
+    g.visible = !onR28Loop&&Math.hypot(p.x - x, p.s + z) < d;
   opposite.root.visible = Math.abs(opposite.root.position.z + p.s) < 76;
   lead.root.visible = !ai.gone && Math.hypot(ai.x - p.x, ai.s - p.s) < 113;
   skyline.visible = p.s < 200 && p.x > -225;
-  cityGroup.visible = p.x > -315;
+  cityGroup.visible = !onR28Loop&&p.x > -315;
   hillView(p);
   updateLots(p);
   loopR26.update(p);
@@ -734,6 +736,10 @@ function render(audioTime) {
     gionPilot.update(qualityMode === 'high', cam);
     trafficArt.update(qualityMode,cam);
     routeLife.update(qualityMode,cam,p);
+    r28Speed.update(p);
+    if(typeof r28Commerce!=='undefined'&&r28Commerce.update)r28Commerce.update(p, lastFrameDt);
+    if(typeof r28Nature!=='undefined'&&r28Nature.update)r28Nature.update(p);
+    if(typeof r28Landmarks!=='undefined'&&r28Landmarks.update)r28Landmarks.update(p);
     landmarksR22.update(qualityMode,cam,p);
     streetAtmosR15.update(qualityMode,cam);
     cinematicArt.update(qualityMode);

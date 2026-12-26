@@ -78,12 +78,26 @@ function currentPhotoEntry(item,id) {
   }catch{}
   return item;
 }
+// One-time R28 defaults for formerly photo-less sights. Preserve user
+// uploads, order, custom titles and all archived album rows. Never re-add
+// a default someone deliberately removes after this first migration.
+const r28AlbumMigrated=storage('r28-album-v1').catch(()=>null);
 const albumsReady = Promise.all(
   albumSights.map(async (b) => {
     const saved=await storage('photos/' + b.id).catch(() => null);
-    albums[b.id] = Array.isArray(saved)?saved.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
+    let list=Array.isArray(saved)?saved.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
+    if(!(await r28AlbumMigrated)&&Array.isArray(saved)){
+      let changed=false;
+      if(['hachiman','ninen','sannen'].includes(b.id)&&!list.length){list=localSet(b.id);changed=true;}
+      if(b.id==='peak'&&list.length&&list.every(item=>!item.blob&&typeof item.src==='string')&&!list.some(item=>item.file==='r28-preview.webp')){
+        const preview=localSet(b.id).find(item=>item.file==='r28-preview.webp');
+        if(preview){list=[preview,...list];changed=true;}
+      }
+      if(changed)await storage('photos/'+b.id,list).catch(()=>null);
+    }
+    albums[b.id]=list;
   }),
-);
+).then(()=>storage('r28-album-v1',true).catch(()=>null));
 async function toEntry(file, meta = {}) {
   if (!imageTypes[file.type]) throw Error('只支持 JPG、PNG、WebP');
   let im = await createImageBitmap(file);

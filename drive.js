@@ -88,6 +88,7 @@ function positionCar(car, x, s, a) {
   );
 }
 function reset(run = false, begin = 0) {
+  r31Autopilot.reset();
   state = {
     x: -3.87,
     s: 0,
@@ -457,6 +458,7 @@ function step(dt) {
   let p = state;
   if (paused || !p.go || p.finish || trip.ended || (typeof showingTour !== 'undefined' && showingTour))
     return;
+  r31Autopilot.beforeStep(p);
   p.time += dt;
   p.cool -= dt;
   driveAI(dt);
@@ -466,17 +468,18 @@ function step(dt) {
   hillMeetR24.update(p,dt);
   loopR26.tick(p);
   loopR26.updateTraffic(p,dt);
+  const full = r31Autopilot.enabled;
   let limit = 0.619 / (1 + 0.0132 * p.v * p.v),
     analog = mobileAxis(touchDrive.axis,p.v),
     manual = analog || (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),
-    control = auto ? pilot(dt) : { gas: +!!keys.KeyW, brake: +!!keys.KeyS, steer: manual * limit };
+    control = full ? r31Autopilot.control(p, dt) : auto ? pilot(dt) : { gas: +!!keys.KeyW, brake: +!!keys.KeyS, steer: manual * limit };
   if(analog){
     p.guided=false;
     p.returning=true;
   }
   const steeringByHand=!!analog||!!p.returning;
   // 转向辅助仅在玩家主动确认左转时请求。踏板始终由玩家控制。
-  if (!loopR26.branch(p) && !auto && !p.home && assisted && p.gear > 0 && p.x > -129.5) {
+  if (!loopR26.branch(p) && !full && !auto && !p.home && assisted && p.gear > 0 && p.x > -129.5) {
     if (manual < 0 || p.x < -12 || p.s >= 234) p.guided = false;
     else if (!steeringByHand && manual > 0) engageTurn(p);
     if (p.guided) {
@@ -500,11 +503,11 @@ function step(dt) {
     }
   }
   if (p.gear < 0 || !assisted || p.x <= -129.5) p.guided = false;
-  if (!auto && manual && p.parkAssist) {
+  if (!full && !auto && manual && p.parkAssist) {
     p.parkAssist = false;
     flash('已接管倒车方向');
   }
-  if (!loopR26.branch(p) && !auto && assisted && !p.home && !p.entry && p.x <= -129.5 && (!inLot(p) || p.x <= -LOT + 1)) {
+  if (!loopR26.branch(p) && !full && !auto && assisted && !p.home && !p.entry && p.x <= -129.5 && (!inLot(p) || p.x <= -LOT + 1)) {
     const d = -p.x,
       active =
         p.gear > 0 &&
@@ -520,7 +523,7 @@ function step(dt) {
       control.brake = max(control.brake, aid.brake);
     }
   }
-  if (!loopR26.branch(p) && !auto && !p.home && assisted && p.x < -15 && p.x > -136 && p.gear > 0) {
+  if (!loopR26.branch(p) && !full && !auto && !p.home && assisted && p.x < -15 && p.x > -136 && p.gear > 0) {
     const dist = p.x - ai.x,
       gapSpeed = ai.v + max(0, dist - 10) * 0.39;
     const safe = min(
@@ -532,22 +535,22 @@ function step(dt) {
       control.brake = max(control.brake, sat((p.v - safe) * 0.47));
     }
   }
-  if (!auto && p.entry) stopSteer(p, control, manual);
-  if (!auto && p.home) homeDrive(p, control, manual);
-  if(!loopR26.branch(p))hillMeetR24.control(p,control);
-  loopR26.control(p,control,manual);
+  if (!full && !auto && p.entry) stopSteer(p, control, manual);
+  if (!full && !auto && p.home) homeDrive(p, control, manual);
+  if(!full&&!loopR26.branch(p))hillMeetR24.control(p,control);
+  if(!full)loopR26.control(p,control,manual);
   if (p.hand || !p.engine || p.gear === 0 || (p.reverseOK && p.gear < 0 && assisted) || trip.flags?.trapped) {
     control.gas = 0;
     control.brake = 1;
     p.gas = 0;
   }
-  if(!auto && keys.KeyS) {
+  if(!full && !auto && keys.KeyS) {
     control.gas=0;
     p.gas=0;
   }
-  const gentle=touchDrive.gas && !auto && !p.entry && !p.home && !p.parkAssist;
+  const gentle=touchDrive.gas && !full && !auto && !p.entry && !p.home && !p.parkAssist;
   p.gas=toward(p.gas,control.gas,dt*(gentle&&control.gas>p.gas?(p.gear<0?1.05:1.27):3.6));
-  p.brake = toward(p.brake, control.brake, dt * (control.brake ? (touchDrive.brake && !auto ? 1.32 : 1.73) : 4.9));
+  p.brake = toward(p.brake, control.brake, dt * (control.brake ? (touchDrive.brake && !full && !auto ? 1.32 : 1.73) : 4.9));
   let prev = { x: p.x, s: p.s, a: p.a, v: p.v },
     v = abs(p.v);
   let accel =
@@ -559,14 +562,14 @@ function step(dt) {
   if (abs(p.v) < 0.025 && !control.gas) p.v = 0;
   // 无按键时只修正小幅偏航。入弯需玩家按键。
   let dest = control.steer;
-  if (!loopR26.branch(p) && !auto && !p.home && !p.entry && !inLot(p) && !manual && !p.guided && p.v > 0 && p.x > -129.5) {
+  if (!loopR26.branch(p) && !full && !auto && !p.home && !p.entry && assisted && !inLot(p) && !manual && !p.guided && p.v > 0 && p.x > -129.5) {
     if (p.s < 218 && abs(p.a) < 0.238 && abs(p.x + 2) < 2.23)
       dest = sat((p.x + 2) * 0.071 - p.a * 0.77, -0.115, 0.115);
     if (p.x < -12 && abs(p.a - PI / 2) < 0.32)
       dest = sat((p.s - 230) * 0.081 - (p.a - PI / 2) * 0.83, -0.139, 0.139);
   }
   if (p.guided) dest = control.steer;
-  if(steeringByHand&&!auto){
+  if(steeringByHand&&!full&&!auto){
     p.steer=rack(p.steer,analog*limit,dt);
     if(!analog&&!p.steer)p.returning=false;
   }else p.steer = toward(p.steer, sat(dest, -limit, limit), dt * (manual ? 1.3 : 1.72));
@@ -579,7 +582,7 @@ function step(dt) {
   checkParking(p, dt);
   journeyStep(p, dt, prev);
   if (
-    !auto &&
+    !full && !auto &&
     !p.parkAssist &&
     p.indicator !== 0 &&
     abs(p.a - p.turnStart) > 1.16 &&
@@ -811,6 +814,7 @@ function toggleMenu(value) {
   keys = {};
   if (paused) {
     const hadReverse=reverseR25.state.active;reverseR25.hide();if(hadReverse)render();
+    r31Autopilot.syncUI();
     $('panel').showModal();
     $('panel').scrollTop = 0;
     saveTrip();
@@ -860,6 +864,7 @@ function setAssist(on, silent = false) {
     flash(assisted ? '辅助驾驶已开启 · 自动协助弯道与泊车' : '已切换手动驾驶 · 方向完全由你掌控', 2.1);
 }
 function assistToggle() {
+  if(r31Autopilot.enabled){r31Autopilot.takeover();setAssist(true);return;}
   setAssist(!assisted);
 }
 addEventListener('keydown', (e) => {
@@ -893,6 +898,7 @@ addEventListener('keydown', (e) => {
     if (['KeyW', 'KeyR', 'KeyA', 'KeyD'].includes(k)) flash('车辆已被截停', 1.8);
     return;
   }
+  if (['KeyR','KeyW','KeyS','KeyA','KeyD'].includes(k)) r31Autopilot.takeover();
   if (k === 'KeyW' && (state.hand || !state.engine || state.gear === 0)) {
     flash(!state.engine ? '按 I 启动发动机' : state.hand ? '按 B 松开手刹' : '按 P 切换 D 挡');
     return;
@@ -1146,7 +1152,9 @@ function advance(duration) {
   let n = Math.ceil(duration * 100);
   for (let i = 0; i < n; i++) step(duration / n);
 }
-$('assist').onchange = () => setAssist($('assist').checked, true);
+$('assist').onchange = () => { const on=$('assist').checked; if(r31Autopilot.enabled)r31Autopilot.takeover();setAssist(on, true); };
+$('autoDriveR31').onchange=()=>r31Autopilot.setEnabled($('autoDriveR31').checked);
+$('r31OutboundRoute').onchange=()=>r31Autopilot.setRoute($('r31OutboundRoute').value);
 let prev = performance.now(),
   lastFrameDt = 0.016,
   slowFrames = 0;

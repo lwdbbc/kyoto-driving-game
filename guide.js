@@ -159,12 +159,12 @@ function routeDisplay(p, nav) {
     paintLine(road, 18, f.loop?'#246f9c':'#13665e');
     if (lot && lot.id !== 'peak' && !p.home) {
       const spur = [];
-      for (let t = -20; t <= 20; t += 0.5) spur.push(bayPath(lot, t, t > 0));
+      for (let t = -20; t <= 20; t += 0.5) spur.push(bayPath(lot,t,t>0,p.r31ParkDir??parkR31.headingDir(p,lot)));
       paintLine(spur, 27, '#fffbe9');
       paintLine(spur, 15, '#ae662a');
     }
     for (const { b, m } of f.trace.stations) {
-      if (abs(m - f.m) > 125 || (f.back && b.id !== 'river')) continue;
+      if(abs(m-f.m)>125)continue;
       const [x, y] = xy(b.x, b.s);
       if (y < 50 || y > 303) continue;
       n.fillStyle = '#1b526f';

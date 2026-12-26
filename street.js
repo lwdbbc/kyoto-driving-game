@@ -94,7 +94,7 @@ const asphaltCanvas = (function () {
     });
     const map = texture(cv, 1, 4);
     return context
-      ? new T.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.72, metalness: 0.03, side: T.DoubleSide })
+      ? new T.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.72, metalness: 0.03, emissive:0x796f5a, emissiveIntensity:.48, side: T.DoubleSide })
       : material(0xf4eee0);
   })(),
   yellowStripe = (function () {
@@ -230,8 +230,8 @@ function street(x, z, len, cross = false) {
     roadPiece(pilotBase,lo,hi,true);
   }else floor(b,roadMat,0,cross ? -0.004:0,0,9.6,len);
   for (let i = -len / 2 + 3; i < len / 2; i += 6) {
-    if ((abs(i) < 13 && cross) || (!cross && (abs(z + i + 232) < 13||z+i<-267))) continue;
-    floor(b, yellowStripe, 0, 0.008, i, 0.125, 3.5);
+    if ((abs(i) < 13 && cross) || (!cross && (abs(z + i + 232) < 13||z+i<-245))) continue;
+    floor(b, stripe, 0, 0.008, i, 0.18, 3.5);
     // 日本道路中央黄色实/虚线间的反光琥珀色猫眼道钉（道路鋲）
     if (i % 12 === 3 || i % 12 === -3 || abs(i % 12) < 1.5) {
       box(b, 0x7c8084, 0, 0.018, i + 2.95, 0.13, 0.024, 0.11);
@@ -257,12 +257,12 @@ function street(x, z, len, cross = false) {
         ]) {
           paving(b, d * 6.34, (a + e) / 2, 3.08, e - a);
           box(b, curbMat, d * 4.83, 0.094, (a + e) / 2, 0.24, 0.185, e - a);
-          floor(b, stripe, d * 4.21, 0.012, (a + e) / 2, 0.113, e - a);
+          floor(b, stripe, d * 4.21, 0.012, (a + e) / 2, 0.16, e - a);
         }
         continue;
       }
       paving(b, d * 6.34, m, 3.08, len2);
-      floor(b, stripe, d * 4.21, 0.012, m, 0.113, len2);
+      if(cross||j!==0) floor(b, stripe, d * 4.21, 0.012, m, 0.16, len2);
       box(b, curbMat, d * 4.83, 0.094, m, 0.24, 0.185, len2);
       for (let k = start + 0.5; k < end; k += 1.1) floor(b, 0x76756e, d * 4.83, 0.19, k, 0.24, 0.015);
       for (let k = start + 1; k < end; k += 12) {
@@ -298,9 +298,9 @@ bake(parking);
 const mark = group();
 for (let a = 0; a < 4; a++) {
   let b = group(mark, 0, 0, -232, (a * PI) / 2);
-  for (let i = -5; i <= 5; i++) floor(b, stripe, i * 0.83, 0.019, 8.35, 0.43, 3.85);
-  floor(b, stripe, -2.12, 0.013, 12.65, 4.24, 0.39);
-  for (let y of [20, 47]) {
+  for (let i = -5; i <= 5; i++) floor(b, stripe, i * 0.83, 0.036, 8.35, 0.48, 3.85);
+  floor(b, stripe, -2.12, 0.036, 12.65, 4.24, 0.39);
+  for (let y of a===2?[]:[20, 47]) {
     floor(b, stripe, -2.05, 0.014, y, 0.17, 3.1);
     quad(
       b,
@@ -310,7 +310,23 @@ for (let a = 0; a < 4; a++) {
       [-2.05, 0.015, y - 1.29],
       [-1.58, 0.015, y - 1.08],
     );
+    if(a===0){
+      // A northbound lane permits both straight and left; the branching
+      // arrow mirrors the existing allowed pose, without changing rules.
+      quad(b,stripe,[-2.12,.015,y-.24],[-2.12,.015,y+.1],[-3.35,.015,y-.72],[-3.35,.015,y-1.04]);
+      quad(b,stripe,[-3.84,.015,y-1.10],[-3.14,.015,y-1.38],[-3.14,.015,y-.64],[-3.14,.015,y-1.10]);
+    }
   }
+}
+// A: follow the accepted pose(d) quarter-circle (radius 6.65m,
+// x=-8.65, s=223.35) with a short dotted turning-lane separator.
+// Clip to the clear box between the real zebra crossings, leaving
+// no misleading paint across a pedestrian crossing.
+for(let i=.37;i<1.22;i+=.22){
+  grid(mark,stripe,3,1,(u,v)=>{
+    const a=i+u*.10,r=6.65+1.95+(v-.5)*.16;
+    return [-8.65+r*cos(a),.034,-223.35-r*sin(a)];
+  });
 }
 for (let z of [-8, -80, -157]) {
   let b = group(mark, 0, 0, z);

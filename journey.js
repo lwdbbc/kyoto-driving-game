@@ -130,15 +130,18 @@ function travelKey(e) {
   }
   if (paused || trip.ended) return false;
   if (k === 'KeyT') {
+    r31Autopilot.takeover();
     if(!loopR26.toggle(state))activateHome(state);
     return true;
   }
   if (k === 'KeyH') {
+    r31Autopilot.takeover();
     start();
     fuelPanel();
     return true;
   }
   if (['KeyP', 'KeyB', 'KeyI', 'KeyL', 'KeyG'].includes(k)) {
+    r31Autopilot.takeover();
     start();
     if (auto) {
       auto = false;

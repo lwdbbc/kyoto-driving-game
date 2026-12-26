@@ -58,6 +58,7 @@ const r28Nature=(()=>{
  function permitted(mode,m){
   if(mode==='old')return typeof r28OpenHill==='function'&&r28OpenHill(m);
   const p=loopR26.point(m);
+  if(typeof r31Stops!=='undefined'&&r31Stops.clearRange(m))return false;
   // Gion/A, junction B, and the two real commercial bays retain previous
   // architecture, kerbs and open junction sight lines.
   if(p.x>-48||p.x<-665||m<35||m>loopR26.length-69)return false;

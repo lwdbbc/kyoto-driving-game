@@ -149,7 +149,7 @@ function showGuidance(p, nav) {
   const spot = nearStop(p),
     ready = trip.mode !== 'demo' && canEnter(p, spot) && !trip.ended;
   const key = auto ? '' : nav.key;
-  let tag = auto
+  let tag = r31Autopilot.enabled ? '自动驾驶' : auto
     ? '示范驾驶'
     : p.entry
       ? '车位引导'
@@ -163,7 +163,7 @@ function showGuidance(p, nav) {
             ? '驾驶辅助'
             : '手动驾驶';
   const label = area + '  /  ' + tag;
-  const sub = auto ? '自动行驶 · 按 W 接管' : detail;
+  const sub = r31Autopilot.enabled ? r31Autopilot.status + ' · 操作方向盘或踏板接管' : auto ? '自动行驶 · 按 W 接管' : detail;
   const hash = [label, icon, head, sub].join('/');
   if (hash !== lastHUD) {
     changeText(el('sectionName'), label);
@@ -230,9 +230,7 @@ function updateSpotBar(p, frame) {
   const recommended=tourR17.next(frame);
   const chosenPlan=tourR17.plan();
   const planProgress=tourR17.remaining();
-  const upcoming = recommended || (frame.back||frame.oldDown
-    ? null
-    : frame.trace.stations
+  const upcoming = recommended || (frame.trace.stations
         .filter((row) => row.b.id !== 'gas' && row.m >= frame.m - 12)
         .sort((a, b) => a.m - b.m)
         .find((row) => !trip.visited.includes(row.b.id)) ||
@@ -251,7 +249,7 @@ function updateSpotBar(p, frame) {
         ? here.name + ' · 点「下车」拍照打卡'
         : here.name + ' · 挂 P 拉手刹 3 秒赏景';
   } else if(frame.oldDown||frame.oldReturn){
-    nextText='原路返程 · 对侧车位勿逆行 · 打卡 '+tourR17.count()+'/'+total;
+    nextText='原路返程 · 双向停车口 · 打卡 '+tourR17.count()+'/'+total;
   } else if(chosenPlan.ids.length&&planProgress.done===planProgress.all){
     nextText=chosenPlan.name+' · 打卡 '+planProgress.done+'/'+planProgress.all+' 完成';
   } else if (recommended) {
@@ -356,12 +354,12 @@ function openRoadBook() {
     nav = navigate(p),
     f = nav.frame,
     back = f.back;
-  el('roadHelp').textContent = f.loop?(f.direct?'经三年坂、二年坂直行至 B，右转去清水寺。停车入口在返程侧。':'返程新路：二年坂 → 三年坂 → 起点 A。按 T 切换辅助；到站按 G 停车。'):back
+  el('roadHelp').textContent = f.loop?(f.direct?'经三年坂、二年坂直行至 B，右转去清水寺。停车口双向可进出，转弯前先让行。':'返程新路：二年坂 → 三年坂 → 起点 A。按 T 切换辅助；到站按 G 停车。'):back
     ? (r29Tour.chosen(p)==='old'?'沿双向短段下山，B 十字路口直行八幡返回 A。':'沿双向短段下山，B 十字路口左转沿新回程返回 A。')
     : '距离沿主路计算，按 G 选择沿途停车点，按住 W 驶入。山顶需倒车入位。';
-  el('roadTitle').textContent = f.loop?(f.direct?'反向兜风 · 前往清水寺':'新回程 · 返回起点'):back ? '清水寺 至 起点十字路口' : '鸭川 至 清水寺';
+  el('roadTitle').textContent = f.oldDown?'原路返程 · 返回起点 A':f.loop?(f.direct?'反向兜风 · 前往清水寺':'新回程 · 返回起点'):back ? '清水寺 至 起点十字路口' : '鸭川 至 清水寺';
   el('r26Overview').innerHTML=loopR26.overview();
-  el('roadNow').textContent = nav.area + '　·　' + nav.head + '　' + (auto ? '示范驾驶' : nav.detail);
+  el('roadNow').textContent = nav.area + '　·　' + nav.head + '　' + (r31Autopilot.enabled ? '自动驾驶' : auto ? '示范驾驶' : nav.detail);
   const points = f.trace.stations
     .filter((z) => !back || z.b.id === 'river' || z.b.id === 'peak' || f.oldReturn&&!z.b.r26 || !f.oldReturn&&z.b.r26)
     .map(({ b, m }) => ({
@@ -369,7 +367,7 @@ function openRoadBook() {
       m,
       name: b.name,
       note:
-        b.kind + (f.oldReturn&&b.id!=='river'&&b.id!=='peak'?' · 对侧停车口':'') +
+        b.kind + (b.id!=='peak'?' · 双向停车口':'') +
         '　' +
         (unlimited() ? '免费' : b.id === 'gas' ? '¥' + PRICES.litre + '/L' : '¥' + b.rate + '/次'),
     }));
@@ -473,7 +471,7 @@ function beginPhone(id,node,kind,code,e){
   touchDrive[kind]=true;
   node.classList.add('down');
   if(code)KyotoControls.press(code);
-  else {start();if(auto){auto=false;trip.mode='free'}}
+  else {r31Autopilot.takeover();start();if(auto){auto=false;trip.mode='free'}}
   return true;
 }
 function movePhone(id,e){

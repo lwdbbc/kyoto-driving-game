@@ -123,7 +123,7 @@ function buildForecourt(b) {
           );
         plane(
           g,
-          label(side < 0 ? 'B1   出口  ↗' : 'B1  入口', '#22443e', '#f8f3dc', 512, 144, 76),
+          label('B1  双方向  入・出口', '#22443e', '#f8f3dc', 512, 144, 76),
           x + 19.35 * side,
           -0.153,
           s + 14,
@@ -208,7 +208,7 @@ function buildForecourt(b) {
         gate = group(root, x + 0.51, Y(mid, 4.57) + 1.24, s + 4.57);
         box(gate, 0xf3e8d2, 0, 0, 1.39, 0.116, 0.136, 2.86);
         for (let k = 0; k < 6; k++) box(gate, 0xb74128, 0, 0, 0.18 + k * 0.474, 0.121, 0.143, 0.22);
-        siteBoard(g, x - 6, Y(mid, o + 5.8), s + o + 5.8, PI, '一方通行　→　出口', 3.52);
+        siteBoard(g, x - 6, Y(mid, o + 5.8), s + o + 5.8, PI, '双方向　入・出口　徐行', 3.52);
       }
     }
   } else {

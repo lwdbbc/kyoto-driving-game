@@ -34,6 +34,8 @@ const trafficArt=(()=>{
     for(const x of extraTraffic)add(x.kind,x.mesh,false);
   }
   function registerHill(car){initialize();add('truck',car,false);}
+  function registerStopBus(car){initialize();add('bus',car,false);}
+  const r31Service=car=>typeof r31Stops!=='undefined'&&r31Stops.current()?.mesh===car?r31Stops.current():null;
   function getModel(kind){
     if(requested.has(kind)||loading)return;
     requested.add(kind);loading=true;
@@ -331,7 +333,7 @@ const trafficArt=(()=>{
     for(const m of rec.brakeMats){m.emissive.setHex(braking?0xff563c:0x8d1b13);m.emissiveIntensity=braking?1.6:.16;}
     for(const m of rec.authored)m.material=braking?lampOn:redLens;
     for(let i=0;i<2;i++){
-      const service=(extraTraffic.find(c=>c.mesh===rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null));
+      const service=(extraTraffic.find(c=>c.mesh===rec.car)||r31Service(rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null));
       const signal=rec.sedan?rec.car.blink[i].some(m=>m.material===turnOn):!!(service?.signalSide===i+1&&sin(((typeof trafficClock==='function'?trafficClock():0)+.001)*PI/.39)>0);
       for(const m of rec.signalMats[i]){m.emissive.setHex(signal?0xffbd42:0x573710);m.emissiveIntensity=signal?1.7:.08;}
       for(const o of rec.blink[i])o.visible=!!signal;
@@ -358,7 +360,7 @@ const trafficArt=(()=>{
     }
     const activeKinds=[];let brakeActive=0,detailedCount=0;
     const busService=extraTraffic.find(c=>c.kind==='bus');
-    const nearCars=new Set(candidates.filter(({rec,d})=>enabled&&rec.car.root.visible&&(d<34||rec.kind==='bus'&&busService?.doorOpen>.01&&d<46)&&loaded.has(rec.kind)).sort((a,b)=>(b.rec.kind==='bus'&&busService?.doorOpen>.01?100:0)-(a.rec.kind==='bus'&&busService?.doorOpen>.01?100:0)+a.d-b.d).slice(0,mode==='high'?2:1).map(x=>x.rec));
+    const nearCars=new Set(candidates.filter(({rec,d})=>enabled&&rec.car.root.visible&&(d<34||rec.kind==='bus'&&(r31Service(rec.car)||busService)?.doorOpen>.01&&d<46)&&loaded.has(rec.kind)).sort((a,b)=>(b.rec.kind==='bus'&&(r31Service(b.rec.car)||busService)?.doorOpen>.01?100:0)-(a.rec.kind==='bus'&&(r31Service(a.rec.car)||busService)?.doorOpen>.01?100:0)+a.d-b.d).slice(0,mode==='high'?2:1).map(x=>x.rec));
     const fleet=[];let cabinCount=0,occupantCount=0,openDoors=0;
     for(const {rec,d} of candidates){
       const threshold=mode==='high'?(rec.active?rec.c.exit:rec.c.entry):(rec.active?80:70);
@@ -368,7 +370,7 @@ const trafficArt=(()=>{
         setMode(rec,show);
         setDetail(rec,show&&mode==='high'&&d<(rec.detailed?42:34),show&&d<(rec.near?40:30));
         if(hasR14&&typeof trafficDriverState==='function'){
-        const c=(extraTraffic.find(x=>x.mesh===rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null));
+        const c=(extraTraffic.find(x=>x.mesh===rec.car)||r31Service(rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null));
         const serial=rec.kind==='opposite'?(trafficDriverState()?.passSerial||0):(c?.serial||0);
         const near=show&&nearCars.has(rec);
         trafficR14.sync(rec,serial,near,c,trafficClock());
@@ -376,7 +378,7 @@ const trafficArt=(()=>{
         }
       }
       if(rec.car.r23Blink){
-        const c=(extraTraffic.find(x=>x.mesh===rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null)),on=sin((trafficClock()+.001)*PI/.39)>0;
+        const c=(extraTraffic.find(x=>x.mesh===rec.car)||r31Service(rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null)),on=sin((trafficClock()+.001)*PI/.39)>0;
         for(let i=0;i<2;i++)for(const m of rec.car.r23Blink[i])m.visible=!rec.active&&on&&c?.signalSide===i+1;
       }
       if(rec.active){activeKinds.push(rec.kind);if(syncLamps(rec))brakeActive++;if(rec.detailed)detailedCount++;}
@@ -389,5 +391,5 @@ const trafficArt=(()=>{
     state.active=activeKinds.length;state.activeKinds=activeKinds;state.loaded=loaded.size;state.requested=requested.size;
     state.errors=errorCount;state.originalsRestored=state.active===0;state.brakeActive=brakeActive;state.mode=mode;state.detailed=detailedCount;state.fleet=fleet;state.cabins=cabinCount;state.occupants=occupantCount;state.openDoors=openDoors;
   }
-  return {update,state,registerHill};
+  return {update,state,registerHill,registerStopBus};
 })();

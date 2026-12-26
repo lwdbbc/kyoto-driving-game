@@ -35,8 +35,8 @@ const tourR17=(()=>{
   const count=()=>sights.filter(b=>record(b.id)).length;
   const has=id=>!!record(id);
   function next(frame){
-    const p=plan();if(!p.ids.length||frame.oldDown)return null;
-    const candidates=frame.trace.stations.filter(x=>p.ids.includes(x.b.id)&&!has(x.b.id)&&x.m>=frame.m-12&&(!frame.back||x.b.id==='river'||x.b.id==='peak'||x.b.r26)).sort((a,b)=>a.m-b.m);
+    const p=plan();if(!p.ids.length)return null;
+    const candidates=frame.trace.stations.filter(x=>p.ids.includes(x.b.id)&&!has(x.b.id)&&x.m>=frame.m-12).sort((a,b)=>a.m-b.m);
     return candidates[0]||null;
   }
   function remaining(){const p=plan();return {all:p.ids.length,done:p.ids.filter(has).length};}
@@ -60,7 +60,7 @@ const tourR17=(()=>{
   function renderRoadPlan(frame){
     const host=el('r17RoadPlan');if(!host)return;
     const p=plan(),done=p.ids.filter(has).length,fee=p.ids.reduce((n,id)=>n+(spotBy(id)?.rate||0),0);
-    const possible=p.ids.filter(id=>!has(id)&&frame.trace.stations.some(s=>s.b.id===id&&s.m>=frame.m-12)&&(!frame.back||id==='river'||id==='peak'||loopR26.ids.includes(id)));
+    const possible=p.ids.filter(id=>!has(id)&&frame.trace.stations.some(s=>s.b.id===id&&s.m>=frame.m-12));
     host.innerHTML='<div class="r17-plan-head"><b>推荐观光路线</b><small>原去程 / 新回程 · 自愿选择</small></div>'+
       '<div class="r17-plan-buttons">'+plans.map(x=>'<button type="button" data-r17-plan="'+x.id+'" class="'+(x.id===p.id?'prim':'')+'" aria-pressed="'+(x.id===p.id)+'">'+htmlText(x.name)+'</button>').join('')+'</div>'+
       '<p class="r17-plan-note">'+htmlText(p.desc)+(p.ids.length?' · 打卡 '+done+'/'+p.ids.length+' · 模拟停车费 '+(unlimited()?'免费':'¥'+fee.toLocaleString())+'（一次/站）':'')+'</p>'+

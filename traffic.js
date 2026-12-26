@@ -1107,6 +1107,12 @@ function bridgeFlowPlan(p,s,halfL,speed,desired,kind){
   }
   for(const c of extraTraffic)if(c.kind!==kind&&c.lane==='bridge'&&!c.pending)
     plan.follow(-c.s,c.mesh.halfL,c.v);
+  const sb=typeof r31Stops!=='undefined'?r31Stops.current():null;
+  if(sb&&kind!=='r31-bus'&&sb.phase==='bridge'&&abs(sb.x-2.15)<2.7)plan.follow(-sb.s,sb.mesh.halfL,sb.v);
+  // The ring taxi continues down the same bridge lane to the exit portal.
+  if(kind!=='r26-leave'&&typeof loopR26!=='undefined')
+    for(const c of loopR26.trafficCars())if(c.phase==='leaveA'&&!c.pending&&abs(c.x-2.15)<2.2)
+      plan.follow(-c.s,c.mesh.halfL,c.v);
   if((p.unit??106)>-31)plan.follow(-(p.unit??106),2.47,p.unitSpeed??8.27);
   if(abs(p.x-2.15)<2.45)plan.follow(-p.s,2.45,max(0,-(p.v||0)*cos(p.a||0)));
   if(signalState.phase!==0)plan.stopAt(-(kind==='bus'?245.5:249));

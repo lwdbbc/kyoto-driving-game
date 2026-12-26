@@ -54,7 +54,7 @@ function activateHome(p) {
   p.guided = false;
   flash('返程引导 · 按住 W，经'+(p.r29HomeRoute==='old'?'八幡与原路':'二年坂、三年坂')+'返回起点');
 }
-function homeDrive(p, c, manual) {
+function homeDrive(p, c, manual, full = false) {
   if (manual || p.gear < 0) {
     p.home = false;
     return;
@@ -105,8 +105,9 @@ function homeDrive(p, c, manual) {
   let angle = angleDiff(Math.atan2(dx, ds), p.a);
   let ask = pedal(p, { goal, steer: Math.atan((5.94 * sin(angle)) / max(1.9, Math.hypot(dx, ds))) });
   c.steer = ask.steer;
-  c.gas = min(+!!keys.KeyW, ask.gas);
-  c.brake = max(+!!keys.KeyS, ask.brake);
+  c.gas = full ? ask.gas : min(+!!keys.KeyW, ask.gas);
+  c.brake = full ? ask.brake : max(+!!keys.KeyS, ask.brake);
+  return {goal,steer:ask.steer};
 }
 function passingS(p) {
   return p.oncoming ?? 172 - ((p.time * 8.62) % 202);

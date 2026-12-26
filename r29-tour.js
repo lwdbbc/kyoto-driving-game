@@ -71,9 +71,9 @@ const r29Tour=(()=>{
   const progress=[['A 出发',r.seenA],['已选去程',!!r.outbound],['C 清水寺',r.peak],['已选返程',!!r.returnRoad],['A 返回',r.arrived]];
   el.innerHTML='<div class="r29-title"><b>'+title+'</b><span>完整 '+r.circuits+' 圈 · 打卡 '+tourR17.count()+'/'+sights.length+'</span></div>'+
    '<div class="r29-steps">'+progress.map(([s,on])=>'<span class="'+(on?'done':'')+'">'+(on?'✓ ':'')+s+'</span>').join('')+'</div>'+
-   '<div class="r29-options"><div><b>十景推荐</b><p>A 左转 → 祇园·八幡 → C；B 左转 → 二年坂·三年坂 → A。停车入口均在该方向。</p></div><div><b>反向兜风</b><p>A 直行 → 三年坂·二年坂 → C；B 直行 → 八幡·祇园 → A。对侧车位不逆行。</p></div></div>'+
+   '<div class="r29-options"><div><b>十景推荐</b><p>A 左转 → 祇园·八幡 → C；B 左转 → 二年坂·三年坂 → A。途经原路与新商业街，可双向接入停车引导。</p></div><div><b>反向兜风</b><p>A 直行 → 三年坂·二年坂 → C；B 直行 → 八幡·祇园 → A。两向均可申请停车；过对向车道前须停让。</p></div></div>'+
    '<div class="r29-title"><b>返程偏好</b><span>当前建议：'+name(selected)+'</span></div><div class="r29-buttons">'+[['auto','互补路线（推荐）'],['new','经二年坂回程'],['old','经八幡回程']].map(([id,s])=>'<button type="button" data-r29-route="'+id+'" aria-pressed="'+(r.choice===id)+'" class="'+(r.choice===id?'prim':'')+'">'+s+'</button>').join('')+'</div>'+
-   '<small>不强制停车或选路 · 到达清水寺后安全掉头，再按 T 启用引导；手动方向盘可随时接管。B 第四支线暂未开放新环线。</small>'+
+   '<small>不强制停车或选路 · 到达清水寺后安全掉头，可选返程引导或全自动辅助；手动控制可随时接管。B 第四支线暂未开放新环线。</small>'+
    (last?'<div class="r29-finish">'+(last.full?'完整环线':'返回 A')+' · '+last.km.toFixed(2)+' km · '+stampTime(last.time)+' · '+last.checkins+'/10 打卡。可继续驾驶或查看日志。</div>':'');
  }
  return {get,choice,chosen,recommended,name,tick,complete,select,render,yieldGap,lawfulYield};

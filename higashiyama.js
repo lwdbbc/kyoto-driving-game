@@ -389,11 +389,10 @@ function roadside(g, d0, d1, sign, style) {
     }
   };
   if(r28OpenHill((d0+d1)/2)){
-    band(greenGround,0,7,.02,-.17);band(stripe,-.204,-.136,.021,.021);return;
+    band(greenGround,0,7,.02,-.17);return;
   }
   band(sideMat, 0, 1.14, 0.099, 0.11);
   band(curbMat, 0, 0, -0.03, 0.1);
-  band(stripe, -0.204, -0.136, 0.021, 0.021);
   if(sign>0&&loopR26.nearby(-(d0+d1)/2,centerS((d0+d1)/2)+20,27))band(greenGround, 1.1, 9, 0.07, -0.46);
   else band(greenGround, 1.1, 38, 0.07, -0.46);
   let d = (d0 + d1) / 2,
@@ -498,15 +497,21 @@ for (let d = 130; d < LOT; d += 10) {
   const edge = (sign) => (q) => [centerS(q) + sign * roadSpan(q), 0.001];
   strip(b, laneMat, d, d1, edge(-1), edge(1));
   for (let k of [-1, 1]) roadside(b, d, d1, k, scenery(d + 5, k));
-  if (d < 160 || d>=620&&d<690)
-    strip(
-      b,
-      d<160?yellowStripe:unlit(0xfffdf0),
-      d,
-      d + 5,
-      (q) => [centerS(q) - 0.055, 0.016],
-      (q) => [centerS(q) + 0.055, 0.016],
-    );
+  // R31: every segment owns its grade-conforming marking ribbons, including
+  // rural/narrow sections, with no duplicate geometry in roadside modules.
+  const markAt=(offset)=>q=>[centerS(q)+offset(q)*Math.hypot(1,slope(q)),.026];
+  // B conflict box has independently surveyed stop lines and zebra crossings.
+  if(d<690||d>=720){
+    const hi=d<690?min(d1,687.5):d1;
+    if(hi>d){
+      for(const side of [-1,1]){
+        if(side<0&&lineLots.some(lot=>abs((d+hi)/2-lot.d)<20.5))continue;
+        strip(b,stripe,d,hi,markAt(q=>side*(roadHalf(q)-.18)-.08),markAt(q=>side*(roadHalf(q)-.18)+.08),Math.ceil(hi-d));
+      }
+      // Dash cadence remains fixed across 10m street-module seams.
+      for(let k=d;k<hi;k+=5)strip(b,stripe,k,min(hi,k+3),markAt(()=>-.09),markAt(()=>.09),3);
+    }
+  }
   // 东山弯道两侧日本白色视线诱导反光柱（配琥珀色反光环，黄昏与雨雾下引导路线更清晰）
   if (d >= 170 && d < LOT - 20 && d % 30 === 20) {
     for (let side of [-1, 1]) {

@@ -109,7 +109,7 @@ const oldDownTrace=(()=>{
     let last=points.at(-1);if(last)m+=Math.hypot(x-last.x,s-last.s,gradeY(d)-gradeY(-last.x));
     points.push({x,s,m});
   }
-  return {points,length:m,turn:m,lot:0,curves:[],stations:places.filter(b=>!b.r26&&b.id!=='peak').map(b=>({b,m:points[Math.min(points.length-1,Math.round((LOT-b.d)*2))].m}))};
+  return {points,length:m,turn:m,lot:0,curves:[],stations:places.filter(b=>!b.r26&&b.id!=='peak'&&b.id!=='river').map(b=>({b,m:points[Math.min(points.length-1,Math.round((LOT-b.d)*2))].m}))};
 })();
 function oldDown(p){const d=-p.x;return !p.home&&!p.entry&&d>18&&d<LOT-5&&abs(angleDiff(p.a,bearing(max(d,130))+PI))<1.08&&abs(p.s-centerS(max(d,130)))<9;}
 
@@ -141,7 +141,8 @@ function navParking(p, b, make) {
     gas = b.id === 'gas',
     rate = unlimited() ? '免费' : gas ? '¥' + PRICES.litre + '/L' : '¥' + b.rate + ' / 次';
   const show = (text, sub, key = '', icon = 'park') => make(icon, text, sub, key, b.name);
-  if (p.leaving && p.entry) return show('驶回主路', '按住 W 前进 · A / D 接管', 'W', 'straight');
+  if(p.entry&&p.r31ParkWait)return show('停车口 · 礼让来车','保持 D 挡，待安全再驶入／驶出','W','park');
+  if (p.leaving && p.entry) return show('驶回主路', '双向出场 · 按住 W · A / D 接管', 'W', 'straight');
   if (peak && !p.reverseOK) {
     const { u, v, inside, dev, sensor } = parkStatus(p);
     if (p.gear === 0 && p.hand) return show('准备倒车', '按 B 松开手刹', 'B');
@@ -268,7 +269,6 @@ function navigate(p) {
       p.finish ? '清水寺 · 东山观景台' : '按 J 查看成绩单',
     );
   if (trip.fuel <= 0 && bay?.id !== 'gas') return make('stop', '燃油已耗尽', '按 H 申请送油救援', 'H');
-  if (trip.leg === 2 && bay?.id === 'river') return make('done', '已返回鸭川', '按 J 查看本次旅行', 'J');
   if (p.hand && p.gear !== 0 && bay && (bay.id !== 'peak' || p.reverseOK) && stopped)
     return make('park', '已拉手刹', '按 P 挂入驻车挡', 'P');
   if (p.hand && p.gear !== 0) return make('park', '手刹已拉起', '按 B 松开手刹', 'B');
@@ -279,6 +279,7 @@ function navigate(p) {
       p.gear === 0 ? '按 I 点火' : '先按 P 驻车',
       p.gear === 0 ? 'I' : 'P',
     );
+  if(local&&local.id!=='peak'&&(selected||bay||lot))return navParking(p,local,make);
   if(loopR26.branch(p))return loopR26.nav(p,make);
   if(p.r26Complete&&abs(p.x)<6&&p.s>207&&p.s<240&&!local)return make('done','✓ 已返回起点十字路口','可继续到鸭川或查看行程','J','A · 环线终点');
   const bc=loopR26.bApproach(p);if(bc&&!local){if(!loopR26.green(p,bc.dir))return make('stop',loopR26.aspect(p,bc.dir)===1?'B 十字路口 · 黄灯减速':'B 十字路口 · 红灯停车','停在停止线前，等待绿灯','S');return make(bc.dir===1&&p.home&&r29Tour.chosen(p)!=='old'?'bendL':'straight',bc.dir===3?'B 十字路口 · 返回主路':bc.dir===1?(p.home?(r29Tour.chosen(p)==='old'?'B 十字路口 · 直行八幡返回 A':'B 十字路口 · 左转进入新回程'):'B 十字路口 · 直行八幡 / 左转二年坂'):'B 十字路口 · 直行清水寺',bc.dir===1&&p.home?'按住 W · 注意转弯':'双向道 · 绿灯通行 · 可手动选路','W');}
@@ -290,16 +291,13 @@ function navigate(p) {
     return make(meet.conflict?'stop':'straight',meet.conflict?'会车 · 请靠左':'东山狭巷会车',meet.conflict?'对向车 '+gap+' · 减速让行':'对向车 '+gap+' · 左侧低速通过',meet.conflict?'S':'');
   }
   if(f.oldDown&&!local){
-   if(d>=37)return make('straight','原路双向 · 返回八幡／A 起点','靠左行驶 · 对侧停车口勿逆行','W');
+   if(d>=37)return make('straight','原路双向 · 返回八幡／A 起点','靠左行驶 · 停车口双向进出，转弯让行','W');
    if(d>15.25&&(signalState.time<4||signalState.time>=18))return make('stop','A 十字路口 · 红灯停车','停在停止线前 · 等候绿灯','S');
    return make('right','A 十字路口 · 返回起点','绿灯右转去鸭川 · T 接入返程辅助','T');
   }
   if (
     local &&
-    (!f.back ||
-      (local.id === 'river' && (bay || !p.home)) ||
-      (local.id === 'peak' && p.reverseOK && !p.home) ||
-      (local.id !== 'peak' && !p.home && lot))
+    (local.id!=='peak'||!p.home)
   )
     return navParking(p, local, make);
   if (p.hand) return make('park', '手刹已拉起', '按 B 松开手刹', 'B');

@@ -106,7 +106,7 @@ const cinematicArt=(()=>{
       if(r.original.normalScale)m.normalScale?.copy(r.original.normalScale);
       m.roughness=r.original.roughness;m.metalness=r.original.metalness;m.envMapIntensity=r.original.envMapIntensity;
       if(r.kind==='asphalt'&&typeof roadSurfaceMats!=='undefined'&&roadSurfaceMats.includes(m)){
-        const wet=isRainR21();m.roughness=wet?.24:.72;m.metalness=wet?.18:.08;m.envMapIntensity=wet?1.42:.52;
+        const wet=isRainR21();m.roughness=wet?.24:.91;m.metalness=wet?.18:.015;m.envMapIntensity=wet?1.42:.22;
       }
     }
     m.needsUpdate=true;

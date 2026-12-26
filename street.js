@@ -189,12 +189,12 @@ function stretch(cv, w, h, sz, isRoad = false) {
         color: 0xffffff,
         map,
         normalMap: nMap,
-        normalScale: new T.Vector2(isRoad ? 0.85 : 1.05, isRoad ? 0.85 : 1.05),
-        roughnessMap: isRoad ? texture(roadRoughCv, w / (sz * 2.0), h / (sz * 2.0)) : null,
-        roughness: isRoad ? 0.72 : 0.76,
-        metalness: isRoad ? 0.08 : 0.05,
+        normalScale: new T.Vector2(isRoad ? 0.38 : 1.05, isRoad ? 0.38 : 1.05),
+        roughnessMap: null, // R39: avoid repeated wet-looking specular tiles on dry asphalt
+        roughness: isRoad ? 0.91 : 0.76,
+        metalness: isRoad ? 0.015 : 0.05,
         envMap: environment,
-        envMapIntensity: isRoad ? 0.54 : 0.28,
+        envMapIntensity: isRoad ? 0.22 : 0.28,
         side: T.DoubleSide,
       }),
     );

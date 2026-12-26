@@ -323,7 +323,7 @@ function travelHUD(p, nav) {
                   ? '油量不足 20%'
                   : '';
   const gear =
-    (p.gear === 0 ? 'P' : p.gear > 0 ? 'D' : 'R') + (p.hand ? ' 手刹' : '') + (!p.engine ? ' 熄火' : '');
+    (r39Sport.active(p)?r39Sport.label(p):p.gear === 0 ? 'P' : p.gear > 0 ? 'D' : 'R') + (p.hand ? ' 手刹' : '') + (!p.engine ? ' 熄火' : '');
   const dep = trip.depositDeducted || 0;
   const walletTxt = unlimited()
     ? '¥ ∞'
@@ -350,7 +350,8 @@ function travelHUD(p, nav) {
     '/' +
     sights.length +
     ' 景</small></div>' +
-    '';
+    r39Sport.panel(p);
+  m.dataset.r39Telemetry=r39Sport.active(p)?'yes':'no';
   m.title=status;
   if (m.dataset.v !== html) {
     m.innerHTML = html;

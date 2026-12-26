@@ -248,3 +248,29 @@ html.force-landscape #journal[open]{height:calc(var(--fl-h,100dvw) - 20px);max-h
 html.force-landscape #journal[open] h1{font-size:23px;margin:4px 0 5px}
 html.force-landscape #journal[open] .tabs button{font-size:13px;padding:6px 9px;min-height:30px}
 html.force-landscape #journal[open] #logContent{max-height:none;margin-top:6px}
+
+/* R39: small transmission telemetry integrated with the existing meter.
+   The road and center warning retain full contrast and pointer priority. */
+#meter .r39-revs{border-left:1px solid #cce7d94d;padding-left:5px;display:flex;flex-direction:column;gap:3px;text-align:center;min-width:57px}
+#meter .r39-bars{display:flex;gap:2px;height:8px}
+#meter .r39-bars i{width:4px;height:8px;border-radius:1px;background:#ceded52d}
+#meter .r39-bars .lit{background:#97e9bd}
+#meter .r39-bars i:nth-child(n+8).lit{background:#ffb75b}
+#meter .r39-bars i:nth-child(n+10).lit{background:#ff7763}
+#meter .r39-revs span{font:600 9px/1 Arial;color:#e3f6e7}
+#r39-motion{position:absolute;inset:0;pointer-events:none;z-index:1;opacity:0;transition:opacity .28s linear;overflow:hidden}
+#r39-motion:before,#r39-motion:after{content:'';position:absolute;top:18%;bottom:18%;width:10%;background:linear-gradient(90deg,#07181c25,transparent),repeating-linear-gradient(162deg,transparent 0 23px,#f3f0d71b 24px,#f3f0d700 26px 63px);mask-image:linear-gradient(90deg,#000 10%,transparent 95%);-webkit-mask-image:linear-gradient(90deg,#000 10%,transparent 95%)}
+#r39-motion:before{left:0}
+#r39-motion:after{right:0;transform:scaleX(-1)}
+@media(prefers-reduced-motion:reduce){#r39-motion{display:none!important}}
+
+@media (any-pointer:coarse) and (orientation:landscape){
+ #meter[data-r39-telemetry=yes]{grid-template-columns:auto auto;column-gap:6px}
+ #meter[data-r39-telemetry=yes] .speed{grid-column:1;grid-row:1}
+ #meter[data-r39-telemetry=yes] .wallet{grid-column:1;grid-row:2}
+ #meter[data-r39-telemetry=yes] .r39-revs{grid-column:2;grid-row:1 / span 2;align-self:center}
+}
+html.force-landscape #meter[data-r39-telemetry=yes]{grid-template-columns:auto auto;column-gap:6px}
+html.force-landscape #meter[data-r39-telemetry=yes] .speed{grid-column:1;grid-row:1}
+html.force-landscape #meter[data-r39-telemetry=yes] .wallet{grid-column:1;grid-row:2}
+html.force-landscape #meter[data-r39-telemetry=yes] .r39-revs{grid-column:2;grid-row:1 / span 2;align-self:center}

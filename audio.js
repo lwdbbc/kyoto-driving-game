@@ -447,12 +447,14 @@ function soundMix(state, paused, external = false, at) {
   let gains = moving
     ? [0.009 * r + 0.006 * throttle, 0.005 * r + 0.004 * throttle, 0.002 * throttle]
     : [0, 0, 0];
+  const sport=typeof r39Sport!=='undefined'&&r39Sport.active(state);
+  if(sport&&moving){gains[0]*=1.25;gains[1]*=1.32;gains[2]*=1.45;}
   master.gain.setTargetAtTime(muted || paused || document.hidden ? 0 : external ? 0.92 : 0.84, now, 0.03);
   for (let i = 0; i < voices.length; i++) {
     let o = voices[i];
     o.gain.setTargetAtTime(gains[i] || 0, now, 0.06);
     o.control.setTargetAtTime(
-      o.freq * (1 + r * 0.65 + throttle * 0.18 - 0.14 * ease((r - 0.53) / 0.1)),
+      o.freq * (sport ? .85+r39Sport.rpm(state)/4200+throttle*.12 : (1 + r * 0.65 + throttle * 0.18 - 0.14 * ease((r - 0.53) / 0.1))),
       now,
       0.072,
     );

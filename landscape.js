@@ -1459,9 +1459,9 @@ function applyAtmosphere(id, announce = false) {
     const wet = !!cfg.wetRoad;
     for (let rm of roadSurfaceMats) {
       rm.color.setHex(wet ? 0x6c767e : 0xffffff);
-      rm.roughness = wet ? 0.24 : 0.72;
-      rm.metalness = wet ? 0.18 : 0.08;
-      rm.envMapIntensity = wet ? 1.42 : 0.52;
+      rm.roughness = wet ? 0.24 : 0.91;
+      rm.metalness = wet ? 0.18 : 0.015;
+      rm.envMapIntensity = wet ? 1.42 : 0.22;
       rm.needsUpdate = true;
     }
   }

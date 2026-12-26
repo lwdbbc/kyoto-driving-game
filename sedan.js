@@ -778,7 +778,7 @@ function paintInstruments(v, gear, signal, meters, left) {
       a.stroke();
       if (n % 5 === 0) txt('#f5f4ed', 24, d < 0 ? n * 4 : n / 5, cx + 94 * cos(t), cy + 94 * sin(t));
     }
-    let t = angle(d < 0 ? speed / 160 : 0.089 + speed / 260);
+    let t = angle(d < 0 ? sat(speed / 160) : typeof r39Sport!=='undefined'&&typeof state!=='undefined'&&state ? sat(r39Sport.rpm(state)/8000) : 0.089 + speed / 260);
     // 柔光氛围弧线 + 发光指针
     a.beginPath();
     a.arc(cx, cy, 149, 0.76 * PI, t);
@@ -804,7 +804,7 @@ function paintInstruments(v, gear, signal, meters, left) {
   txt('#fcfffc', 116, speed, 512, 130);
   txt('#acc9d5', 28, 'km/h', 512, 207);
   txt('#91b6bc', 24, '京都  DRIVE', 512, 265);
-  txt('#f9d79d', 40, gear === 0 ? 'P' : gear > 0 ? 'D' : 'R', 615, 157);
+  txt('#f9d79d', 40, typeof r39Sport!=='undefined'&&typeof state!=='undefined'&&state?r39Sport.label(state):gear === 0 ? 'P' : gear > 0 ? 'D' : 'R', 615, 157);
   if (signal) {
     a.save();
     a.translate(512 - signal * 80, 93);

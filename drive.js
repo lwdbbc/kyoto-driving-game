@@ -497,11 +497,12 @@ function sportRackLimit(v,old){
   const speed=abs(v),sportGrip= Math.atan(2.97*6.1/max(1,speed*speed));
   return mix(old,min(old,sportGrip),ease(sat((speed-7.5)/4.5)));
 }
-function sportAcceleration(v,gas,brake,old){
+function sportAcceleration(v,gas,brake,old,p){
   // Broad torque at road speed, declining power and quadratic air drag
-  // settle naturally around 76 km/h. There is no posted or hard top clamp.
+  // The more responsive automatic transmission settles near 90 km/h.
+  // There is no posted-limit or hard top clamp.
   // Preserve the original parking-speed response, including touch ramp.
-  const power=gas*4.75*(1-v/27.8)-(.25+.002*v*v)-brake*(2.5+6*brake);
+  const power=gas*5.65*(1-v/32)*r39Sport.torque(p)-(.25+.002*v*v)-brake*(2.7+6.4*brake);
   return mix(old,power,ease(sat((v-1.6)/4.4)));
 }
 function movePlayerStep(p,prev,dt){
@@ -627,7 +628,8 @@ function step(dt) {
     p.gas * (p.gear > 0 ? 3.16 : 1.61) * (1 - v / (p.gear > 0 ? 16.2 : 4.2)) -
     (0.27 + 0.003 * v * v) -
     p.brake * (2.37 + 5.66 * p.brake);
-  if(sport)accel=sportAcceleration(v,p.gas,p.brake,accel);
+  r39Sport.update(p,sport,dt);
+  if(sport)accel=sportAcceleration(v,p.gas,p.brake,accel,p);
   p.v = p.gear * max(0, v + accel * dt);
   // R32: velocity always comes from engine, brake, drag and collisions.
   // The speed aid commands pedals above; manual driving has no posted-limit clamp.
@@ -700,6 +702,7 @@ function updateHUD() {
     trip.depositDeducted || 0,
     trip.visited.length,
     speedLimit(p),
+    Math.round(r39Sport.rpm(p)/100), r39Sport.label(p),
   ].join(',');
   if (sig !== lastDash) {
     paintInstruments(p.v, p.gear, tick, s, p.turn);
@@ -707,13 +710,14 @@ function updateHUD() {
     paintTravelDash(p);
     lastDash = sig;
     $('digit').textContent = Math.round(abs(p.v) * 3.6);
-    $('gear').textContent = p.gear === 0 ? 'P' : p.gear > 0 ? 'D' : 'R';
+    $('gear').textContent = r39Sport.label(p);
   }
   travelHUD(p, nav);
   arrivalBar(p);
   $('outside').style.display = external && p.go && trip.mode === 'demo' ? 'block' : 'none';
   $('glassfilm').style.display = external ? 'none' : 'block';
   r36Hud.tick(p);
+  r39Sport.view(p);
 }
 // Keep the accepted fixed follow camera. At higher manual road speeds only,
 // slightly widen its angle for a more natural peripheral sense of motion.
@@ -721,7 +725,7 @@ function updateHUD() {
 function r37ViewFov(p, outside){
  const v=abs(p.v),basic=outside?sat(v/14)*2.8:sat(v/16)*1.4;
  const manual=v>14&&!assisted&&!auto&&!r31Autopilot.enabled&&p.gear>0&&!p.home&&!p.entry&&!p.parkAssist&&!p.guided&&!inLot(p);
- const extra=manual?ease(sat((v-14)/7))*(outside?1.8:.8):0;
+ const extra=manual?ease(sat((v-14)/9))*(outside?5.5:2.5):0;
  return baseFov+basic+extra;
 }
 function render(audioTime) {
@@ -811,7 +815,7 @@ function render(audioTime) {
   // 轻微随车速呼吸的电影感视野（加速更有速度感，停车平滑回正）
   const targetFov = r37ViewFov(p, external);
   if (abs(cam.fov - targetFov) > 0.04) {
-    cam.fov = mix(cam.fov, targetFov, 0.12);
+    cam.fov = mix(cam.fov, targetFov, 1-Math.exp(-sat(lastFrameDt,.008,.1)*7));
     cam.updateProjectionMatrix();
   }
   if(startupR20.allowed){

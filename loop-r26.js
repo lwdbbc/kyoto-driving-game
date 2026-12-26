@@ -347,7 +347,7 @@ const loopR26=(()=>{
   if(typeof r28Nature!=='undefined')r28Nature.build(g,z,lo,hi);
   bake(g);nodes.set(z,g);
  }
- function makeLot(b){const g=group();grid(g,laneMat,24,4,(u,v)=>{let x=b.x+mix(-19.8,19.8,u),s=mix(siteS(b.id),siteS(b.id)+16,v);return [x,gradeY(-x)+.055,-s];});bayOutline(g,b);siteBoard(g,b.x-6,gradeY(b.d)+.05,-b.s-3,-PI/2,'P　'+b.name,4.8);bake(g);lots.set(b.id,g);}
+ function makeLot(b){const g=group();grid(g,laneMat,24,4,(u,v)=>{let x=b.x+mix(-19.8,19.8,u),s=mix(siteS(b.id),siteS(b.id)+16,v);return [x,gradeY(-x)+.055,-s];});bayOutline(g,b);if(typeof r34Facilities==='undefined'||!context)siteBoard(g,b.x-13,gradeY(b.d+13)+.16,-(siteS(b.id)+17.7),0,'P　'+b.name+'　¥'+b.rate,4.8);bake(g);lots.set(b.id,g);}
  // The same 3D traffic body/physics hooks as the accepted R24/R23
  // fleet, with actual independent left-hand lanes in the new corridor.
  const cars=[],trafficStats={spawned:0,passed:0,stops:0,northTurns:0,minClearance:Infinity};
@@ -459,6 +459,7 @@ const loopR26=(()=>{
   for(let [z,g] of nodes)g.visible=near.includes(z);
   for(let [id,g] of lots){let b=spotBy(id);g.visible=Math.hypot(p.x-b.x,p.s-b.s)<107;}
   if(typeof r31Stops!=='undefined')r31Stops.update(p);
+  if(typeof r34Facilities!=='undefined')r34Facilities.update(p);
  }
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';

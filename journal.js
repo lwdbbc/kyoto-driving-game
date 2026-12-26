@@ -135,6 +135,7 @@ function reasons(t) {
   if (activeVisitCount(t)) out.push('初见京都');
   if (activeVisitCount(t) >= 4) out.push('街巷漫游');
   if(t.r27Laps)out.push('完成京都环线 '+t.r27Laps+' 圈');
+  if(t.r29?.last&&!t.r29.last.full)out.push('已返回A · 同路或自由往返');
   if(activeVisitCount(t)===sights.length)out.push('十景集齐');
   if (t.leg > 0) out.push('山顶倒车');
   if (t.leg === 2) out.push('往返鸭川');

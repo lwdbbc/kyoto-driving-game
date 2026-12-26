@@ -230,7 +230,7 @@ function updateSpotBar(p, frame) {
   const recommended=tourR17.next(frame);
   const chosenPlan=tourR17.plan();
   const planProgress=tourR17.remaining();
-  const upcoming = recommended || (frame.back
+  const upcoming = recommended || (frame.back||frame.oldDown
     ? null
     : frame.trace.stations
         .filter((row) => row.b.id !== 'gas' && row.m >= frame.m - 12)
@@ -242,7 +242,7 @@ function updateSpotBar(p, frame) {
   let nextText = '';
   if (!p.go) {
     nextText = '沿途 '+total+' 处景点 · 停稳下车观光';
-  } else if(p.r26Complete&&abs(p.x)<7&&p.s>207&&p.s<240){nextText='✓ 已返回起点十字路口 · 可继续兜风';
+  } else if(p.r26Complete&&abs(p.x)<7&&p.s>207&&p.s<240){{const r=r29Tour.get();nextText=(r.last?.full?'✓ 完整环线 '+r.circuits+' 圈':'✓ 已返回起点十字路口')+' · 打卡 '+tourR17.count()+'/'+total+' · 可继续兜风';}
   } else if (visitedCount >= total && !chosenPlan.ids.length) {
     nextText = '京都 '+total+' 景已集齐 · 随时可重温';
   } else if (here && here.id !== 'gas') {
@@ -250,6 +250,8 @@ function updateSpotBar(p, frame) {
       p.stopTime >= 3 && p.hand && p.gear === 0
         ? here.name + ' · 点「下车」拍照打卡'
         : here.name + ' · 挂 P 拉手刹 3 秒赏景';
+  } else if(frame.oldDown||frame.oldReturn){
+    nextText='原路返程 · 对侧车位勿逆行 · 打卡 '+tourR17.count()+'/'+total;
   } else if(chosenPlan.ids.length&&planProgress.done===planProgress.all){
     nextText=chosenPlan.name+' · 打卡 '+planProgress.done+'/'+planProgress.all+' 完成';
   } else if (recommended) {
@@ -264,7 +266,7 @@ function updateSpotBar(p, frame) {
       upcoming.b.name +
       ' · ' +
       metres(dist) +
-      (seen ? '（已赏景）' : (frame.direct&&upcoming.b.r26?'（返程停车赏景）':'（停车赏景）'));
+      (seen ? '（已赏景）' : (frame.direct&&upcoming.b.r26?'（对侧车位，返程停车）':'（停车赏景）'));
   } else {
     nextText = (frame.direct?'前往清水寺':'返程途中')+' · 已打卡 ' + tourR17.count() + '/' + total + ' 景';
   }
@@ -345,7 +347,7 @@ function travelHUD(p, nav) {
   }
 }
 addSection(
-  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><section id="r26Overview" style="margin:8px 0"></section><section id="r18Overview"></section><section id="r17RoadPlan"></section><section id="r17RoadDetail" hidden></section><div id="roadList"></div><p id="roadHelp">路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
+  `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><section id="r26Overview" style="margin:8px 0"></section><section id="r29Loop"></section><section id="r18Overview"></section><section id="r17RoadPlan"></section><section id="r17RoadDetail" hidden></section><div id="roadList"></div><p id="roadHelp">路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,
 );
 function openRoadBook() {
   if (paused || showingTour || trip.ended || el('roadBook').open) return;
@@ -354,24 +356,24 @@ function openRoadBook() {
     nav = navigate(p),
     f = nav.frame,
     back = f.back;
-  el('roadHelp').textContent = f.loop?'返程新路：二年坂 → 三年坂 → 起点十字路口。按 T 切换辅助；到站按 G 停车。':back
-    ? '沿双向短段下山，B 十字路口左转沿新回程返回 A 起点。'
+  el('roadHelp').textContent = f.loop?(f.direct?'经三年坂、二年坂直行至 B，右转去清水寺。停车入口在返程侧。':'返程新路：二年坂 → 三年坂 → 起点 A。按 T 切换辅助；到站按 G 停车。'):back
+    ? (r29Tour.chosen(p)==='old'?'沿双向短段下山，B 十字路口直行八幡返回 A。':'沿双向短段下山，B 十字路口左转沿新回程返回 A。')
     : '距离沿主路计算，按 G 选择沿途停车点，按住 W 驶入。山顶需倒车入位。';
-  el('roadTitle').textContent = f.loop?'新回程 · 返回起点':back ? '清水寺 至 起点十字路口' : '鸭川 至 清水寺';
+  el('roadTitle').textContent = f.loop?(f.direct?'反向兜风 · 前往清水寺':'新回程 · 返回起点'):back ? '清水寺 至 起点十字路口' : '鸭川 至 清水寺';
   el('r26Overview').innerHTML=loopR26.overview();
   el('roadNow').textContent = nav.area + '　·　' + nav.head + '　' + (auto ? '示范驾驶' : nav.detail);
   const points = f.trace.stations
-    .filter((z) => !back || z.b.id === 'river' || z.b.id === 'peak' || z.b.r26)
+    .filter((z) => !back || z.b.id === 'river' || z.b.id === 'peak' || f.oldReturn&&!z.b.r26 || !f.oldReturn&&z.b.r26)
     .map(({ b, m }) => ({
       b,
       m,
       name: b.name,
       note:
-        b.kind +
+        b.kind + (f.oldReturn&&b.id!=='river'&&b.id!=='peak'?' · 对侧停车口':'') +
         '　' +
         (unlimited() ? '免费' : b.id === 'gas' ? '¥' + PRICES.litre + '/L' : '¥' + b.rate + '/次'),
     }));
-  if(f.loop){points.push({m:loopR26.returnM,name:'B 十字红绿灯',note:'蓝色道路标线 · 新回程'});points.push({m:loopR26.length,name:'A 起点十字路口',note:'完整一圈'});}
+  if(f.loop){points.push({m:f.direct?f.trace.length:loopR26.returnM,name:'B 十字红绿灯',note:f.direct?'右转接清水寺短段':'蓝色道路标线 · 新回程'});points.push({m:f.direct?0:f.trace.length,name:'A 起点十字路口',note:f.direct?'去程出发':'环线返回'});}
   else points.push({
     m: f.trace.turn,
     name: '东岸街口',
@@ -381,7 +383,7 @@ function openRoadBook() {
     points.push({
       m: projectTrace(f.trace,-700,centerS(700)).m,
       name: 'B 十字路口',
-      note: '返程走新路 · 靠左通行',
+      note: r29Tour.chosen(p)==='old'?'B 直行八幡 · 靠左通行':'B 左转新回程 · 靠左通行',
     });
   if(!f.loop&&!back){const fork=projectTrace(f.trace,-700,lineS(700)).m;points.push({m:fork,name:'B 十字红绿灯',note:'八幡之后双向 · 去程直行清水寺'});}
   points.sort((a, b) => a.m - b.m);
@@ -412,13 +414,14 @@ function openRoadBook() {
       );
     })
     .join('');
-  tourR17.renderRoadPlan(f);tourR18.overview(f);el('r17RoadDetail').hidden=true;
+  r29Tour.render(p);tourR17.renderRoadPlan(f);tourR18.overview(f);el('r17RoadDetail').hidden=true;
   subDialog(el('roadBook'));
   const list = el('roadList');
   list.scrollTop = max(0, (list.children[next]?.offsetTop || 0) - 88);
 }
 el('itinerary').onclick = openRoadBook;
 el('roadBack').onclick = () => el('roadBook').close();
+el('r29Loop').addEventListener('click',e=>{const b=e.target.closest('[data-r29-route]');if(!b)return;e.stopPropagation();r29Tour.select(b.dataset.r29Route,state);r29Tour.render(state);});
 el('roadBook').addEventListener('click',e=>{const a=e.target.closest('[data-r17-plan],[data-r17-detail],[data-r17-guide-close]');if(!a)return;e.stopPropagation();if(a.dataset.r17Plan){tourR17.choose(a.dataset.r17Plan);tourR17.renderRoadPlan(navFrame(state));tourR18.overview(navFrame(state));for(const row of el('roadList').querySelectorAll('.waypoint'))row.classList.toggle('r17-recommended',tourR17.plan().ids.includes(row.querySelector('[data-r17-detail]')?.dataset.r17Detail));}else if(a.dataset.r17Detail)tourR17.guideRoad(a.dataset.r17Detail);else el('r17RoadDetail').hidden=true;});
 
 // Separate pointer ownership allows simultaneous steering and pedal input.

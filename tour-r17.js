@@ -35,7 +35,7 @@ const tourR17=(()=>{
   const count=()=>sights.filter(b=>record(b.id)).length;
   const has=id=>!!record(id);
   function next(frame){
-    const p=plan();if(!p.ids.length)return null;
+    const p=plan();if(!p.ids.length||frame.oldDown)return null;
     const candidates=frame.trace.stations.filter(x=>p.ids.includes(x.b.id)&&!has(x.b.id)&&x.m>=frame.m-12&&(!frame.back||x.b.id==='river'||x.b.id==='peak'||x.b.r26)).sort((a,b)=>a.m-b.m);
     return candidates[0]||null;
   }

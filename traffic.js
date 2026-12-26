@@ -409,18 +409,22 @@ function bicycle(s, dir, x, alley=false) {
     pedalPhase = 0,
     lastT = null;
   const rec={root:b,alley,speed:0,yielding:false};bikeList.push(rec);
-  let alleyD=s,alleyDir=dir,turnT=0;
+  let alleyD=s,alleyDir=dir,turnT=0,alleyOffset=0;
   return (t) => {
     if(alley){
       const reset=lastT===null||t<lastT,dt=reset||t-lastT>.5?0:max(0,t-lastT);
-      lastT=t;if(reset){alleyD=s;alleyDir=dir;curSpeed=0;turnT=0;}
+      lastT=t;if(reset){alleyD=s;alleyDir=dir;curSpeed=0;turnT=0;alleyOffset=0;}
       // Quiet east-Higashiyama lane: follow the actual curved pavement,
       // stay near the edge, brake for a car ahead instead of clipping.
-      const at=d=>centerS(d)+x*(roadSpan(d)-.49);
+      // Yield smoothly to the existing sidewalk/shoulder, from either
+      // direction. Do not stop a bicycle in the reverse driver's lane.
+      const at=d=>centerS(d)+x*(roadSpan(d)-.49+alleyOffset);
       const q={x:-alleyD,s:at(alleyD)};
       const ahead=-(state.x-q.x)*alleyDir;
-      const near=Math.abs(state.s-q.s)<2.5;
-      let target=near&&ahead>-3.4&&ahead<12?0:2.65;
+      const near=Math.abs(state.s-q.s)<4.9;
+      const close=near&&abs(state.x-q.x)<23;
+      alleyOffset=toward(alleyOffset,close?1.05:0,dt*.95);
+      let target=close?1.12:2.65;
       // R26 real junction replaces the former right-hand footway.
       // Keep the same moving bicycle on the adjacent intact lane, never
       // put it on the new junction crossing.
@@ -437,7 +441,7 @@ function bicycle(s, dir, x, alley=false) {
       b.rotation.y+=angleDiff(targetYaw,b.rotation.y)*min(1,dt*4.5);
       if(reset)b.rotation.y=yaw;
       b.visible=Math.hypot(b.position.x-state.x,b.position.z+state.s)<56;
-      rec.speed=curSpeed;rec.yielding=target===0&&near;rec.d=alleyD;
+      rec.speed=curSpeed;rec.yielding=close;rec.d=alleyD;
       pedalPhase+=delta*1.32;
       for(const wheel of rolling)wheel.rotation.x-=delta/.313;
       for(const l of man.limbs){

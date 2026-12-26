@@ -64,8 +64,9 @@ const loopR26=(()=>{
   if(p.r26Active&&q&&!alongReturn(p,q)&&!p.home)p.r26Active=false;
   if(p.r26Active&&p.s<231&&abs(p.x)<8&&!p.r27Return)p.r26Active=false;
   if(p.r26Active&&q&&inLane(q,p.x,p.s)&&p.s<232.5&&abs(p.x)<5&&p.r27Return&&!p.r26Complete&&cos(p.a)<-.5){
-   p.r26Active=false;p.r26Complete=true;trip.r27Laps=(trip.r27Laps||0)+1;
-   trip.log.push({what:'完成环线 · 清水寺经二年坂、三年坂回到开头十字路口',t:trip.time});flash('✓ 环线完成 · 已返回起点十字路口',5);
+   p.r26Active=false;p.r26Complete=true;
+   if(typeof r29Tour==='undefined'){trip.r27Laps=(trip.r27Laps||0)+1;trip.log.push({what:'完成环线 · 清水寺经二年坂、三年坂回到开头十字路口',t:trip.time});}
+   else r29Tour.complete(p,trip);
   }
  }
  // Four exclusive movement phases, amber and all-red clearance.
@@ -165,7 +166,7 @@ const loopR26=(()=>{
   const bc=bApproach(p);if(bc?.dir===2){if(!green(p,2))return make('stop','B 十字路口 · 回程来车红灯','停在停止线前 · 八幡方向亦可左转','S');return make('bendR','B 十字路口 · 右转清水寺','双向回程来车 · 八幡方向亦可左转','W');}
   const prox=project(p.x,p.s,true),against=prox&&abs(angleDiff(p.a,prox.heading))>PI/2;
   if(p.r27NorthTurn)return make('bendR','B 十字路口 · 右转清水寺','绿灯通行 · 靠左驶上原清水寺短段','W',stage(p));
-  if(against){const z=laneGoal(prox,-1,18),a=angleDiff(z.a,p.a);return make(abs(a)>.20?(a>0?'bendL':'bendR'):'straight','直行去清水寺 · '+stage(p),'靠左 · B 右转 · 剩余 '+metres(prox.m),'W',stage(p));}
+  if(against){const z=laneGoal(prox,-1,18),a=angleDiff(z.a,p.a);return make(abs(a)>.20?(a>0?'bendL':'bendR'):'straight','直行去清水寺 · '+stage(p),'靠左 · '+metres(prox.m)+' 后到 B 右转 · 车位在返程侧','W',stage(p));}
   if(waitA(p))return make('stop','A 十字路口 · 红灯停车','绿灯直行到原起点','S');if(waitQueue(p))return make('stop','A 十字路口 · 跟车等候','与前车保持距离','S');
   return make(abs(turn)>.24?(turn>0?'bendL':'bendR'):'straight',p.s<280&&abs(p.x)<8?'A 十字路口 · 即将完成环线':'沿蓝色新回程 · '+stage(p),(p.home?'按住 W · 可接管':'T 启用返程引导')+' · 剩余 '+metres(f.left),p.home?'W':'T',stage(p));
  }

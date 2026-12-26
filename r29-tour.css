@@ -1,0 +1,17 @@
+#r29Loop{padding:10px 12px;margin:10px 0;background:#eef5ef;border:1px solid #c5d9ce;border-radius:11px;color:#213d38;font-size:13px}
+#r29Loop .r29-title{display:flex;justify-content:flex-start;gap:8px 14px;flex-wrap:wrap;align-items:baseline;font-size:14px;margin:4px 0 7px}
+#r29Loop .r29-title span{color:#4c6a62;font-size:12px;white-space:nowrap}
+#r29Loop .r29-steps{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+#r29Loop .r29-steps span{font-size:11px;background:#dfe7e2;padding:4px 7px;border-radius:10px;color:#5b6c66}
+#r29Loop .r29-steps .done{background:#1d695e;color:white}
+#r29Loop .r29-options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+#r29Loop .r29-options>div{padding:8px 9px;border-radius:8px;background:#fff;border-left:4px solid #c58a48}
+#r29Loop .r29-options>div+div{border-left-color:#3988a7}
+#r29Loop p{margin:4px 0 0;line-height:1.35;letter-spacing:normal;font-size:12px;color:#435b54}
+#r29Loop .r29-buttons{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:7px}
+#r29Loop .r29-buttons button{font-size:12px;min-height:34px;padding:5px 10px;flex:1;white-space:nowrap}
+#r29Loop small{display:block;color:#526b63;line-height:1.35;letter-spacing:normal}
+#r29Loop .r29-finish{margin-top:8px;border-radius:7px;background:#d8efe0;padding:8px;color:#1d5c44;font-weight:600}
+@media(max-width:520px){#r29Loop .r29-options{grid-template-columns:1fr}#r29Loop .r29-buttons button{flex:1 1 auto}#r29Loop .r29-title span{white-space:normal}}
+#r29Loop .r29-buttons button[aria-pressed="true"]{background:#185e50!important;color:#fff!important;border-color:#185e50;box-shadow:0 0 0 1px #185e50}
+#r29Loop .r29-buttons button[aria-pressed="false"]{background:#e0e9e3;color:#21463e;border-color:#c4d6ca}

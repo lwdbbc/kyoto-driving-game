@@ -10,42 +10,60 @@ for (let d = 928; d >= 714; d -= 0.5) {
   let s = d >= 168 ? hillS(d) + 0.7 : centerS(d) + 0.7 + 1.3 * (1 - ease((d - 130) / 38));
   wp(-d, s, d > 905 ? 2.58 : d > 130 ? min(4.89, hillSpeed(d)) : d > 38 ? 7 : 3.72);
 }
+const homeOldRoute=homeRoute.slice();
+function oldWp(x,s,limit){homeOldRoute.push([x,s,limit]);}
+for(let d=713.5;d>=130;d-=.5){
+ let lane=mix(hillS(d)+.7,downLineS(d),ease((714-d)/14));
+ oldWp(-d,lane,min(4.89,hillSpeed(d)));
+}
+for(let d=129.5;d>=8.65;d-=.5){
+ let s=mix(downLineS(130),234.15,ease((130-d)/22));
+ oldWp(-d,s,d>38?7:3.55);
+}
+oldWp(-8.65,234.15,3.2);
+for(let a=.025;a<=PI/2;a+=.025)oldWp(-8.65+10.8*sin(a),223.35+10.8*cos(a),3.15);
+oldWp(2.15,223.35,3.2);
+for(let s=223;s>12.98;s-=.35)oldWp(2.15-8.27*ease((29-s)/13),s,s>202?3.56:s>52?8.66:s>32?5.3:2.35);
+oldWp(-6.12,13,0);oldWp(-6.12,10,0);
 for (const q of loopR26.points)wp(q.x,q.s,loopR26.routeSpeed(q));
 for (let s = 206.65; s > 12.98; s -= 0.35)
   wp(2 - 8.12 * ease((29 - s) / 13), s, s > 202 ? 3.56 : s > 52 ? 8.66 : s > 32 ? 5.3 : 2.35);
 wp(-6.12, 13, 0);
 wp(-6.12, 10, 0);
+function activeHomeRoute(p){return p.r29HomeRoute==='old'?homeOldRoute:homeRoute;}
 function activateHome(p) {
-  if (trip.leg !== 1) return flash('请先在山顶倒车入位并完成驻车');
+  if (trip.leg !== 1 && !r29Tour.get().peak && !p.home) return flash('请先到达清水寺观景终点，再安全掉头');
   if (p.gear !== 1 || p.hand || !p.engine) return flash('启动后按 B 松手刹，P 切换 D 挡');
   if (p.home) {
     p.home = false;
     return flash('返程已切换手动驾驶');
   }
-  let best = Infinity;
-  for (let i = 0; i < homeRoute.length; i++) {
-    let [x, s] = homeRoute[i],
-      dd = Math.hypot(p.x - x, p.s - s);
-    if (dd < best) {
-      best = dd;
-      p.hi = i;
-    }
+  function nearest(route){
+    let best=Infinity,idx=0;
+    for(let i=0;i<route.length-1;i++){let [x,s]=route[i],b=route[i+1],heading=Math.atan2(x-b[0],b[1]-s),dd=Math.hypot(p.x-x,p.s-s);
+     if(abs(angleDiff(heading,p.a))>.9)continue;
+     if(dd<best){best=dd;idx=i;}
+    }return {best,idx};
   }
-  if (best > 4) return flash('请先手动驶回返程车道');
+  let pref=r29Tour.choice(),route=pref==='old'?homeOldRoute:homeRoute,match=nearest(route);
+  if(match.best>4){let other=pref==='old'?homeRoute:homeOldRoute,n=nearest(other);if(n.best<=4){pref=pref==='old'?'new':'old';route=other;match=n;}}
+  if(match.best>4)return flash('请先安全掉头，靠左对齐返程车道');
+  p.hi=match.idx;p.r29HomeRoute=pref;
   p.home = true;
   p.entry = '';
   p.guided = false;
-  flash('返程引导 · 按住 W，经十字路口、二年坂、三年坂返回起点');
+  flash('返程引导 · 按住 W，经'+(p.r29HomeRoute==='old'?'八幡与原路':'二年坂、三年坂')+'返回起点');
 }
 function homeDrive(p, c, manual) {
   if (manual || p.gear < 0) {
     p.home = false;
     return;
   }
+  const route=activeHomeRoute(p);
   let dist = Infinity,
     top = p.hi;
-  for (let j = max(0, p.hi - 3); j < min(homeRoute.length, p.hi + 13); j++) {
-    let [x, s] = homeRoute[j],
+  for (let j = max(0, p.hi - 3); j < min(route.length, p.hi + 13); j++) {
+    let [x, s] = route[j],
       g = Math.hypot(p.x - x, p.s - s);
     if (g < dist) {
       dist = g;
@@ -55,15 +73,16 @@ function homeDrive(p, c, manual) {
   p.hi = top;
   let next = top,
     look = 0;
-  while (next < homeRoute.length - 1 && look < max(3.06, p.v * 0.73)) {
-    let a = homeRoute[next],
-      b = homeRoute[++next];
+  while (next < route.length - 1 && look < max(3.06, p.v * 0.73)) {
+    let a = route[next],
+      b = route[++next];
     look += Math.hypot(a[0] - b[0], a[1] - b[1]);
   }
-  let [x, s, goal] = homeRoute[next];
-  if(-x>714&&-x<906)s=hillMeetR24.assistLine(p,-x,s,-1);
+  let [x, s, goal] = route[next];
+  if(-x>(p.r29HomeRoute==='old'?145:714)&&-x<906)s=hillMeetR24.assistLine(p,-x,s,-1);
   goal=loopR26.capFor(p,goal);
-  if (next === homeRoute.length - 1) goal = min(2.3, max(0, p.s - 13) * 1.15);
+  const yielding=r29Tour.yieldGap(p);if(yielding)goal=min(goal,sqrt(3.2*yielding.gap),yielding.gap*.8);
+  if (next === route.length - 1) goal = min(2.3, max(0, p.s - 13) * 1.15);
   let time = signalState.time;
   if (!p.r26Complete && !p.r26Active && p.x > -34 && p.x < -15.25 && !p.commitCross && p.s<245) {
     if (time >= 4 && time <= 13.8 && p.x > -20) p.commitCross = true;
@@ -80,7 +99,7 @@ function homeDrive(p, c, manual) {
       if (ds > 0 && abs(h.x - 2) < 2.45) goal = min(goal, max(0, ds - 4.9) * 0.81);
     }
   }
-  if (top > homeRoute.length - 95 && p.s < 13.15) goal = 0;
+  if (top > route.length - 95 && p.s < 13.15) goal = 0;
   let dx = p.x - x,
     ds = s - p.s;
   let angle = angleDiff(Math.atan2(dx, ds), p.a);
@@ -129,6 +148,7 @@ function logStep(p, dt) {
     trip.leg = 1;
     trip.log.push({ what: '清水寺 · 倒车入位', t: trip.time });
   }
+  r29Tour.tick(p,trip);
   if (trip.leg === 1 && trip.latch === 'river' && p.stopTime >= 3 && !trip.ended) {
     trip.leg = 2;
     p.home = false;

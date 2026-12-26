@@ -12,7 +12,7 @@ function turnWindow(p) {
     !p.home
   );
 }
-function routeSamples(back) {
+function routeSamples(back,home=homeRoute) {
   const points = [];
   function push(x, s) {
     const last = points.at(-1);
@@ -20,7 +20,7 @@ function routeSamples(back) {
     points.push({ x, s, m });
   }
   if (back) {
-    for (const [x, s] of homeRoute) {
+    for (const [x, s] of home) {
       push(x, s);
       if (s <= 13.01 && points.length > 500) {
         points.pop();
@@ -39,7 +39,7 @@ function routeSamples(back) {
   const trace = { points, length: points.at(-1).m };
   trace.turn = projectTrace(trace, back ? -6.65 : -2, back ? 234 : 223.35).m;
   trace.lot = projectTrace(trace, -LOT, LOT_S).m;
-  trace.stations = places.filter(b=>back||!b.r26).map((b) => ({
+  trace.stations = places.filter(b=>back?(home===homeOldRoute?!b.r26:b.r26||b.id==='river'||b.id==='peak'):!b.r26).map((b) => ({
     b,
     m: projectTrace(
       trace,
@@ -99,7 +99,7 @@ function projectTrace(trace, x, s) {
   return result;
 }
 const outboundTrace = routeSamples(false),
-  inboundTrace = routeSamples(true);
+  inboundTrace = routeSamples(true),oldInboundTrace=routeSamples(true,homeOldRoute);
 // Independent trace along the old road in the reverse direction. It is
 // used for navigation and safe recovery, not a forced route choice.
 const oldDownTrace=(()=>{
@@ -117,10 +117,10 @@ const metres = (n) => (n < 9.95 ? max(0, n).toFixed(1) + ' m' : Math.round(n) + 
 function navFrame(p) {
   if(loopR26.branch(p))return loopR26.frame(p);
   if(oldDown(p)){const pos=projectTrace(oldDownTrace,p.x,p.s);return {...pos,back:false,oldDown:true,trace:oldDownTrace,left:oldDownTrace.length-pos.m,turn:oldDownTrace.turn-pos.m};}
-  const back = trip.leg === 1 || !!p.home,
-    trace = back ? inboundTrace : outboundTrace;
+  const back = trip.leg === 1 || !!p.home,oldReturn=back&&p.r29HomeRoute==='old',
+    trace = back ? (oldReturn?oldInboundTrace:inboundTrace) : outboundTrace;
   const pos = projectTrace(trace, p.x, p.s);
-  return { ...pos, back, trace, left: trace.length - pos.m, turn: trace.turn - pos.m };
+  return { ...pos, back, oldReturn, trace, left: trace.length - pos.m, turn: trace.turn - pos.m };
 }
 function windingCue(frame, p) {
   const { trace, m } = frame;
@@ -281,14 +281,19 @@ function navigate(p) {
     );
   if(loopR26.branch(p))return loopR26.nav(p,make);
   if(p.r26Complete&&abs(p.x)<6&&p.s>207&&p.s<240&&!local)return make('done','✓ 已返回起点十字路口','可继续到鸭川或查看行程','J','A · 环线终点');
-  const bc=loopR26.bApproach(p);if(bc&&!local){if(!loopR26.green(p,bc.dir))return make('stop',loopR26.aspect(p,bc.dir)===1?'B 十字路口 · 黄灯减速':'B 十字路口 · 红灯停车','停在停止线前，等待绿灯','S');return make(bc.dir===1&&p.home?'bendL':'straight',bc.dir===3?'B 十字路口 · 返回主路':bc.dir===1?(p.home?'B 十字路口 · 左转进入新回程':'B 十字路口 · 直行八幡 / 左转二年坂'):'B 十字路口 · 直行清水寺',bc.dir===1&&p.home?'按住 W · 注意转弯':'双向道 · 绿灯通行 · 可手动选路','W');}
+  const bc=loopR26.bApproach(p);if(bc&&!local){if(!loopR26.green(p,bc.dir))return make('stop',loopR26.aspect(p,bc.dir)===1?'B 十字路口 · 黄灯减速':'B 十字路口 · 红灯停车','停在停止线前，等待绿灯','S');return make(bc.dir===1&&p.home&&r29Tour.chosen(p)!=='old'?'bendL':'straight',bc.dir===3?'B 十字路口 · 返回主路':bc.dir===1?(p.home?(r29Tour.chosen(p)==='old'?'B 十字路口 · 直行八幡返回 A':'B 十字路口 · 左转进入新回程'):'B 十字路口 · 直行八幡 / 左转二年坂'):'B 十字路口 · 直行清水寺',bc.dir===1&&p.home?'按住 W · 注意转弯':'双向道 · 绿灯通行 · 可手动选路','W');}
   if(loopR26.southArm(p.x,p.s))return make('straight',cos(p.a)<0?'新线路预留 · 前方掉头区':'预留路段 · 返回 B 十字路口','暂不计入主线景点 · 靠左低速驾驶','W');
+  const y=r29Tour.yieldGap(p);if(y&&y.gap<12)return make('stop',y.kind==='bike'?'礼让自行车':'停车礼让行人','返程辅助正在减速 · 保持距离','S');
   const meet=hillMeetR24.cue(p);
   if(meet&&meet.distance<34&&!lot&&!p.entry){
     const gap=metres(meet.distance);
     return make(meet.conflict?'stop':'straight',meet.conflict?'会车 · 请靠左':'东山狭巷会车',meet.conflict?'对向车 '+gap+' · 减速让行':'对向车 '+gap+' · 左侧低速通过',meet.conflict?'S':'');
   }
-  if(f.oldDown&&!local)return make('straight','原路双向 · 返回八幡／A 起点','靠左行驶 · 前方可自行选择路线','W');
+  if(f.oldDown&&!local){
+   if(d>=37)return make('straight','原路双向 · 返回八幡／A 起点','靠左行驶 · 对侧停车口勿逆行','W');
+   if(d>15.25&&(signalState.time<4||signalState.time>=18))return make('stop','A 十字路口 · 红灯停车','停在停止线前 · 等候绿灯','S');
+   return make('right','A 十字路口 · 返回起点','绿灯右转去鸭川 · T 接入返程辅助','T');
+  }
   if (
     local &&
     (!f.back ||

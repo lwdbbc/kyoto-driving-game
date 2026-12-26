@@ -358,7 +358,7 @@ function illegalParkingInfo(p, lot) {
   const onCrosswalk = abs(p.x) < 6.4 && p.s > 219.6 && p.s < 227.6;
   const inIntersection = !onCrosswalk && abs(p.x) < 8.4 && abs(p.s - 232) < 6.2;
   const wrongLane =
-    (p.s > 29 && p.s < 216 && p.x > 0.65 && p.x < 5.2) || (p.x < -17 && p.x > -129 && p.s > 232.6);
+    (p.s > 29 && p.s < 216 && abs(p.x)<5.2 && cos(p.a)*p.x>0.65) || (p.x < -17 && p.x > -129 && (p.s-232)*sin(p.a)>0.65);
   // 占压斑马线永远视作违停（红灯也必须停在停止线后方，不能压在斑马线上）
   if (onCrosswalk) {
     return {
@@ -367,7 +367,7 @@ function illegalParkingInfo(p, lot) {
       desc: '占压斑马线违规停放、阻碍行人正常过街',
     };
   }
-  if(hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
+  if(typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
   const queue = Math.hypot(ai.x - p.x, ai.s - p.s) < 17;
   if (queue && !wrongLane) return null;
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;

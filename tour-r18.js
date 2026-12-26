@@ -9,6 +9,7 @@ const tourR18=(()=>{
   const name=b=>b.id==='gion'?'八坂神社 · 祇园':b.name;
   const status=(kind,title,detail,action='',b=null)=>({kind,title,detail,action,b});
   function nextStation(frame){
+    if(frame.oldDown||frame.oldReturn)return null;
     const options=frame.trace.stations.filter(({b,m})=>b.id!=='gas'&&m>=frame.m-12&&(!frame.back||b.id==='river'));
     return options.reduce((best,o)=>!best||o.m<best.m?o:best,null);
   }
@@ -34,7 +35,7 @@ const tourR18=(()=>{
       if(p.entry)return status('entering',name(b)+' · 正在驶入','按住油门 · 随时手动接管','',b);
       return null;
     }
-    if(f.back||p.gear!==1||p.hand||!p.engine||p.entry||p.v<-.04||f.off>4)return null;
+    if(f.back||f.oldDown||p.gear!==1||p.hand||!p.engine||p.entry||p.v<-.04||f.off>4)return null;
     if(ready&&spot){
       const row=f.trace.stations.find(o=>o.b.id===spot.id);
       const d=row?Math.max(0,row.m-f.m):0;
@@ -47,6 +48,7 @@ const tourR18=(()=>{
     // G eligibility uses the game's exact speed-sensitive entryMargin. A
     // missed entrance is never treated as a reason to stop on the roadway.
     const sameRoad=b.id==='river'?p.x<0&&p.s<21:p.turn&&p.x<-11&&Math.abs(p.s-(b.r26?loopR26.siteS(b.id):lineS(-p.x)))<2.8;
+    if(f.direct&&b.r26)return status('ahead',name(b)+' · 对侧停车入口','本方向继续安全驾驶 · 返程方向才可停车','',b);
     if(sameRoad&&entryMargin(p,b)<0&&d>=-12){
       return status('missed',name(b)+' · 已过辅助入口','沿主路继续 · 不急停、不逆行','',b);
     }
@@ -71,7 +73,7 @@ const tourR18=(()=>{
     const remain=p.ids.filter(id=>!tourR17.has(id)&&f.trace.stations.some(s=>s.b.id===id&&s.m>=f.m-12)&&(!f.back||id==='river'));
     const fees=remain.reduce((n,id)=>n+(spotBy(id)?.rate||0),0);
     const pct=Math.round(100*Math.max(0,Math.min(1,f.m/f.trace.length)));
-    host.innerHTML='<div class="r18-summary"><b>本程道路进度 '+pct+'%</b><span>'+metres(f.left)+' 至'+(f.loop?'起点十字路口':f.back?'起点 / 鸭川':'清水寺终点')+'</span></div>'+
+    host.innerHTML='<div class="r18-summary"><b>本程道路进度 '+pct+'%</b><span>'+metres(f.left)+' 至'+(f.direct?'B 十字路口（再去清水寺）':f.oldDown?'A 起点':f.loop?'起点十字路口':f.back?'起点 / 鸭川':'清水寺终点')+'</span></div>'+
       '<div class="r18-progress" aria-hidden="true"><i style="width:'+pct+'%"></i></div>'+
       '<div class="r18-summary"><b>'+ (next?'下一站 '+htmlText(name(next.b)):'前方无待访推荐点')+'</b><span>'+
       (next?metres(Math.max(0,next.m-f.m))+' · '+rate(next.b):'沿原路线行驶')+'</span></div>'+

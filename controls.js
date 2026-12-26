@@ -264,9 +264,9 @@ function updateSpotBar(p, frame) {
       upcoming.b.name +
       ' · ' +
       metres(dist) +
-      (seen ? '（已赏景）' : '（停车赏景）');
+      (seen ? '（已赏景）' : (frame.direct&&upcoming.b.r26?'（返程停车赏景）':'（停车赏景）'));
   } else {
-    nextText = '返程途中 · 已打卡 ' + tourR17.count() + '/' + total + ' 景';
+    nextText = (frame.direct?'前往清水寺':'返程途中')+' · 已打卡 ' + tourR17.count() + '/' + total + ' 景';
   }
   const dotsKey = sights
     .map((s) => (trip.visited.includes(s.id) ? '1' : upcoming?.b.id === s.id || here?.id === s.id ? '2' : '0'))

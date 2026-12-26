@@ -378,6 +378,7 @@ function strip(g, col, d0, d1, start, end, steps = 10) {
 function roadside(g, d0, d1, sign, style) {
   // R26 physical junction: remove right-side walls, shop shells, vegetation.
   if(d0>=680&&d0<725)return;
+  if(sign>0&&loopR26.nearby(-(d0+d1)/2,centerS((d0+d1)/2)+8,10))return;
   if (sign < 0 && lineLots.some((b) => abs(d0 + 5 - b.d) < 20)) return;
   const loc = (r, h) => (d) => [centerS(d) + sign * (roadSpan(d) + r), h];
   const band = (col, w, t, y, b) => {
@@ -390,7 +391,8 @@ function roadside(g, d0, d1, sign, style) {
   band(sideMat, 0, 1.14, 0.099, 0.11);
   band(curbMat, 0, 0, -0.03, 0.1);
   band(stripe, -0.204, -0.136, 0.021, 0.021);
-  band(greenGround, 1.1, 38, 0.07, -0.46);
+  if(sign>0&&loopR26.nearby(-(d0+d1)/2,centerS((d0+d1)/2)+20,27))band(greenGround, 1.1, 9, 0.07, -0.46);
+  else band(greenGround, 1.1, 38, 0.07, -0.46);
   let d = (d0 + d1) / 2,
     flat = abs(slope(d)) < 0.22;
   if (style === 'wall' || style === 'pine' || style === 'grove') {

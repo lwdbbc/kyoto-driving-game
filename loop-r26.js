@@ -29,17 +29,32 @@ const loopR26=(()=>{
  function inLane(q,x,s){if(!q||q.off>half+.2)return false;let z=lateral(q,x,s);return z>leftEdge&&z<rightEdge;}
  function tApron(x,s){return x>-716&&x<-684&&s>265.1&&s<275.5||x>-707&&x<-693&&s>=270&&s<291;}
  function road(x,s){const q=project(x,s,true);return lotContains(x,s)||tApron(x,s)||inLane(q,x,s);}
- function branch(p){let q=project(p.x,p.s,true);return !!p.r26Active||inLane(q,p.x,p.s)&&q.m>15&&p.s>max(264,centerS(-p.x)+10)||lotContains(p.x,p.s);}
+ function branch(p){let q=project(p.x,p.s,true);return !!p.r27NorthTurn||!!p.r26Active||lotContains(p.x,p.s)||inLane(q,p.x,p.s)&&(q.m>14&&p.s>max(264,centerS(-p.x)+8)||abs(p.x)<5&&p.s>242&&p.s<286);}
+ function nearby(x,s,r=0){let q=project(x,s,true);return !!q&&q.off<half+r&&q.m>14&&q.m<length-24;}
+ function alongReturn(p,q){return cos(angleDiff(p.a,q.heading))>=0;}
+ function laneGoal(q,dir,look){const z=point(q.m+dir*look);if(dir>0)return z;return {x:z.x+laneSeparation*cos(z.a),s:z.s+laneSeparation*sin(z.a),a:z.a+PI};}
  function junction(){return false;} // no selectable Gion fork
  function toggle(){return false;} // existing T button enables homeDrive
- function stage(p){if(p.s<270&&abs(p.x)<10)return 'A · 东岸十字路口';if(-p.x>B-35&&p.s<305)return 'B · 丁字路口返程';if(p.x<-365)return '二年坂 · 新回程';if(p.x<-60)return '三年坂 · 新回程';return '返回起点十字路口';}
- function trace(){return {points,length,turn:0,lot:length,curves:[],stations:ids.map(id=>({b:spotBy(id),m:project(-sites[id],siteS(id)).m}))};}
- function frame(p){const q=project(p.x,p.s);return {...q,trace:trace(),back:false,loop:true,left:length-q.m,turn:0};}
+ function stage(p){if(p.s<270&&abs(p.x)<10)return 'A · 东岸十字路口';if(-p.x>B-35&&p.s<305)return 'B · 丁字路口返程';if(p.x<-365)return '二年坂 · 双向支线';if(p.x<-60)return '三年坂 · 双向支线';return '返回起点十字路口';}
+ // The HUD, minimap, safe-road recovery and station ordering must follow
+ // the driver's direction, not always B→A.
+ const reversePoints=points.slice().reverse().map(z=>{const q=point(z.m);return {x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),m:length-z.m};});
+ function trace(direct=false){return {points:direct?reversePoints:points,length,turn:0,lot:length,curves:[],stations:ids.map(id=>{let m=project(-sites[id],siteS(id)).m;return {b:spotBy(id),m:direct?length-m:m};})};}
+ function frame(p){const q=project(p.x,p.s),direct=!!p.r27NorthTurn||!alongReturn(p,q);if(!direct)return {...q,trace:trace(),back:false,loop:true,left:length-q.m,turn:0};
+  const z=laneGoal(q,-1,0);return {...q,m:length-q.m,index:points.length-2-q.index,x:z.x,s:z.s,off:Math.hypot(p.x-z.x,p.s-z.s),heading:q.heading+PI,trace:trace(true),back:false,loop:true,direct:true,left:q.m,turn:0};
+ }
  function tick(p){
   if(trip.mode==='demo')return;
   if(p.r27BMovement!=null&&(p.x<-719||p.x>-682||p.s>294||p.s<258))p.r27BMovement=null;
   const q=project(p.x,p.s,true);
-  if(!p.r26Complete&&trip.leg===1&&q&&inLane(q,p.x,p.s)&&q.m>12&&q.m<length-22&&p.s>max(268,centerS(-p.x)+10)){p.r26Active=true;p.r27Return=true;}
+  // Direction is inferred from the physical lane, not a completed parking task.
+  // A→B uses the opposite lane and B→A the original guided lane.
+  if(p.r27NorthTurn&&-p.x>721&&abs(p.s-lineS(-p.x))<3&&sin(p.a)>.65){p.r27NorthTurn=false;p.r26Active=false;p.turn=true;}
+  if(q&&inLane(q,p.x,p.s)&&q.m>12&&q.m<length-22&&p.s>max(268,centerS(-p.x)+8)&&alongReturn(p,q)){
+   p.r26Active=true;if(trip.leg===1||q.m<70)p.r27Return=true;
+  }
+  if(p.r26Active&&q&&!alongReturn(p,q)&&!p.home)p.r26Active=false;
+  if(p.r26Active&&p.s<231&&abs(p.x)<8&&!p.r27Return)p.r26Active=false;
   if(p.r26Active&&q&&inLane(q,p.x,p.s)&&p.s<232.5&&abs(p.x)<5&&p.r27Return&&!p.r26Complete&&cos(p.a)<-.5){
    p.r26Active=false;p.r26Complete=true;trip.r27Laps=(trip.r27Laps||0)+1;
    trip.log.push({what:'完成环线 · 清水寺经二年坂、三年坂回到开头十字路口',t:trip.time});flash('✓ 环线完成 · 已返回起点十字路口',5);
@@ -64,9 +79,9 @@ const loopR26=(()=>{
   return !branch(p)&&abs(p.s-centerS(d))<5.0&&(down?d>=713&&d<755:d>=650&&d<=689)?{dir:down?1:0,down,gap:down?d-716.1:686.0-d}:null;
  }
  function waitB(p){const a=bApproach(p);return !!a&&a.gap<5&&!green(p,a.dir);}
- function waitA(p){return p.r26Active&&abs(p.x)<4.7&&p.s>=240&&p.s<280&&signalState.phase!==0;}
+ function waitA(p){return branch(p)&&cos(p.a)<-.6&&abs(p.x)<4.7&&p.s>=240&&p.s<280&&signalState.phase!==0;}
  function frontA(p){
-  if(!(p.r26Active||p.r26Complete&&p.home)||Math.abs(p.x)>5||p.s<210||p.s>335||cos(p.a)>-.65)return null;
+  if(!(branch(p)||p.r26Complete&&p.home)||Math.abs(p.x)>5||p.s<210||p.s>335||cos(p.a)>-.65)return null;
   let cars=[{x:2.17,s:p.unit??106,a:PI,v:0},{x:2.15,s:passingS(p),a:PI,v:0}];
   if(typeof extraTraffic!=='undefined')cars.push(...extraTraffic.filter(c=>c.mesh.root.visible&&!c.pending));
   let nearest=null;
@@ -74,7 +89,7 @@ const loopR26=(()=>{
   return nearest;
  }
  function waitQueue(p){const f=frontA(p);return !!f&&f.gap<14&&f.v<2.0;}
- function waitTraffic(p){const q=project(p.x,p.s,true),g=trafficGap(p,q);return branch(p)&&!!g&&g.gap<14&&g.v<2;}
+ function waitTraffic(p){const q=project(p.x,p.s,true),g=trafficGap(p,q||{});return (branch(p)||-p.x>713&&-p.x<928&&sin(p.a)>.6)&&!!g&&g.gap<14&&g.v<2;}
  function routeSpeed(q){
   if(!q)return 5.2;let p=point(q.m);
   if(q.m<30||p.x<-685&&p.s<318||p.x>-42)return 3.25;
@@ -89,13 +104,38 @@ const loopR26=(()=>{
   if(waitA(p)){let gap=max(0,p.s-249);target=min(target,sqrt(3.4*gap),gap*.85);}
   const f=frontA(p);if(f){let gap=max(0,f.gap-3.5);target=min(target,f.v+gap*.54,sqrt(3.4*gap)+f.v);if(f.gap<3.7)target=0;}
   const q=project(p.x,p.s,true);
-  if(branch(p)&&q&&q.m>20&&p.s>centerS(-p.x)+9&&!p.entry&&!lotAt(p)){
+  if(!branch(p)&&-p.x>713&&-p.x<928&&sin(p.a)>.6){const g=trafficGap(p,q||{});if(g){let gap=max(0,g.gap-4);target=min(target,g.v+gap*.52,sqrt(3.2*gap)+g.v);if(g.gap<3.8)target=0;}}
+  if(branch(p)&&q&&(q.m>20||p.r27NorthTurn)&&!p.entry&&!lotAt(p)){
    target=min(target,routeSpeed(q));
    const g=trafficGap(p,q);if(g){let gap=max(0,g.gap-4);target=min(target,g.v+gap*.48,sqrt(3.2*gap)+g.v);if(g.gap<3.8)target=0;}
   }
   return target;
  }
- function control(p,c,manual){if(!assisted&&!p.home)return;let goal=capFor(p,16);if(goal<15){let z=pedal(p,{goal,steer:c.steer});c.gas=min(c.gas,z.gas);c.brake=max(c.brake,z.brake);}}
+ function control(p,c,manual){
+  if(!assisted&&!p.home)return;
+  let goal=capFor(p,16),q=project(p.x,p.s,true);
+  if(p.gear>0&&!p.turn&&!p.guided&&abs(p.x+2)<2.5&&p.s>194&&p.s<217&&cos(p.a)>.8&&(signalState.phase!==0||crossingBusy())){
+   let gap=max(0,214.3-p.s);goal=min(goal,sqrt(3.4*gap),gap*.85);
+  }
+  if(!p.home&&p.gear>0&&!p.entry&&!p.parkAssist&&!lotAt(p)&&q&&branch(p)){
+   const dir=alongReturn(p,q)?1:-1;
+   // North approach follows the same real right-turn geometry as traffic,
+   // but only when assisted driving is enabled; manual steering always wins.
+   if(dir<0&&abs(p.x+698)<7&&p.s<296&&p.s>265&&cos(p.a)<-.55)p.r27NorthTurn=true;
+   if(!manual&&!p.returning){
+    let dest;
+    if(p.r27NorthTurn){
+     let best=0,err=Infinity;for(let i=0;i<northPath.length;i++){const z=northPath[i],d=Math.hypot(z.x-p.x,z.s-p.s);if(d<err){err=d;best=i;}}
+     dest=northPoint(northPath[best].m+max(3.1,p.v*.73));goal=min(goal,2.8);
+    }else dest=laneGoal(q,dir,max(4.1,p.v*.85));
+    if(dest&&Math.hypot(dest.x-p.x,dest.s-p.s)>1.2){
+     let delta=angleDiff(Math.atan2(p.x-dest.x,dest.s-p.s),p.a);
+     c.steer=Math.atan(5.94*sin(delta)/max(2.3,Math.hypot(dest.x-p.x,dest.s-p.s)));
+    }
+   }
+  }
+  if(goal<15){let z=pedal(p,{goal,steer:c.steer});c.gas=min(c.gas,z.gas);c.brake=max(c.brake,z.brake);}
+ }
  function violation(p,prev){if(trip.mode==='demo'||trip.ended)return;
   const d=-p.x,pd=-prev.x;
   const dir=abs(p.s-centerS(d))<5&&pd<689&&d>=689?0:abs(p.s-centerS(d))<5&&pd>713&&d<=713?1:abs(p.x+698)<7&&prev.s>northLine&&p.s<=northLine?2:-1;
@@ -104,14 +144,15 @@ const loopR26=(()=>{
   if(wasRed){
    const token='B'+Math.floor(p.time/36)+':'+dir;if(trip.flags.r27Red!==token){trip.flags.r27Red=token;offense('red','丁字路口闯红灯',PRICES.penalties.red);error('丁字路口 · 红灯越线');}
   }
-  if(p.r26Active&&prev.s>246&&p.s<=246&&abs(p.x)<5&&signalState.phase===2){incident('red');error('起点十字路口 · 红灯越线');}
+  if(branch(p)&&prev.s>246&&p.s<=246&&abs(p.x)<5&&signalState.phase===2){incident('red');error('起点十字路口 · 红灯越线');}
  }
  function nav(p,make){const f=frame(p),b=spotBy(p.entry)||bayAt(p)||inLot(p),q=point(f.m+11),turn=angleDiff(q.a,f.heading);
   if(b?.r26)return navParking(p,b,make);
   if(p.hand)return make('park','手刹已拉起','按 B 松开手刹','B');if(!p.gear)return make('park','当前为 P 挡','按 P 切回前进挡','P');if(!p.engine)return make('park','发动机已关闭','按 I 点火','I');
   const bc=bApproach(p);if(bc?.dir===2){if(!green(p,2))return make('stop','B 丁字路口 · 回程来车红灯','停在停止线前 · 禁止逆行八幡','S');return make('bendR','B 丁字路口 · 右转清水寺','双向回程来车 · 禁止逆行八幡','W');}
   const prox=project(p.x,p.s,true),against=prox&&abs(angleDiff(p.a,prox.heading))>PI/2;
-  if(against)return make('straight','双向路 · 前往 B 丁字路口','请靠左行驶 · B 右转清水寺','W',stage(p));
+  if(p.r27NorthTurn)return make('bendR','B 丁字路口 · 右转清水寺','绿灯通行 · 靠左驶上原清水寺短段','W',stage(p));
+  if(against){const z=laneGoal(prox,-1,18),a=angleDiff(z.a,p.a);return make(abs(a)>.20?(a>0?'bendL':'bendR'):'straight','直行去清水寺 · '+stage(p),'靠左 · B 右转 · 剩余 '+metres(prox.m),'W',stage(p));}
   if(waitA(p))return make('stop','A 十字路口 · 红灯停车','绿灯直行到原起点','S');if(waitQueue(p))return make('stop','A 十字路口 · 跟车等候','与前车保持距离','S');
   return make(abs(turn)>.24?(turn>0?'bendL':'bendR'):'straight',p.s<280&&abs(p.x)<8?'A 十字路口 · 即将完成环线':'沿蓝色新回程 · '+stage(p),(p.home?'按住 W · 可接管':'T 启用返程引导')+' · 剩余 '+metres(f.left),p.home?'W':'T',stage(p));
  }
@@ -128,7 +169,12 @@ const loopR26=(()=>{
   // Flat, visibly T-shaped junction pad and three continuous approaches.
   grid(base,laneMat,28,8,(u,v)=>{let x=mix(-716,-684,u),s=mix(265.1,275.5,v);return [x,gradeY(-x)+.041,-s];});
   grid(base,laneMat,12,16,(u,v)=>{let x=mix(-707,-693,u),s=mix(270,291,v);return [x,gradeY(-x)+.041,-s];});
-  strip(base,[leftEdge,rightEdge],0,length,laneMat,.032);
+  for(let m=12;m<length-37;m+=36)strip(base,[leftEdge,rightEdge],m,min(m+36,length-37),laneMat,.112);
+  strip(base,[leftEdge,rightEdge],0,12,laneMat,.042);
+  strip(base,[leftEdge,rightEdge],length-37,length,laneMat,.012);
+  for(let m=24;m<length-26;m+=5)strip(base,[1.99,2.11],m,min(length-26,m+2.6),signalWhite,.126);
+  for(const edge of [leftEdge+.16,rightEdge-.16])strip(base,[edge-.045,edge+.045],20,length-26,signalWhite,.125);
+  for(let m=24;m<length-26;m+=9)strip(base,[-.09,.09],m,min(length-26,m+4),unlit(0x62b3d2),.130);
   strip(base,[-23,leftEdge],15,length-44,greenGround,-.12);strip(base,[rightEdge,24],15,length-44,greenGround,-.12);
   bake(base);
  }
@@ -165,12 +211,9 @@ const loopR26=(()=>{
   sign(hardware,{x:-915,s:hillS(915),a:bearing(915)+PI},'帰路　二年坂　三年坂',1);
  }
  function createZone(z){let g=group(),{lo,hi}=z;
-  strip(g,[leftEdge,rightEdge],lo,hi,laneMat,.044);
+  // Road and continuous markings are built atomically in createBase().
   // White center divider on the real lane boundary, two solid edge
   // lines. Blue guidance is an additional short dashed left-lane cue.
-  for(let k=max(lo,22);k<hi;k+=5)strip(g,[1.99,2.11],k,min(hi,k+2.6),signalWhite,.062);
-  for(const edge of [leftEdge+.16,rightEdge-.16])strip(g,[edge-.045,edge+.045],max(lo,20),hi,signalWhite,.061);
-  for(let k=max(lo,23);k<hi;k+=9)strip(g,[-.08,.08],k,min(hi,k+4),unlit(0x62b3d2),.067);
   for(let side of [-1,1]){
    for(let k=lo;k<hi;k+=5){let end=min(hi,k+5),p=point((k+end)/2);if(side<0&&ids.some(id=>abs(p.x+sites[id])<20&&abs(p.s-siteS(id))<2))continue;
      // no curb/surface obstruction at shared T and A.
@@ -179,12 +222,13 @@ const loopR26=(()=>{
     }
    if(lo>20)strip(g,side<0?[leftEdge-10,leftEdge-1.35]:[rightEdge+1.35,rightEdge+10],lo,hi,greenGround,-.08);
   }
-  for(let t=max(lo+6,23);t<hi-2;t+=15){let p=point(t);if(p.s<267&&abs(p.x)<9)continue;let o=group(g,p.x,gradeY(-p.x)+.064,-p.s,p.a);floor(o,unlit(0xb3dce8),0,.003,.4,.18,1.65);for(let side of [-1,1]){let q=floor(o,unlit(0xb3dce8),side*.24,.004,-.36,.15,.80);q.rotation.y=side*.6;}
-   let ox=p.x+laneSeparation*cos(p.a),os=p.s+laneSeparation*sin(p.a),reverseArrow=group(g,ox,gradeY(-ox)+.064,-os,p.a+PI);floor(reverseArrow,signalWhite,0,.004,.35,.14,1.45);for(let side of [-1,1]){let z=floor(reverseArrow,signalWhite,side*.22,.006,-.33,.14,.72);z.rotation.y=side*.6;}
+  for(let t=max(lo+6,23);t<hi-2;t+=15){let p=point(t);if(p.s<267&&abs(p.x)<9)continue;let o=group(g,p.x,gradeY(-p.x)+.132,-p.s,p.a);floor(o,unlit(0xb3dce8),0,.003,.4,.18,1.65);for(let side of [-1,1]){let q=floor(o,unlit(0xb3dce8),side*.24,.004,-.36,.15,.80);q.rotation.y=side*.6;}
+   let ox=p.x+laneSeparation*cos(p.a),os=p.s+laneSeparation*sin(p.a),reverseArrow=group(g,ox,gradeY(-ox)+.132,-os,p.a+PI);floor(reverseArrow,signalWhite,0,.004,.35,.14,1.45);for(let side of [-1,1]){let z=floor(reverseArrow,signalWhite,side*.22,.006,-.33,.14,.72);z.rotation.y=side*.6;}
    if(t>17&&Math.floor(t/15)%3===0){let x=p.x+8.3*cos(p.a),s=p.s+8.3*sin(p.a);lamp(g,x,gradeY(-x),-s,2.6,false);nightR19.register(x,gradeY(-x)+.04,-s,4.8,4.4,0,0);}
   }
   if(lo<36)sign(g,point(25),'二年坂　三年坂　帰路');
-  if(lo>length-120&&lo<length-75)sign(g,point(lo+12),'起点交差点　直進');
+  if(lo>length-120&&lo<length-75){sign(g,point(lo+12),'起点交差点　直進');const q=point(lo+12);sign(g,{...q,a:q.a+PI},'三年坂　二年坂　清水寺',-1);}
+  if(lo<length-45&&lo>40&&abs(angleDiff(point(lo+30).a,point(lo).a))>.10){sign(g,point(lo+2),'徐行　カーブ');sign(g,{...point(lo+30),a:point(lo+30).a+PI},'徐行　カーブ',-1);}
   if(Math.floor(lo/36)%4===2&&lo>70&&lo<length-120)sign(g,point(lo+12),stage({x:point(lo+12).x,s:point(lo+12).s}));
   bake(g);nodes.set(z,g);
  }
@@ -199,13 +243,15 @@ const loopR26=(()=>{
  function pushNorth(x,s){let last=northPath.at(-1);northPath.push({x,s,m:last?last.m+Math.hypot(x-last.x,s-last.s):0});}
  pushNorth(n0.x,n0.s);
  for(let j=1;j<=60;j++){let t=j/60,u=1-t;pushNorth(u*u*u*n0.x+3*u*u*t*(-697.9)+3*u*t*t*(-706)+t*t*t*(-716),u*u*u*n0.s+3*u*u*t*276+3*u*t*t*lineS(716)+t*t*t*lineS(716));}
- for(let d=716.5;d<850;d+=.5)pushNorth(-d,lineS(d));
+ for(let d=716.5;d<922;d+=.5)pushNorth(-d,lineS(d));
+ // Clear the through lane at the summit rather than stopping at d=850.
+ for(let d=922;d<=940;d+=.5)pushNorth(-d,272+7*ease((d-922)/18));
  function northPoint(m){let i=1;while(i<northPath.length-1&&northPath[i].m<m)i++;let a=northPath[i-1],b=northPath[i],t=sat((m-a.m)/(b.m-a.m||1));return {x:mix(a.x,b.x,t),s:mix(a.s,b.s,t),a:Math.atan2(a.x-b.x,b.s-a.s)};}
  function createCar(dir){let mesh=dir>0?buildKyotoTaxi():buildKeiTruck(),kind=dir>0?'taxi':'truck';trafficArt.registerHill(mesh);return {mesh,kind,dir,m:dir>0?115:length-65,v:dir>0?6.5:6.4,pending:false,signalSide:0,serial:1,commitNorth:false,turned:false,met:false,phase:'lane'};}
  function trafficCars(){return cars.filter(c=>!c.pending&&c.mesh.root.visible);}
  function trafficGap(p,q){
   if(!q)return null;let best=null;
-  for(const c of cars){if(c.pending||c.phase!=='lane')continue;let dx=c.x-p.x,ds=c.s-p.s,along=ds*cos(p.a)-dx*sin(p.a),lat=dx*cos(p.a)+ds*sin(p.a);
+  for(const c of cars){if(c.pending||!['lane','turn','leaveA'].includes(c.phase))continue;let dx=c.x-p.x,ds=c.s-p.s,along=ds*cos(p.a)-dx*sin(p.a),lat=dx*cos(p.a)+ds*sin(p.a);
    if(along>0&&along<42&&abs(lat)<2.05){let gap=along-2.5-c.mesh.halfL,v=abs(angleDiff(c.a,p.a))<.8?c.v:0;if(!best||gap<best.gap)best={gap,v};}
   }
   return best;
@@ -215,13 +261,14 @@ const loopR26=(()=>{
   if(!spawned&&p.go&&(branch(p)||trip.leg===1&&-p.x>700&&-p.x<758&&sin(p.a)<-.5)){
    spawned=true;
    for(let dir of [1,-1]){let idx=dir>0?0:1,c=cars[idx];if(!c){c=createCar(dir);cars[idx]=c;}else Object.assign(c,{dir,m:dir>0?115:length-65,v:6.2,pending:false,signalSide:0,phase:'lane',commitNorth:false,turned:false,met:false,stopped:false});
+    if(dir<0&&branch(p)&&!alongReturn(p,project(p.x,p.s))){const f=project(p.x,p.s);c.m=max(northM+30,f.m-75);}
     Object.assign(c,npcPose(c.m,c.dir));if(dir>0){c.pending=true;c.phase='spawn';c.mesh.root.visible=false;}else trafficStats.spawned++;
    }
   }
   for(const c of cars){
    if(c.pending&&c.phase==='spawn'&&branch(p)){
     const f=project(p.x,p.s,true);
-    if(f&&f.m<length-130){const m=f.m+65,pt=npcPose(m,1);
+    if(f&&(alongReturn(p,f)?f.m<length-130:f.m>110)){const m=alongReturn(p,f)?f.m+65:f.m-65,pt=npcPose(m,1);
      // Start around the next bend only when the driver has entered. The
      // car is then a real visible leader, not always far out of view.
      if(Math.hypot(p.x-pt.x,p.s-pt.s)>46){Object.assign(c,pt,{m,v:5.5,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0});trafficStats.spawned++;}
@@ -252,8 +299,9 @@ const loopR26=(()=>{
     // invades the lane; normal opposing lanes give ~2m clearance.
     let dx=p.x-c.x,ds=p.s-c.s,along=ds*cos(c.a)-dx*sin(c.a),lat=dx*cos(c.a)+ds*sin(c.a);
     if(along>0&&along<35&&abs(lat)<2.2)want=min(want,max(0,(along-8)*.7),sqrt(3.2*max(0,along-8)));
-    if(c.dir<0&&abs(along)<9&&abs(lat)>2){trafficStats.minClearance=min(trafficStats.minClearance,abs(lat)-(.98+c.mesh.halfW));}
-    if(c.dir<0&&!c.met&&along<-4&&Math.hypot(dx,ds)<19){c.met=true;trafficStats.passed++;}
+    const opposing=abs(angleDiff(p.a,c.a))>2.60&&abs(lat)<8;
+    if(opposing&&abs(along)<9&&abs(lat)>2){trafficStats.minClearance=min(trafficStats.minClearance,abs(lat)-(.98+c.mesh.halfW));}
+    if(opposing&&!c.met&&along<-4&&Math.hypot(dx,ds)<19){c.met=true;trafficStats.passed++;}
     c.v=toward(c.v,want,dt*(want<c.v?4.5:1.8));
     next=sat(c.m+c.dir*c.v*dt,c.dir<0?northM:0,length);
     q=npcPose(next,c.dir);c.m=next;
@@ -284,7 +332,7 @@ const loopR26=(()=>{
   for(let [id,g] of lots){let b=spotBy(id);g.visible=Math.hypot(p.x-b.x,p.s-b.s)<107;}
  }
  function overview(){
-  return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 丁字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 丁字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">← 新回程，回到 A</text><text x="300" y="180">八幡→B 单行</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙去程 · 蓝回程 · 非比例路线示意。第27轮修正 · 新回程双向。</small>';
+  return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 丁字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 丁字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="300" y="180">八幡→B 单行</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,nav,update,overview,green,aspect,bApproach,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
+ return {nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,nav,update,overview,green,aspect,bApproach,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
 })();

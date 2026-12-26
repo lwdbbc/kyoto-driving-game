@@ -265,7 +265,7 @@ function navigate(p) {
       p.gear === 0 ? '按 I 点火' : '先按 P 驻车',
       p.gear === 0 ? 'I' : 'P',
     );
-  if(p.r26Active||loopR26.branch(p))return loopR26.nav(p,make);
+  if(loopR26.branch(p))return loopR26.nav(p,make);
   if(p.r26Complete&&abs(p.x)<6&&p.s>207&&p.s<240&&!local)return make('done','✓ 已返回起点十字路口','可继续到鸭川或查看行程','J','A · 环线终点');
   const bc=loopR26.bApproach(p);if(bc&&!local){if(!loopR26.green(p,bc.dir))return make('stop',loopR26.aspect(p,bc.dir)===1?'B 丁字路口 · 黄灯减速':'B 丁字路口 · 红灯停车','停在停止线前，等待绿灯','S');return make(bc.down?'bendL':'straight',bc.down?'B 丁字路口 · 左转进入新回程':'B 丁字路口 · 直行清水寺',bc.down?(p.home?'按住 W · 注意转弯':'按 T 启用返程引导'):'单行道 · 绿灯通行',bc.down&&!p.home?'T':'W');}
   const meet=hillMeetR24.cue(p);
@@ -371,11 +371,11 @@ function navigate(p) {
     );
   }
   if (!p.turn || d < 11) {
-    if (p.x > 6 || p.s > 235 || (p.s > 228 && d < 3 && p.a < 0.28))
+    if (p.x > 6)
       return make(
         'stop',
-        '前方道路不通 · 请掉头',
-        stopped ? '已错过左转口 · 请掉头或倒车返回路口向西' : '前方已封路 · 按 S 停稳后掉头返回',
+        '东侧道路不通 · 请掉头',
+        '左转或直行均可到清水寺',
         stopped ? 'R' : 'S',
       );
     if (p.s >= 216.95 && p.s < 224 && signalState.phase !== 0 && d < 5)
@@ -389,7 +389,7 @@ function navigate(p) {
         'stop',
         signalState.phase === 1 ? '黄灯减速' : signalState.walk ? '红灯 · 让行人先过' : '红灯停车',
         stopped
-          ? wait + ' · 绿灯后左转'
+          ? wait + ' · 绿灯后可左转或直行'
           : front
             ? '按 S 刹车 · 前车相距 ' + metres(max(0, gap))
             : '按 S 减速 · 距停车线 ' + metres(line),
@@ -403,15 +403,15 @@ function navigate(p) {
         p.guided ? '按住 W · D 接管转向' : '松开转向键 · 沿左侧车道前进',
         'W',
       );
-    if (assisted && turnWindow(p)) return make('left', '绿灯 · 左转', '轻按 A 接入左转，再按住 W', 'A');
+    if (assisted && turnWindow(p)) return make('straight', '绿灯 · 左转或直行均可到清水寺', '按 A 左转经祇园，或按 W 直行经三年坂', 'W');
     if (stopped && p.s < 217.5 && p.s > 160)
-      return make('straight', '直行至路口', '按 W 前进 · ' + metres(f.turn) + ' 后左转', 'W');
+      return make('straight', '直行至路口', '按 W 前进 · ' + metres(f.turn) + ' 后路口可左转或直行', 'W');
     if (p.s > 217.5 && p.s < 235)
       return make(
-        'left',
-        p.s < 221 ? '准备左转' : '向左转弯',
-        p.s < 221 ? '松开油门 · 低速入弯' : '轻按 A 左转 · 靠左通行',
-        p.s < 221 ? '' : 'A',
+        'straight',
+        '左转或直行 · 两条路线到清水寺',
+        'A 左转经祇园 · W 直行经三年坂',
+        'W',
       );
     if (p.s < 22)
       return make(

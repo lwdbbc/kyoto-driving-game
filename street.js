@@ -225,12 +225,12 @@ function street(x, z, len, cross = false) {
       if(pilot)gionPilot.registerRoad(m,full);
       return m;
     }
-    roadPiece(b,low,lo);roadPiece(b,hi,high);
+    roadPiece(b,max(low,-269),lo);roadPiece(b,hi,high);
     const pilotBase=group(scene,x,0,z);
     roadPiece(pilotBase,lo,hi,true);
   }else floor(b,roadMat,0,cross ? -0.004:0,0,9.6,len);
   for (let i = -len / 2 + 3; i < len / 2; i += 6) {
-    if ((abs(i) < 13 && cross) || (!cross && abs(z + i + 232) < 13)) continue;
+    if ((abs(i) < 13 && cross) || (!cross && (abs(z + i + 232) < 13||z+i<-267))) continue;
     floor(b, yellowStripe, 0, 0.008, i, 0.125, 3.5);
     // 日本道路中央黄色实/虚线间的反光琥珀色猫眼道钉（道路鋲）
     if (i % 12 === 3 || i % 12 === -3 || abs(i % 12) < 1.5) {
@@ -244,6 +244,10 @@ function street(x, z, len, cross = false) {
       let start = p[j],
         end = p[j + 1];
       if (!cross && d < 0 && j === 2) end = -z - 27;
+      if(!cross&&j===0)start=max(start,-269-z);
+      if(!cross&&d<0&&j===0)start=max(start,-258-z);
+      // The north arm turns west before s=286; leave its west curb open.
+      if(!cross&&j===0&&end<=start)continue;
       let len2 = end - start,
         m = (start + end) / 2;
       if (cross && d < 0 && end < 0) {
@@ -953,6 +957,7 @@ for (let side of [-1, 1]) {
     for (let j = 0; j < (part ? 9 : 8); j++) {
       let b = group(),
         w = part ? 8.4 : 7.52;
+      if(part&&side<0&&s>254&&s<303){scene.remove(b);s+=w+.27;continue;}
       shop(b, side * 8.34, -s - w / 2, (-side * PI) / 2, w, (j * 3 + (side > 0 ? 1 : 4)) % businesses.length, part === 0);
       segment(b, side * 8.34, -s, 104);
       s += w + 0.27;
@@ -981,7 +986,7 @@ for (let side of [-1, 1]) {
 }
 const props = group();
 for (let d of [-1, 1]) {
-  for (let s of [166, 188, 211, 250, 277]) {
+  for (let s of [166, 188, 211, 250]) {
     let b = group();
     const h=rand(5.7,8);
     tree(b,d*6.33,-s,h,0.16,s>242);
@@ -998,6 +1003,7 @@ for (let d of [-1, 1]) {
   for (let j = 0; j < 7; j++) {
     let x = d * 7.19,
       s = 158 + j * 25;
+    if(d<0&&s>257&&s<310)continue;
     rod(props, 0x797975, [x, 0.14, -s], [x, 9, -s], 0.151, 0.094);
     for (let y of [7, 8.23]) box(props, 0x534d43, x, y, -s, 2.38, 0.11, 0.13);
     if(context)streetAtmosR15.decoratePole(props,x,s,j,d);
@@ -1060,7 +1066,7 @@ function streetAndon(g, x, z) {
   if(Math.abs(x)<10)nightR19.register(x-Math.sign(x)*1.6,.027,z,3.0,4.8);
   else nightR19.register(x,.027,z+Math.sign(-232-z)*2.0,4.8,3.5);
 }
-for (let s of [170, 194, 216, 250, 274]) {
+for (let s of [170, 194, 216, 250]) {
   streetAndon(props, -5.85, -s);
   streetAndon(props, 5.85, -s);
 }
@@ -1090,7 +1096,7 @@ function avenueLamp(g, x, z, dirX) {
   nightR19.register(x+dirX*2.45,.026,z,5.1,10.5);
 }
 for (let s of [174, 206, 258, 290]) {
-  avenueLamp(props, -5.05, -s, 1);
+  if(s<270)avenueLamp(props, -5.05, -s, 1);
   avenueLamp(props, 5.05, -s, -1);
 }
 // 人行道与桥面边沿散落的轻盈京都花瓣与秋叶细节（静态合批零开销）
@@ -1123,7 +1129,7 @@ function board(x, z, ry, txt) {
   plane(b, label(txt, '#215580', '#f2f3e7', 448, 160, 54, 'sans-serif'), 0, 3.3, 0.059, 2.68, 0.96);
 }
 board(-5.75, -28, 0.19, '四条　大橋');
-board(-5.64, -203, 0.13, '←　東 山');
+board(-5.64, -203, 0.13, '← 東山　↑ 清水寺');
 board(-89, -226, PI / 2, '東 山　↑');
 // 四条路口前方高架悬臂式日本蓝色指路龙门牌（不阻挡行车视线，一眼正宗日本街景）
 {
@@ -1134,7 +1140,7 @@ board(-89, -226, PI / 2, '東 山　↑');
   box(g, 0xe8ece6, 3.15, 5.45, 0.04, 3.1, 1.32, 0.09);
   plane(g, label('← 河原町・東山   |   ↑ 祇園・清水寺', '#174f82', '#ffffff', 640, 240, 40, 'sans-serif'), 3.15, 5.45, 0.095, 2.98, 1.2);
 }
-// 规定路线外全部 3 处断头路警示体系：黄黑条纹路障 + 反光警示锥 + 红色「前方道路不通」牌 + 蓝底「请掉头」标志
+// 保留未开放的东侧、南端断头路警示体系：黄黑条纹路障 + 反光警示锥 + 红色「前方道路不通」牌 + 蓝底「请掉头」标志
 const deadEndMat = ink(
   canvas(512, 224, (a, w, h) => {
     a.fillStyle = '#c82a22';
@@ -1245,9 +1251,9 @@ function roadsideUTurnSign(x, z, ry) {
   box(g, 0xf2f0e8, 0, 2.02, 0, 0.92, 0.92, 0.08);
   plane(g, uTurnMat, 0, 2.02, 0.05, 0.85, 0.85);
 }
-// 1) 东岸街口继续直行向北（s=264 断头）：s=246 入口预告掉头牌 + s=265.5 左车道实体路障与高架牌（保留 x=+2.15 对向巴士通行不穿模）
-roadsideUTurnSign(-5.35, -246.5, 0.16);
-roadClosedGate(-2.25, -265.6, 0, 4.1, true);
+// 1) 东岸街口北向正式开放，旧横栏和断头提示移除。
+// R27C: north is an open, legal second route to Kiyomizu.
+board(-5.8, -247, 0, '↑ 三年坂・清水寺');
 // 2) 东岸街口误右转向东（x=+45 断头）：x=+15 入口预告掉头牌 + x=+49.2 全宽双车道实体路障（避开 x=46 东行车流折返点不穿模）
 roadsideUTurnSign(14.5, -226.4, -PI / 2 + 0.15);
 roadClosedGate(49.2, -232, -PI / 2, 8.6, false);

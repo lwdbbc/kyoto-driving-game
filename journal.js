@@ -94,6 +94,17 @@ function loadTrip(data) {
     }else if(state.home){state.home=false;state.hi=0;}
     trip.r27bVersion=1;
   }
+  if(!trip.r27cVersion){
+    // Never reset the itinerary or album. Only rescue genuinely stranded
+    // old-save positions on the previously obstructed branch.
+    const q=loopR26.project(state.x,state.s,true);
+    if(q&&q.off<12&&state.s>242&&!roadFits(state)){
+      const f=loopR26.frame(state),pt=f.trace.points[Math.max(0,Math.min(f.index,f.trace.points.length-1))];
+      const test={x:pt.x,s:pt.s,a:f.heading};
+      if(roadFits(test)){Object.assign(state,{...test,v:0,gas:0,brake:0,steer:0,returning:false,contact:false,blockTime:0,stuckReady:false,home:false,entry:'',parkAssist:false,safeRoad:[]});trip.active=null;trip.latch=null;}
+    }
+    trip.r27cVersion=1;
+  }
   modeChoice = trip.mode;
   el('mode').value = modeChoice;
   if (typeof syncDifficultyUI === 'function') syncDifficultyUI();

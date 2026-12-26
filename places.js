@@ -83,7 +83,7 @@ let trip;
 function newTrip(mode = 'standard') {
   return {
     mode,
-    r26Version:1,r27Version:1,r27bVersion:1,
+    r26Version:1,r27Version:1,r27bVersion:1,r27cVersion:1,
     visited: [],
     stops: [],
     latch: null,

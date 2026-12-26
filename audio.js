@@ -57,6 +57,7 @@ function shouldPlayBgm() {
 
 function stopAllAudioNow() {
   window.r40PoliceAudio?.stop(true);
+  window.r42DrivingAudio?.stop(true);
   if(typeof streetSoundR16!=='undefined')streetSoundR16.suspend();
   clearFadeTimer();
   if (bgmAudio) {
@@ -599,6 +600,9 @@ function soundMix(state, paused, external = false, at) {
     : [0, 0, 0];
   const sport=typeof r39Sport!=='undefined'&&r39Sport.active(state);
   if(sport&&moving){gains[0]*=1.25;gains[1]*=1.32;gains[2]*=1.45;}
+  // If WebAudio graph cannot be constructed, retain the old gentle engine.
+  // Turning vehicle SFX off deliberately also mutes the legacy oscillator bus.
+  if(window.r42DrivingAudio?.tick(state,paused,external,at))gains=[0,0,0];
   master.gain.setTargetAtTime(muted || paused || document.hidden ? 0 : external ? 0.92 : 0.84, now, 0.03);
   for (let i = 0; i < voices.length; i++) {
     let o = voices[i];

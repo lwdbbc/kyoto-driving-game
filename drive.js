@@ -177,6 +177,7 @@ function syncModels(dt) {
   moveCar(opposite, p.passSpeed ?? 8.62, 0, p.passSpeed < 6, 0, dt);
   wheel.rotation.z = p.steer * 2.68;
   playerVisualPoseR37(player,p,dt);
+  r41RoadFeedback.step(p,dt);
 }
 function driveAI(dt) {
   let p = state;
@@ -706,6 +707,7 @@ function updateHUD() {
     trip.visited.length,
     speedLimit(p),
     Math.round(r39Sport.rpm(p)/100), r39Sport.label(p),
+    Math.round(p.gas*10), Math.round(p.brake*10),
   ].join(',');
   if (sig !== lastDash) {
     paintInstruments(p.v, p.gear, tick, s, p.turn);
@@ -760,7 +762,7 @@ function render(audioTime) {
   loopR26.update(p);
   updatePatrol(p);
   r35Enforcement.renderSupport(p);
-  r40PoliceVisual.update(p,external,reversing);const r40RearView=r40PoliceVisual.rearMirrorActive();
+  r40PoliceVisual.update(p,external,reversing);r41RoadFeedback.render(p);const r40RearView=r40PoliceVisual.rearMirrorActive();
 
   player.cloak.visible = external;
   cockpit.visible = true;

@@ -25,7 +25,7 @@ data['photo-catalog-r20.js']=catalog.encode('utf-8')
 index=(src/'index.html').read_bytes()
 h=hashlib.sha256(index)
 for name,b in sorted(data.items()):h.update(name.encode()+b'\0'+hashlib.sha256(b).digest())
-release='r40-'+h.hexdigest()[:16]
+release='r41-'+h.hexdigest()[:16]
 folder=out/'_releases'/release;folder.mkdir(parents=True,exist_ok=True)
 manifest={}
 for name,b in data.items():

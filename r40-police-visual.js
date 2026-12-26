@@ -282,5 +282,5 @@ const r40PoliceVisual=(()=>{
   // the right-wing mirror still receives one. No additional render pass.
   const preferCenter=(frame,cadence)=>Math.floor(frame/Math.max(1,cadence))%4!==3;
   const stats=()=>({...metrics,sources:metrics.sources.map(o=>({...o}))});
-  return {update,ownsBeacons,rearMirrorActive,preferCenter,refreshExterior,drawExterior,stats};
+  return {update,ownsBeacons,rearMirrorActive,preferCenter,refreshExterior,drawExterior,roadHeight:height,stats};
 })();

@@ -440,7 +440,16 @@ function ruleStep(p, dt, prev) {
   const parkInfo = kmh < 0.35 ? illegalParkingInfo(p, lot) : null;
 
   // 状态 A：已被警车物理封堵在车前（锁车截停），等待车前执法动画与取证抓拍后展示罚款与拘留画面
-  if(r35Enforcement.policeStep(p,dt)) {
+  if(trip.mode==='free'){
+    // Free sightseeing records genuine traffic/parking incidents but never
+    // initiates an arrest, impound, or physical pursuit.
+    r35Enforcement.policeStep(p,dt);
+    if(impoundScene.active)resetImpoundScene();
+    f.wanted=false;f.trapped=false;f.policeDispatched=false;f.enforcingStarted=false;
+    if(parkInfo){f.parking=(f.parking||0)+dt;
+      if(f.parking>=grace&&!f.parkingLock){f.parkingLock=true;offense(parkInfo.code,parkInfo.title,PRICES.penalties[parkInfo.code]||500);flash('⚠ 禁停区，请驶离',2.6);}
+    }else if(kmh>1.2){f.parking=0;f.parkingLock=false;f.anchor=null;}
+  } else if(r35Enforcement.policeStep(p,dt)) {
     // Moving-traffic enforcement owns its own physical patrol scene.
   } else if (f.trapped && !f.impounded) {
     f.trappedElapsed = (f.trappedElapsed || 0) + dt;
@@ -565,17 +574,11 @@ function ruleStep(p, dt, prev) {
       f.enforcingStarted = false;
       f.enforceElapsed = 0;
       f.parking = 0;
-      f.wanted = true;
-      const x=r35Enforcement.pursuitStats();x.cases=(x.cases||0)+1;x.refusals=(x.refusals||0)+1;
-      offense('refusal','未配合停车检查',1500);r35Enforcement.updateLevel();
       f.escapeCount = 0;
       f.countedCurrentEvade = false;
       f.wantedStopSec = 0;
       f.wantedLot = null;
-      if (typeof startSlowPoliceTail === 'function') startSlowPoliceTail(p);
-      if (typeof playPoliceSiren === 'function') playPoliceSiren(2, 1);
-      flash('🚨 警车在后方', 2.5);
-      updateImpoundBanner(0, maxImpound, '', 'tail');
+      r35Enforcement.parkingPursuit(p);
     } else if (parkInfo) {
       f.parking = (f.parking || 0) + dt;
       f.parkReason = parkInfo;

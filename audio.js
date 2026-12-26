@@ -56,6 +56,7 @@ function shouldPlayBgm() {
 }
 
 function stopAllAudioNow() {
+  window.r40PoliceAudio?.stop(true);
   if(typeof streetSoundR16!=='undefined')streetSoundR16.suspend();
   clearFadeTimer();
   if (bgmAudio) {
@@ -384,44 +385,192 @@ function playCarHorn() {
     }
   } catch {}
 }
-// 日本京都府警巡逻车双音警示警笛（柔和双音ピーポー，支持随距离音量衰减，服从静音与切后台立即停播）
-function playPoliceSiren(cycles = 1, volumeScale = 1) {
-  if (muted || document.hidden) return;
-  const vol = sat(volumeScale, 0, 1);
-  if (vol < 0.04) return;
-  audioStart();
-  if (!ac) return;
-  try {
-    if (ac.state !== 'running') ac.resume();
-    const t0 = ac.currentTime + 0.01;
-    const n = max(1, min(3, cycles));
-    const peak = 0.088 * vol;
-    const hold = 0.08 * vol;
-    for (let i = 0; i < n; i++) {
-      const base = t0 + i * 0.92;
-      for (let [off, hz, dur] of [
-        [0, 920, 0.4],
-        [0.44, 690, 0.42],
-      ]) {
-        const osc = ac.createOscillator();
-        const lp = ac.createBiquadFilter();
-        const g = ac.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(hz, base + off);
-        lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(1250 + 550 * vol, base + off);
-        g.gain.setValueAtTime(0.0001, base + off);
-        g.gain.linearRampToValueAtTime(peak, base + off + 0.04);
-        g.gain.setValueAtTime(hold, base + off + dur - 0.06);
-        g.gain.exponentialRampToValueAtTime(0.0001, base + off + dur);
-        osc.connect(lp);
-        lp.connect(g);
-        g.connect(master || ac.destination);
-        osc.start(base + off);
-        osc.stop(base + off + dur + 0.03);
-      }
+// R40 original continuous two-tone game SFX. The audible sources are
+// live vehicle poses, never a static warning timer. This bus is independent
+// of HTMLAudio music; it caps itself rather than ducking the soundtrack.
+const r40PoliceAudio=(()=>{
+  const KEY='kyotoPoliceSirenR40',MAX_GAIN=.15;
+  let enabled=true,ctx=null,bus=null,analyser=null,buffer=null,busMuted=false;
+  let channels=new Map(),lastMix=[],lastWhy='idle';
+  try{enabled=localStorage.getItem(KEY)!=='off';}catch{}
+  const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+  const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+  const now=()=>ctx?.currentTime||0;
+  function meter(){
+    if(!analyser||!buffer)return 0;
+    analyser.getFloatTimeDomainData(buffer);
+    return Math.sqrt(buffer.reduce((sum,x)=>sum+x*x,0)/buffer.length);
+  }
+  function disconnect(v){
+    if(!v)return;
+    for(const node of [v.lfo,v.depth,v.tone,v.filter,v.gain,v.pan]){
+      try{node?.disconnect();}catch{}
     }
-  } catch {}
+  }
+  function closeVoice(v,hard=false){
+    if(!v)return;
+    const t=v.ctx.currentTime,immediate=hard||v.ctx.state!=='running';
+    try{
+      v.gain.gain.cancelScheduledValues(t);
+      if(immediate)v.gain.gain.setValueAtTime(0,t);
+      else v.gain.gain.setTargetAtTime(0,t,.018);
+      // Stop both oscillators; a later case gets a new independent voice.
+      // A suspended context is disconnected now, so no old pulse can resume.
+      v.tone.stop(t+(immediate?0:.09));v.lfo.stop(t+(immediate?0:.09));
+    }catch{}
+    if(immediate)disconnect(v);
+  }
+  function stop(hard=false,why='stop'){
+    for(const v of channels.values())closeVoice(v,hard);
+    channels.clear();lastMix=[];lastWhy=why;
+    if(hard&&bus){try{bus.gain.cancelScheduledValues(0);bus.gain.value=0;busMuted=true;}catch{}}
+  }
+  function ensure(){
+    if(!ac||!master||ac.state!=='running')return false;
+    if(ctx===ac&&bus)return true;
+    stop(true,'context-change');
+    try{bus?.disconnect();analyser?.disconnect();}catch{}
+    ctx=ac;bus=ctx.createGain();bus.gain.value=1;busMuted=false;
+    // Analyser is one inexpensive pass-through node; its measured signal
+    // is useful for the browser test and no extra playback is added.
+    analyser=ctx.createAnalyser();analyser.fftSize=512;
+    buffer=new Float32Array(analyser.fftSize);
+    bus.connect(analyser);analyser.connect(master);return true;
+  }
+  function createVoice(id){
+    const v={ctx,id};
+    v.tone=ctx.createOscillator();v.tone.type='triangle';
+    v.tone.frequency.value=id==='primary'?805:773;
+    v.lfo=ctx.createOscillator();v.lfo.frequency.value=id==='primary'?1.06:1.18;
+    // Soft, two-tone alternating siren instead of hard frequency clicks.
+    // Odd harmonics flatten each half-cycle while keeping the transitions
+    // phase-continuous. Secondary vehicle is slightly different in pitch.
+    try{
+      v.lfo.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(6),new Float32Array([0,1,0,.29,0,.12])));
+    }catch{v.lfo.type='sine';}
+    v.depth=ctx.createGain();v.depth.gain.value=id==='primary'?112:105;
+    v.lfo.connect(v.depth);v.depth.connect(v.tone.frequency);
+    v.filter=ctx.createBiquadFilter();v.filter.type='lowpass';v.filter.Q.value=.52;v.filter.frequency.value=1250;
+    v.gain=ctx.createGain();v.gain.gain.value=0;
+    v.tone.connect(v.filter);v.filter.connect(v.gain);
+    if(typeof ctx.createStereoPanner==='function'){
+      v.pan=ctx.createStereoPanner();v.pan.pan.value=0;v.gain.connect(v.pan);v.pan.connect(bus);
+    }else v.gain.connect(bus);
+    v.tone.onended=()=>disconnect(v);
+    v.tone.start();v.lfo.start();v.last=-Infinity;v.target=0;v.cutoff=1250;v.panning=0;
+    channels.set(id,v);return v;
+  }
+  function primaryPose(c){
+    if(typeof impoundScene==='undefined'||!impoundScene.active)return null;
+    if(c&&!c.done&&!['search','review','intercept','released','detained','evaded'].includes(c.stage)){
+      if(c.spawned!==false&&impoundScene.phase!=='evaded')return impoundScene;
+      return null;
+    }
+    // Keep older parking-police movement sound, but never officer walk or
+    // stationary inspection. Its historical phase names are independent.
+    if(['approaching','tailing','re_pursuit','ambush_approach'].includes(impoundScene.phase))return impoundScene;
+    return null;
+  }
+  function activePoses(p){
+    const f=trip?.flags||{},c=f.r35Case,poses=[];
+    // A physical review, completed case, or locked player is silent even
+    // if a second patrol mesh has not yet been hidden in the same frame.
+    if(f.trapped||f.impounded||c&&!c.done&&['review','intercept','detained'].includes(c.stage))return poses;
+    const first=primaryPose(c);
+    if(first)poses.push(['primary',first]);
+    if(c&&!c.done&&typeof window.r40SupportPolicePose==='function'){
+      try{const second=window.r40SupportPolicePose();if(second&&second.active!==false)poses.push(['support',second]);}catch{}
+    }
+    return poses.filter(([id,q])=>Number.isFinite(q.x)&&Number.isFinite(q.s))
+      .map(([id,q])=>({id,dx:q.x-p.x,ds:q.s-p.s,d:Math.hypot(q.x-p.x,q.s-p.s)}));
+  }
+  function tick(p,isPaused=false,external=false,at){
+    if(!enabled||muted||isPaused||document.hidden||!p?.go||p.finish||trip?.ended||typeof showingTour!=='undefined'&&showingTour){
+      if(channels.size)stop(true,!enabled?'disabled':trip?.ended?'ended':isPaused?'paused':muted?'muted':'inactive');
+      return;
+    }
+    let poses=activePoses(p);
+    if(!poses.length){
+      if(channels.size)stop(true,'no-active-police');
+      else {lastMix=[];lastWhy='no-active-police';}
+      return;
+    }
+    if(!ensure()){if(channels.size)stop(true,'audio-unavailable');return;}
+    const t=ctx.currentTime;
+    // Do not rely on AudioParam.value reflecting previous scheduled events.
+    // Reopen the bus explicitly after a stop, including same-context recontact.
+    if(busMuted){bus.gain.cancelScheduledValues(0);bus.gain.value=1;busMuted=false;}
+    const ext=external?1:.88;
+    poses=poses.map(q=>{
+      // A gradual geometric roll-off and distance-related high frequency
+      // loss. A physically distant/escaped car cannot keep a loud siren.
+      const raw=.138*ext/Math.pow(1+q.d/12,1.39)*(1-smooth((q.d-67)/27));
+      const lateral=q.dx*Math.cos(p.a||0)+q.ds*Math.sin(p.a||0);
+      return {...q,raw,cutoff:700+1500/(1+q.d/20),pan:clamp(lateral/Math.max(4,q.d)*.62,-.62,.62)};
+    }).filter(q=>q.raw>.0004);
+    const total=poses.reduce((sum,q)=>sum+q.raw,0),scale=total>MAX_GAIN?MAX_GAIN/total:1;
+    for(const [id,v] of channels)if(!poses.some(q=>q.id===id)){
+      closeVoice(v,false);channels.delete(id);
+    }
+    lastMix=poses.map(q=>{
+      const obj={id:q.id,distance:q.d,targetGain:q.raw*scale,cutoff:q.cutoff,pan:q.pan};
+      let v=channels.get(q.id);
+      try{
+        if(!v)v=createVoice(q.id);
+        // Limit AudioParam event churn while preserving smooth positional
+        // changes. Each active oscillator itself is uninterrupted.
+        if(t-v.last>.042||Math.abs(v.target-obj.targetGain)>.009){
+          v.gain.gain.setTargetAtTime(obj.targetGain,t,.065);
+          v.filter.frequency.setTargetAtTime(q.cutoff,t,.09);
+          if(v.pan)v.pan.pan.setTargetAtTime(q.pan,t,.075);
+          v.last=t;v.target=obj.targetGain;v.cutoff=q.cutoff;v.panning=q.pan;
+        }
+      }catch{}
+      return obj;
+    });
+    lastWhy=poses.length?'pursuit':'out-of-range';
+  }
+  function syncUI(){
+    const box=document.getElementById('r40SirenEnabled'),hint=document.getElementById('r40SirenHint');
+    if(box)box.checked=enabled;
+    if(hint)hint.textContent=enabled?'警车越近越响；不调低背景音乐。':'仅关闭警笛，音乐和其他游戏声音保留。';
+  }
+  function setEnabled(v){
+    enabled=!!v;
+    try{localStorage.setItem(KEY,enabled?'on':'off');}catch{}
+    if(!enabled)stop(true,'disabled');
+    syncUI();return enabled;
+  }
+  function initMenu(){
+    if(document.getElementById('r40SirenEnabled'))return;
+    const anchor=document.getElementById('menuExtra');
+    if(!anchor)return;
+    // menuExtra is populated by journey.js after audio.js. Insert outside
+    // that host so its existing journal and controls stay untouched.
+    anchor.insertAdjacentHTML('beforebegin','<label class="assist"><input type="checkbox" id="r40SirenEnabled" aria-describedby="r40SirenHint" /> 警车追逐音效 <span id="r40SirenHint"></span></label>');
+    document.getElementById('r40SirenEnabled').addEventListener('change',e=>setEnabled(e.target.checked));
+    syncUI();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initMenu,{once:true});
+  else initMenu();
+  function stats(){
+    const sources=lastMix.map(q=>{
+      const v=channels.get(q.id);
+      return {...q,actualGain:v?.gain.gain.value||0,actualCutoff:v?.filter.frequency.value||0};
+    });
+    return {enabled,context:ac?.state||'none',why:lastWhy,voices:channels.size,
+      sources,totalTarget:sources.reduce((n,x)=>n+x.targetGain,0),
+      totalActual:sources.reduce((n,x)=>n+x.actualGain,0),busGain:bus?.gain.value??0,busMuted,rms:meter(),bgmVolume:bgmAudio?.volume??null};
+  }
+  return {tick,stop,setEnabled,getEnabled:()=>enabled,stats};
+})();
+window.r40PoliceAudio=r40PoliceAudio;
+
+// Compatibility for old event calls. No independent burst oscillators:
+// all audible output is now driven by actual current vehicle positions.
+function playPoliceSiren(){
+  if(typeof state!=='undefined'&&typeof paused!=='undefined'&&typeof external!=='undefined')
+    r40PoliceAudio.tick(state,paused,external);
 }
 
 let nextPing = 0,
@@ -437,6 +586,7 @@ function soundMix(state, paused, external = false, at) {
       playSelectedBgm();
     }
   }
+  r40PoliceAudio.tick(state,paused,external,at);
   if (!ac) return;
   let now = at ?? ac.currentTime,
     r = sat(abs(state.v) / 13),

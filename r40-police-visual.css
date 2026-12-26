@@ -1,0 +1,55 @@
+/* R40 pursuit direction. Thin edge cues only; the existing brief center
+   warning, steering surface, pedals and menus remain authoritative. */
+#r40-pursuit-edge{
+  position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden;
+  --r40-r:0;--r40-b:0;--r40-left:1;--r40-right:1;
+}
+#r40-pursuit-edge[hidden]{display:none!important}
+#r40-pursuit-edge::before,#r40-pursuit-edge::after{
+  content:"";position:absolute;top:27%;bottom:25%;width:min(19px,2.2%);
+  border-radius:3px;pointer-events:none;
+}
+#r40-pursuit-edge::before{
+  left:0;background:linear-gradient(90deg,rgba(255,54,67,var(--r40-r)),transparent);
+  opacity:var(--r40-left);
+}
+#r40-pursuit-edge::after{
+  right:0;background:linear-gradient(270deg,rgba(52,153,255,var(--r40-b)),transparent);
+  opacity:var(--r40-right);
+}
+#r40-pursuit-edge[data-dir=left]{--r40-right:.2}
+#r40-pursuit-edge[data-dir=right]{--r40-left:.2}
+#r40-pursuit-edge[data-dir=front]::before,#r40-pursuit-edge[data-dir=front]::after{top:21%;bottom:45%}
+#r40-pursuit-edge[data-dir=rear]::before,#r40-pursuit-edge[data-dir=rear]::after{top:39%;bottom:22%}
+#r40-pursuit-edge[data-dir=search]::before,#r40-pursuit-edge[data-dir=search]::after{opacity:.45}
+body.album-open #r40-pursuit-edge,body:has(dialog[open]) #r40-pursuit-edge{display:none!important}
+/* Expand the existing compact edge badge (never the live center pulse).
+   Direction comes exclusively from the actual active police pose(s). */
+#impoundBanner[data-r36-pulse=icon][data-r40-direction]:not([hidden])::before,
+body[data-r36-alert=fine] #impoundBanner[data-r36-pulse=live][data-r40-direction]:not([hidden])::before{
+  content:'🚨 ' attr(data-r38-status) ' · ' attr(data-r40-direction);
+  white-space:nowrap;
+}
+#impoundBanner[data-r36-pulse=icon][data-r40-direction]:not([hidden]),
+body[data-r36-alert=fine] #impoundBanner[data-r36-pulse=live][data-r40-direction]:not([hidden]){
+  max-width:min(260px,39%)!important;min-width:0!important;overflow:hidden;text-overflow:ellipsis;
+  pointer-events:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  #r40-pursuit-edge::before,#r40-pursuit-edge::after{opacity:.6}
+}
+
+/* True rear target preview in default exterior view. The texture itself
+   is composited by WebGL into this exact logical rectangle. No controls. */
+#r40-rear-preview{
+  position:absolute;z-index:1;box-sizing:border-box;border:2px solid #c9d7d4;
+  border-radius:6px;pointer-events:none;overflow:hidden;background:transparent;
+  box-shadow:0 2px 7px #14212b77;
+}
+#r40-rear-preview[hidden]{display:none!important}
+#r40-rear-preview span{
+  position:absolute;top:2px;left:3px;color:#f3f5ef;font-weight:700;
+  font-size:9px;line-height:1.2;padding:1px 3px;border-radius:2px;
+  background:#142b38bd;pointer-events:none;
+}
+body.album-open #r40-rear-preview,body:has(dialog[open]) #r40-rear-preview{display:none!important}

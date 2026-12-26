@@ -1,0 +1,63 @@
+"""R40 actual game entry, controlled empty in-game road; observed pursuit and 
+traffic enforcement progression. No case state or police pose overrides."""
+import os,pathlib,json,math
+from playwright.sync_api import sync_playwright
+D=pathlib.Path(os.environ.get('KYOTO_PROOF_DIR','r40-pursuit'));D.mkdir(parents=True,exist_ok=True)
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/tmp/chromium'),headless=True,args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage'])
+ p=b.new_page(viewport={'width':852,'height':393},device_scale_factor=1,is_mobile=True,has_touch=True)
+ errs=[];p.on('pageerror',lambda e:errs.append(str(e)))
+ p.goto(os.environ['KYOTO_TEST_URL'],wait_until='domcontentloaded',timeout=120000);p.wait_for_function('window.kyotoBoot?.ready&&startupR20.allowed',timeout=120000)
+ def setup(mode='standard',wrong=True):
+  p.evaluate("""([mode,wrong])=>{modeChoice=mode;reset(false);start();setAssist(false,true);let r=loopR26.project(-680,318),q=loopR26.point(r.m);if(wrong){q.x+=4.1*cos(q.a);q.s+=4.1*sin(q.a);}Object.assign(state,q,{v:53/3.6,clock:29,turn:true,unit:-33,oncoming:-9999,passPending:true});Object.assign(ai,{gone:true,x:9999,s:9999,d:9999,v:0});loopR26.updateTraffic=()=>{};positionCar(player,state.x,state.s,state.a);syncModels(0);}""",[mode,wrong])
+ def advance(n=20,brake=False,correct=False):
+  return p.evaluate("""([n,brake,correct])=>{let rows=[],contacts=0,bad=0,policeBad=0,supportBad=0,overlap=0,jumps=0,previous=null,peak=0;
+  for(let i=0;i<n&&!trip.ended;i++){
+   const g=loopR26.project(state.x,state.s,true);if(g){let z=loopR26.point(g.m+max(5,state.v*.9));if(!correct){z.x+=4.1*cos(z.a);z.s+=4.1*sin(z.a);}let want=Math.atan2(state.x-z.x,z.s-state.s);touchDrive.axis=sat(angleDiff(want,state.a)*4.5,-.98,.98);}
+   if(brake){keys.KeyS=true;keys.KeyW=false;} else {keys.KeyS=false;if(state.v<14.3)keys.KeyW=true;else if(state.v>14.85)keys.KeyW=false;}
+   step(.05);let c=trip.flags.r35Case,a=impoundScene.active?{x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v}:null,q=window.r40SupportPolicePose?.(),r={time:trip.time,x:state.x,s:state.s,v:state.v,a:state.a,stage:c?.stage||null,level:trip.flags.r38Pursuit?.level||0,main:a,support:q?{x:q.x,s:q.s,a:q.a,v:q.v}:null,dist:a?Math.hypot(a.x-state.x,a.s-state.s):null,supportDist:q?Math.hypot(q.x-state.x,q.s-state.s):null,locked:!!trip.flags.trapped,officer:impoundOfficer.root.visible};rows.push(r);
+   contacts+=+state.contact;bad+=+!roadFits(state);if(a){policeBad+=+!roadFits(a);overlap+=+(carContactDepth(state,a)>1e-6);peak=max(peak,a.v);if(previous?.main)jumps+=+(Math.hypot(a.x-previous.main.x,a.s-previous.main.s)>2.0);}if(q){supportBad+=+!roadFits(q);overlap+=+(carContactDepth(state,q)>1e-6);if(a)overlap+=+(carContactDepth(q,a)>1e-6);if(previous?.support)jumps+=+(Math.hypot(q.x-previous.support.x,q.s-previous.support.s)>2.0);} previous=r;
+   if(c?.stage==='review'&&window._captureArrestSnap){syncModels(0);render();}
+  }keys.KeyW=keys.KeyS=false;touchDrive.axis=0;return {rows,contacts,bad,policeBad,supportBad,overlap,jumps,peak,case:trip.flags.r35Case||null,stats:trip.flags.r38Pursuit||null,infractions:trip.infractions,ending:trip.ended};}""",[n,brake,correct])
+ def shot(name,view='player'):
+  p.evaluate("""view=>{external=view!=='inside';syncModels(0);frames+=((24-frames%24)%24);render();if(view==='inspect'){const a=impoundScene.active?impoundScene:state,q=window.r40SupportPolicePose?.(),x=(state.x+a.x+(q?q.x:state.x))/3,s=(state.s+a.s+(q?q.s:state.s))/3;driverCam.position.set(x+12,gradeY(-x)+27,-s+26);driverCam.lookAt(V(x,gradeY(-x)+1,-s));sky.position.copy(driverCam.position);cinema.draw(driverCam);}}""",view)
+  p.screenshot(path=str(D/(name+'.png')),timeout=90000)
+ setup();chunks=[];seen=set();near=False;reinforced=False;repeat=os.getenv("R40_REPEAT")=="1";bypass=False;afterRepeat=False
+ for i in range(70):
+  r=advance(20,correct=bypass);chunks.append(r);last=r['rows'][-1] if r['rows'] else chunks[-2]['rows'][-1];stage=last['stage'];support=last['supportDist']
+  print('P',i,round(last['time'],1),round(last['x'],1),round(last['v']*3.6,1),stage,round(last['dist'],1) if last['dist'] is not None else None,round(support,1) if support is not None else None,'issues',r['bad'],r['policeBad'],r['supportBad'],r['overlap'],r['contacts'],flush=True)
+  if stage and stage not in seen:shot(stage+'-player');shot(stage+'-inspect','inspect');seen.add(stage)
+  if last['dist'] is not None and last['dist']<12 and stage=='tail' and not near:
+   near=True;shot('near-tail-player');shot('near-tail-inside','inside');shot('near-tail-inspect','inspect')
+  if support is not None and support<25 and not reinforced:reinforced=True;shot('two-cruisers','inspect');shot('two-cruisers-player')
+  if stage=='checkpoint' and last['v']<8 and 'close-checkpoint' not in seen:shot('close-checkpoint');seen.add('close-checkpoint')
+  if last.get('officer') and 'officer' not in seen:shot('officer-inspect','inspect');shot('officer-player');seen.add('officer')
+  if r['ending']:break
+  if repeat and stage=='checkpoint' and not bypass:bypass=True
+  if repeat and r['stats'] and r['stats']['reacquisitions']>=1:
+   if not afterRepeat:shot('renewed-chase','inspect');shot('renewed-player');afterRepeat=True;seen.add('renewed')
+   if stage=='checkpoint' and last['v']<1:break
+  if not repeat and stage=='checkpoint' and last['v']<1:break
+  if last['x']>-150:break
+ if not chunks[-1]['ending']:
+  for i in range(32):
+   r=advance(20,True,correct=bypass);chunks.append(r);last=r['rows'][-1] if r['rows'] else last;stage=last['stage']
+   print('STOP',i,round(last['v']*3.6,1),stage,last['dist'],last['supportDist'],flush=True)
+   if stage and stage not in seen:shot(stage+'-player');shot(stage+'-inspect','inspect');seen.add(stage)
+   if last.get('officer') and 'officer' not in seen:shot('officer-inspect','inspect');seen.add('officer')
+   if r['ending'] or r['case'] and r['case']['done']:break
+ shot('ending')
+ summary={'stages':sorted(seen),'near':near,'reinforced':reinforced,'end':chunks[-1],'errors':errs,'metrics':{key:sum(c[key] for c in chunks) for key in ('contacts','bad','policeBad','supportBad','overlap','jumps')}}
+ (D/'results.json').write_text(json.dumps({'summary':summary,'chunks':chunks},ensure_ascii=False,indent=2))
+ print('RESULT',summary['stages'],summary['near'],summary['reinforced'],summary['metrics'],summary['end']['stats'],summary['end']['ending'],errs,flush=True)
+ assert not errs and all(not summary['metrics'][k] for k in ('bad','policeBad','supportBad','overlap','jumps')),summary
+ if not repeat:assert not summary['metrics']['contacts'],summary
+ assert near and reinforced and 'review' in seen and summary['end']['stats']['interceptions']>=1,summary
+ if repeat:assert summary['end']['stats']['reacquisitions']>=1 and summary['end']['stats']['escapes']>=1 and afterRepeat,summary
+ # Free sightseeing warns/records but cannot trigger physical pursuit.
+ setup('free')
+ free=advance(180);print('FREE',free['case'],free['stats'],[r['code'] for r in free['infractions']],flush=True);assert free['case'] is None and all(r['main'] is None and r['support'] is None for r in free['rows'])
+ # Legal controlled movement below limit and correct lane.
+ setup('standard',False);p.evaluate("state.v=8;keys={}")
+ legal=p.evaluate("""()=>{for(let i=0;i<120;i++){keys.KeyW=state.v<8;step(.05);}keys.KeyW=false;return {case:trip.flags.r35Case||null,rows:trip.infractions};}""");print('LEGAL',legal,flush=True);assert legal=={'case':None,'rows':[]},legal
+ b.close()

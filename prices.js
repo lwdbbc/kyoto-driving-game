@@ -47,8 +47,8 @@ const DIFFICULTIES = [
     badge: '休闲',
     locked: false,
     assistDefault: true,
-    summary: '免计旅费与油耗，专注悠闲兜风与 10 处京都观光打卡。',
-    meta: '资金 ∞ · 油耗免计 · 默认开启辅助驾驶',
+    summary: '免计旅费与油耗，专注 10 景打卡；违规仅提醒并记录，不启动追逐检查。',
+    meta: '资金 ∞ · 不触发追逃 · 默认开启辅助驾驶',
   },
   {
     id: 'standard',
@@ -56,7 +56,7 @@ const DIFFICULTIES = [
     badge: '默认',
     locked: false,
     assistDefault: true,
-    summary: '¥10,000 初始旅费，体验完整交规、停车计费与沿途赏景。',
+    summary: '¥10,000 初始旅费，体验完整交规、停车计费、违规追逐检查与沿途赏景。',
     meta: '资金 ¥10,000 · 正常交规 · 随时切换辅助',
   },
   {

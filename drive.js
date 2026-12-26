@@ -135,6 +135,7 @@ function reset(run = false, begin = 0) {
   frames = 0;
   $('finish').hidden = true;
   if (typeof resetImpoundScene === 'function') resetImpoundScene();
+  r35Enforcement.clearSupport();
   if (typeof hideImpoundUI === 'function') hideImpoundUI();
   $('start').style.opacity = state.go ? 0 : 1;
   $('start').inert = state.go;
@@ -433,6 +434,7 @@ function constraints(p, prev) {
   ) {
     allCars.push({ x: impoundScene.x, s: impoundScene.s, a: impoundScene.a, isPolice: true });
   }
+  const supportPolice=r35Enforcement.supportPose();if(supportPolice)allCars.push({...supportPolice,isPolice:true});
   if (typeof extraTraffic !== 'undefined') {
     for (let c of extraTraffic) if (c.mesh.root.visible) allCars.push(c);
   }
@@ -610,6 +612,7 @@ function step(dt) {
   if(!full&&!loopR26.branch(p))hillMeetR24.control(p,control);
   if(!full)loopR26.control(p,control,manual);
   r28Speed.govern(p,control);
+  r35Enforcement.brakeDirective(p,control);
   if (p.hand || !p.engine || p.gear === 0 || (p.reverseOK && p.gear < 0 && assisted) || trip.flags?.trapped) {
     control.gas = 0;
     control.brake = 1;
@@ -756,19 +759,21 @@ function render(audioTime) {
   updateLots(p);
   loopR26.update(p);
   updatePatrol(p);
+  r35Enforcement.renderSupport(p);
+  r40PoliceVisual.update(p,external,reversing);const r40RearView=r40PoliceVisual.rearMirrorActive();
 
   player.cloak.visible = external;
   cockpit.visible = true;
   occupant.visible = external;
   if (
     !external &&
-    (frames === 0 || (reversing ? frames % 24 === 0 : ((abs(p.v) > 0.03 || frames % 23 === 0) && frames % qualityModes[qualityMode].mirror === 0)))
+    (frames === 0 || (reversing ? frames % 24 === 0 : ((abs(p.v) > 0.03 || r40RearView || frames % 23 === 0) && frames % qualityModes[qualityMode].mirror === 0)))
   ) {
     player.root.visible = false;
     // One offscreen rear-view pass per scheduled mirror update. The two
     // real camera angles alternate rather than doubling sustained GPU cost.
     const mirrorAndCenter = typeof centerMirrorTarget!=='undefined';
-    const useCenter = mirrorAndCenter && Math.floor(frames/(reversing?24:qualityModes[qualityMode].mirror))%2===0;
+    const useCenter = mirrorAndCenter && (r40RearView?r40PoliceVisual.preferCenter(frames,reversing?24:qualityModes[qualityMode].mirror):Math.floor(frames/(reversing?24:qualityModes[qualityMode].mirror))%2===0);
     const drawMirror=(centre)=>{
       const mc=centre?centerMirrorCam:mirrorCam,rt=centre?centerMirrorTarget:mirrorTarget;
       mc.position.set(centre?0:1.062,centre?1.39:1.031,centre?.26:-.51)
@@ -780,6 +785,7 @@ function render(audioTime) {
     renderer.setRenderTarget(null);
     player.root.visible = true;
   }
+  if(external)r40PoliceVisual.refreshExterior(p,root,frames,qualityModes[qualityMode].mirror);
   if (external) {
     // 正对车顶正后方追尾视角（去除斜向偏角，彻底避免贴边行车时镜头被路侧树木遮挡）
     const a = p.a;
@@ -835,6 +841,7 @@ function render(audioTime) {
   artStatus.update();
   if(reversing)reverseR25.capture(p);
   cinema.draw(cam);
+  r40PoliceVisual.drawExterior();
   if(reversing)reverseR25.draw(p);
   if (window._captureArrestSnap) {
     window._captureArrestSnap = false;
@@ -1205,6 +1212,7 @@ if ($('impoundRestartBtn')) {
   $('impoundRestartBtn').onclick = () => {
     if (typeof hideImpoundUI === 'function') hideImpoundUI();
     if (typeof resetImpoundScene === 'function') resetImpoundScene();
+  r35Enforcement.clearSupport();
     if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
     newDrive();
   };

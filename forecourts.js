@@ -915,6 +915,7 @@ function updateImpoundScene(p) {
     return;
   }
   // 警灯红蓝交替爆闪
+  if(typeof r40PoliceVisual==='undefined'||!r40PoliceVisual.ownsBeacons()){
   const flashA = sin(now * 14) > 0;
   if (impoundBeacons.length === 2) {
     impoundBeacons[0].material = flashA ? lampOn : unlit(0x521218);
@@ -923,6 +924,7 @@ function updateImpoundScene(p) {
   if (impoundHalos.length === 2) {
     impoundHalos[0].material.opacity = flashA ? 0.85 : 0.12;
     impoundHalos[1].material.opacity = !flashA ? 0.78 : 0.12;
+  }
   }
   if (impoundScene.phase === 'approaching') {
     impoundScene.sirenCool -= dt;

@@ -861,12 +861,13 @@ function setAssist(on, silent = false) {
   }
   if (!assisted) state.parkAssist = false;
   state.guided = false;
+  r31Autopilot.syncUI();
   lastHUD = '';
   if (!silent)
     flash(assisted ? '辅助驾驶已开启 · 渐进限速、弯道与泊车辅助' : '已切换手动驾驶 · 20/40仅提示，速度方向由你掌控', 2.1);
 }
-function assistToggle() {
-  if(r31Autopilot.enabled){r31Autopilot.takeover();setAssist(true);return;}
+function assistToggle(fromButton=false) {
+  if(r31Autopilot.enabled){r31Autopilot.takeover();if(!fromButton)setAssist(true);return;}
   setAssist(!assisted);
 }
 addEventListener('keydown', (e) => {
@@ -1012,7 +1013,7 @@ bindSettings([$('menu'),$('help')]);
 $('closeSettings').onclick = () => toggleMenu(false);
 $('sound').onclick = soundToggle;
 $('camera').onclick = cameraToggle;
-if ($('assistBtn')) $('assistBtn').onclick = assistToggle;
+if ($('assistBtn')) $('assistBtn').onclick = () => assistToggle(true);
 if ($('atmosBtn') && typeof cycleAtmosphere === 'function') $('atmosBtn').onclick = cycleAtmosphere;
 if ($('nextTrackBtn')) {
   $('nextTrackBtn').onclick = () => {

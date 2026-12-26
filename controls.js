@@ -163,7 +163,8 @@ function showGuidance(p, nav) {
             ? '驾驶辅助'
             : '手动驾驶';
   const label = area + '  /  ' + tag;
-  const sub = r31Autopilot.enabled ? r31Autopilot.status + ' · 操作方向盘或踏板接管' : auto ? '自动行驶 · 按 W 接管' : detail;
+  const autoDetail=r31Autopilot.enabled?detail.split(' · ').filter(t=>!/按[住 ]|松开|接入返程|手动选路|[WASD] 键/.test(t)).join(' · '):'';
+  const sub = r31Autopilot.enabled ? (autoDetail?autoDetail+' · 操作即接管':'自动控制方向和油门 · 操作即接管') : auto ? '示范驾驶 · 按 W 接管' : detail;
   const hash = [label, icon, head, sub].join('/');
   if (hash !== lastHUD) {
     changeText(el('sectionName'), label);
@@ -173,6 +174,15 @@ function showGuidance(p, nav) {
     el('turnicon').setAttribute('d', guidanceSymbols[icon] || guidanceSymbols.straight);
     lastHUD = hash;
   }
+  // Existing navigation retains the next manoeuvre/distance. A single
+  // compact row gives actual auto state and a deliberate touch action.
+  const card=el('autoTourR33'),q=r31Autopilot.view(p),button=el('autoTourAction');
+  card.hidden=!!(auto||trip.ended||p.finish);
+  card.dataset.kind=q.kind;
+  changeText(el('autoTourTitle'),q.title);
+  changeText(el('autoTourDetail'),q.detail);
+  changeText(button,q.label);button.disabled=q.action==='none';
+  button.setAttribute('aria-label',q.label);
   const parkingHint = tourR18.render(p, nav, spot, ready);
   updateSpotBar(p, frame);
   const bar = el('driverBar'),
@@ -287,6 +297,7 @@ function updateSpotBar(p, frame) {
   changeText(el('spotNext'), nextText);
 }
 el('spotBar')?.addEventListener('click', openRoadBook);
+el('autoTourAction')?.addEventListener('click',()=>{if(!paused&&!showingTour&&!phoneGestureActive())r31Autopilot.action(state);});
 function travelHUD(p, nav) {
   const m = el('meter');
   m.hidden = !p.go || trip.mode === 'demo';

@@ -12,7 +12,7 @@ const r29Tour=(()=>{
  function clearExcursion(r,t){const c=r.circuits,rt=r.roundTrips,pref=r.choice,last=r.last;Object.assign(r,make(),{circuits:c,roundTrips:rt,choice:pref,last,seenA:true,startTime:t.time,startKm:t.km});}
  function beginAtA(p,r,t){
    if(abs(p.x)<6&&p.s>=180&&p.s<222&&cos(p.a)>.72&&p.gear>0){
-    if(!r.seenA||r.arrived){clearExcursion(r,t);p.r26Complete=false;p.r27Return=false;p.r26Active=false;p.r27NorthTurn=false;p.r29HomeRoute=null;}
+    if(!r.seenA||r.arrived){if(r.arrived){t.leg=0;p.reverseOK=false;p.commitCross=false;}clearExcursion(r,t);p.r26Complete=false;p.r27Return=false;p.r26Active=false;p.r27NorthTurn=false;p.r29HomeRoute=null;}
    }
  }
  function complete(p,t=trip){const r=get(t);if(r.arrived||!r.peak||!r.returnRoad)return false;

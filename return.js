@@ -31,13 +31,9 @@ for (let s = 206.65; s > 12.98; s -= 0.35)
 wp(-6.12, 13, 0);
 wp(-6.12, 10, 0);
 function activeHomeRoute(p){return p.r29HomeRoute==='old'?homeOldRoute:homeRoute;}
-function activateHome(p) {
-  if (trip.leg !== 1 && !r29Tour.get().peak && !p.home) return flash('请先到达清水寺观景终点，再安全掉头');
-  if (p.gear !== 1 || p.hand || !p.engine) return flash('启动后按 B 松手刹，P 切换 D 挡');
-  if (p.home) {
-    p.home = false;
-    return flash('返程已切换手动驾驶');
-  }
+// R33: same accepted alignment check, exposed read-only for explicit
+// return readiness. No route motion is generated or started by this query.
+function homeAlignment(p){
   function nearest(route){
     let best=Infinity,idx=0;
     for(let i=0;i<route.length-1;i++){let [x,s]=route[i],b=route[i+1],heading=Math.atan2(x-b[0],b[1]-s),dd=Math.hypot(p.x-x,p.s-s);
@@ -47,6 +43,16 @@ function activateHome(p) {
   }
   let pref=r29Tour.choice(),route=pref==='old'?homeOldRoute:homeRoute,match=nearest(route);
   if(match.best>4){let other=pref==='old'?homeRoute:homeOldRoute,n=nearest(other);if(n.best<=4){pref=pref==='old'?'new':'old';route=other;match=n;}}
+  return {pref,match};
+}
+function activateHome(p) {
+  if (trip.leg !== 1 && !r29Tour.get().peak && !p.home) return flash('请先到达清水寺观景终点，再安全掉头');
+  if (p.gear !== 1 || p.hand || !p.engine) return flash('启动后按 B 松手刹，P 切换 D 挡');
+  if (p.home) {
+    p.home = false;
+    return flash('返程已切换手动驾驶');
+  }
+  const {pref,match}=homeAlignment(p);
   if(match.best>4)return flash('请先安全掉头，靠左对齐返程车道');
   p.hi=match.idx;p.r29HomeRoute=pref;
   p.home = true;

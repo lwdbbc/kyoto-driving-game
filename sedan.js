@@ -393,6 +393,74 @@ function moveCar(car, v, steer, braking, signal, dt) {
     for (let m of list) m.material = signal === (i ? -1 : 1) ? turnOn : lampLow;
   });
 }
+// R37: visual suspension only. Keep the root/physical wheel contact
+// points, collision boxes and camera fixed. The original shell contains
+// the stock and high-quality coachwork, cockpit and lamp geometry, so one
+// small load-dependent body transform works consistently in all tiers.
+const playerVisualR37={owner:null,lastV:0,accel:0,pitch:0,roll:0,heave:0,wheelYaw:[0,0,0,0],travel:0};
+function playerVisualPoseR37(car,p,dt){
+  if(!car||!p)return;
+  const q=playerVisualR37,step=Number.isFinite(dt)?min(.08,max(0,dt)):0;
+  const speed=Number.isFinite(p.v)?p.v:0,steer=sat(p.steer||0,-.66,.66);
+  const reset=q.owner!==p||!step;
+  const wb=2.97,track=.851,curvature=Math.tan(steer)/wb;
+  if(reset){
+    q.owner=p;q.lastV=speed;q.accel=0;q.pitch=q.roll=q.heave=q.travel=0;
+  }else{
+    // The actual simulated speed, not a scripted effect, determines the
+    // longitudinal load. Clamp contact/teleport spikes; reversing changes
+    // pitch direction naturally. Damped response avoids a jerky chassis.
+    const limit=p.contact?2.6:7;
+    const measured=sat((speed-q.lastV)/step,-limit,limit);
+    q.accel=mix(q.accel,measured,1-Math.exp(-step/.10));
+    q.lastV=speed;
+    const direction=abs(speed)>.16?Math.sign(speed):(p.gear<0?-1:1);
+    const pedal=(sat(p.gas||0)-1.16*sat(p.brake||0)*min(1,abs(speed)/.9))*direction;
+    const lateral=speed*speed*curvature;
+    // Less displacement in the cockpit preserves the fixed interior view
+    // while the exterior makes acceleration/braking/turn load readable.
+    const view=(typeof external!=='undefined'&&!external) ? .52 : 1;
+    let targetPitch=sat(q.accel*.0072+pedal*.0054,-.037,.030)*view;
+    let targetRoll=sat(-lateral*.0076,-.040,.040)*view;
+    let targetHeave=-(.007*min(abs(q.accel)/5,1)+.004*min(abs(lateral)/5,1))*view;
+    // Bound total wheel-arch travel rather than allowing simultaneous
+    // full pitch + roll to pull a fitted fender into a grounded tire.
+    const amount=1.52*abs(targetPitch)+.87*abs(targetRoll)+abs(targetHeave);
+    if(amount>.043){const k=.043/amount;targetPitch*=k;targetRoll*=k;targetHeave*=k;}
+    const damp=1-Math.exp(-step/.18);
+    q.pitch=mix(q.pitch,targetPitch,damp);
+    q.roll=mix(q.roll,targetRoll,damp);
+    q.heave=mix(q.heave,targetHeave,damp);
+    q.travel=1.52*abs(q.pitch)+.87*abs(q.roll)+abs(q.heave);
+  }
+  const shell=car.shell;
+  shell.rotation.x=q.pitch;shell.rotation.z=q.roll;
+  // Offset around a sprung-mass centre (not the road origin). The wheel
+  // hubs stay at their original ground contact height and world position.
+  const pivot=.57;
+  shell.position.set(pivot*sin(q.roll),pivot*(1-cos(q.roll)*cos(q.pitch))+q.heave,-pivot*cos(q.roll)*sin(q.pitch));
+  const turn=abs(curvature)>1e-6;
+  const radius=turn?1/abs(curvature):Infinity;
+  for(let i=0;i<car.wheels.length;i++){
+    const w=car.wheels[i],side=Math.sign(w.joint.position.x),inside=side*Math.sign(steer)<0;
+    // Ackermann inner wheel turns more than the outer wheel, including
+    // stationary parking steering. Rear wheels never steer.
+    let target=0;
+    if(w.front&&turn)target=Math.sign(steer)*Math.atan(wb/max(.8,radius+(inside?-track:track)));
+    target=sat(target,-.74,.74);
+    q.wheelYaw[i]=reset?target:mix(q.wheelYaw[i],target,1-Math.exp(-step/.075));
+    w.joint.rotation.y=w.front?q.wheelYaw[i]:0;
+    if(!reset&&turn&&abs(speed)>1e-5){
+      // moveCar() already applied central distance. Add only the
+      // inside/outside distance correction, retaining its real wheel spin
+      // and reverse direction rather than inventing a motion animation.
+      const yawRate=speed*curvature;
+      let wheelSpeed=speed+yawRate*w.joint.position.x;
+      if(w.front)wheelSpeed=Math.sign(speed)*Math.hypot(wheelSpeed,yawRate*wb);
+      w.m.rotation.x-=(wheelSpeed-speed)*step/.354;
+    }
+  }
+}
 const mirrorTarget = new T.WebGLRenderTarget(384, 192),
   mirrorCam = new T.PerspectiveCamera(41, 2, 0.07, 225);
 const centerMirrorTarget=new T.WebGLRenderTarget(384,112),
@@ -422,7 +490,9 @@ const headBeamMat = unlit(0xfff0c8, {
   depthWrite: false,
   blending: T.AdditiveBlending,
 });
-const playerHeadBeams = group(player.shell);
+// Keep road-projected light patches on the grounded root; chassis pitch
+// must not lift the far end of a 17m road light or bury it under asphalt.
+const playerHeadBeams = group(player.root);
 for (let side of [-1, 1]) {
   floor(playerHeadBeams, headBeamMat, side * 0.80, 0.085, -10.7, 4.3, 17.2);
 }

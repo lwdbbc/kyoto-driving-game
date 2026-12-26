@@ -175,8 +175,7 @@ function syncModels(dt) {
   }
   moveCar(opposite, p.passSpeed ?? 8.62, 0, p.passSpeed < 6, 0, dt);
   wheel.rotation.z = p.steer * 2.68;
-  player.shell.rotation.x = -(p.brake * 0.014 - p.gas * 0.007) * min(1, abs(p.v) / 2);
-  player.shell.rotation.z = (-p.steer * 0.028 * abs(p.v)) / 6;
+  playerVisualPoseR37(player,p,dt);
 }
 function driveAI(dt) {
   let p = state;
@@ -487,6 +486,42 @@ function rack(angle,target,dt){
   const next=toward(angle,target,dt*min(rate,.052+abs(diff)*23));
   return abs(next-target)<.00012?target:next;
 }
+// R37: the touring/parking engine remains the established setup. Only a
+// deliberately unassisted forward driver outside a lot gets the sport
+// power curve. Posted limits are still handled by the existing rules.
+function sportManual(p,full){
+  return !full&&!auto&&!assisted&&!p.entry&&!p.home&&!p.parkAssist&&!p.guided&&
+    p.gear>0&&p.engine&&!p.hand&&!trip.flags?.trapped&&!inLot(p);
+}
+function sportRackLimit(v,old){
+  const speed=abs(v),sportGrip= Math.atan(2.97*6.1/max(1,speed*speed));
+  return mix(old,min(old,sportGrip),ease(sat((speed-7.5)/4.5)));
+}
+function sportAcceleration(v,gas,brake,old){
+  // Broad torque at road speed, declining power and quadratic air drag
+  // settle naturally around 76 km/h. There is no posted or hard top clamp.
+  // Preserve the original parking-speed response, including touch ramp.
+  const power=gas*4.75*(1-v/27.8)-(.25+.002*v*v)-brake*(2.5+6*brake);
+  return mix(old,power,ease(sat((v-1.6)/4.4)));
+}
+function movePlayerStep(p,prev,dt){
+  // At high speed, consume the same integrated velocity over small
+  // increments. A fast frame cannot jump past a thin curb or car body.
+  // Stop this tick at first contact; the next step can scrape/escape.
+  const distance=abs(p.v)*dt,swept=abs(p.v)>12&&distance>.65;
+  const count=swept?Math.ceil(distance/.65):1,part=dt/count;
+  let contact=false;
+  for(let j=0;j<count;j++){
+    const last=j===0?prev:{x:p.x,s:p.s,a:p.a,v:p.v};
+    const da=(p.v/2.97)*Math.tan(p.steer)*part;
+    p.x-=p.v*sin(p.a+da*.5)*part;
+    p.s+=p.v*cos(p.a+da*.5)*part;
+    p.a+=da;
+    constraints(p,last);contact=contact||p.contact;
+    if(contact||!p.v)break;
+  }
+  p.contact=contact;
+}
 function step(dt) {
   let p = state;
   if (paused || !p.go || p.finish || trip.ended || (typeof showingTour !== 'undefined' && showingTour))
@@ -501,8 +536,9 @@ function step(dt) {
   hillMeetR24.update(p,dt);
   loopR26.tick(p);
   loopR26.updateTraffic(p,dt);
-  const full = r31Autopilot.enabled;
-  let limit = 0.619 / (1 + 0.0132 * p.v * p.v),
+  const full = r31Autopilot.enabled,sport=sportManual(p,full);
+  const touringLimit=0.619 / (1 + 0.0132 * p.v * p.v);
+  let limit = sport?sportRackLimit(p.v,touringLimit):touringLimit,
     analog = mobileAxis(touchDrive.axis,p.v),
     manual = analog || (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),
     control = full ? r31Autopilot.control(p, dt) : auto ? pilot(dt) : { gas: +!!keys.KeyW, brake: +!!keys.KeyS, steer: manual * limit };
@@ -591,6 +627,7 @@ function step(dt) {
     p.gas * (p.gear > 0 ? 3.16 : 1.61) * (1 - v / (p.gear > 0 ? 16.2 : 4.2)) -
     (0.27 + 0.003 * v * v) -
     p.brake * (2.37 + 5.66 * p.brake);
+  if(sport)accel=sportAcceleration(v,p.gas,p.brake,accel);
   p.v = p.gear * max(0, v + accel * dt);
   // R32: velocity always comes from engine, brake, drag and collisions.
   // The speed aid commands pedals above; manual driving has no posted-limit clamp.
@@ -604,15 +641,14 @@ function step(dt) {
       dest = sat((p.s - 230) * 0.081 - (p.a - PI / 2) * 0.83, -0.139, 0.139);
   }
   if (p.guided) dest = control.steer;
+  // Reduce rack rate at higher speed; still retain immediate manual control.
+  const rackDt=sport?dt*(1-.46*ease(sat((abs(p.v)-8)/7))):dt;
   if(steeringByHand&&!full&&!auto){
-    p.steer=rack(p.steer,analog*limit,dt);
+    p.steer=rack(p.steer,analog*limit,rackDt);
     if(!analog&&!p.steer)p.returning=false;
-  }else p.steer = toward(p.steer, sat(dest, -limit, limit), dt * (manual ? 1.3 : 1.72));
-  let da = (p.v / 2.97) * Math.tan(p.steer) * dt;
-  p.x -= p.v * sin(p.a + da * 0.5) * dt;
-  p.s += p.v * cos(p.a + da * 0.5) * dt;
-  p.a += da;
-  constraints(p, prev);
+  }else p.steer = toward(p.steer, sat(dest, -limit, limit), rackDt * (manual ? 1.3 : 1.72));
+  if(sport)p.steer=sat(p.steer,-limit,limit);
+  movePlayerStep(p,prev,dt);
   checkBlocked(p,prev,dt);
   checkParking(p, dt);
   journeyStep(p, dt, prev);
@@ -678,6 +714,15 @@ function updateHUD() {
   $('outside').style.display = external && p.go && trip.mode === 'demo' ? 'block' : 'none';
   $('glassfilm').style.display = external ? 'none' : 'block';
   r36Hud.tick(p);
+}
+// Keep the accepted fixed follow camera. At higher manual road speeds only,
+// slightly widen its angle for a more natural peripheral sense of motion.
+// No camera shake, zoom jumps, blur or steering-dependent camera position.
+function r37ViewFov(p, outside){
+ const v=abs(p.v),basic=outside?sat(v/14)*2.8:sat(v/16)*1.4;
+ const manual=v>14&&!assisted&&!auto&&!r31Autopilot.enabled&&p.gear>0&&!p.home&&!p.entry&&!p.parkAssist&&!p.guided&&!inLot(p);
+ const extra=manual?ease(sat((v-14)/7))*(outside?1.8:.8):0;
+ return baseFov+basic+extra;
 }
 function render(audioTime) {
   let p = state;
@@ -764,7 +809,7 @@ function render(audioTime) {
   }
   sky.position.copy(cam.position);
   // 轻微随车速呼吸的电影感视野（加速更有速度感，停车平滑回正）
-  const targetFov = baseFov + (external ? sat(abs(p.v) / 14, 0, 1) * 2.8 : sat(abs(p.v) / 16, 0, 1) * 1.4);
+  const targetFov = r37ViewFov(p, external);
   if (abs(cam.fov - targetFov) > 0.04) {
     cam.fov = mix(cam.fov, targetFov, 0.12);
     cam.updateProjectionMatrix();

@@ -205,20 +205,21 @@ const loopR26=(()=>{
   grid(base,greenGround,100,15,(u,v)=>{let x=mix(-740,16,u),s=mix(278,351,v);return [x,gradeY(-x)-.20,-s];});
   grid(base,greenGround,30,24,(u,v)=>{let x=mix(-736,-673,u),s=mix(247,340,v);return [x,gradeY(-x)-.12,-s];});
   // Four-arm junction pad, with a 9m reserve road and temporary turnaround.
-  grid(base,laneMat,28,8,(u,v)=>{let x=mix(-716,-684,u),s=mix(265.1,275.5,v);return [x,gradeY(-x)+.041,-s];});
-  grid(base,laneMat,12,16,(u,v)=>{let x=mix(-707,-693,u),s=mix(270,291,v);return [x,gradeY(-x)+.041,-s];});
+  const bMat=typeof r37BJunction!=='undefined'?r37BJunction.pavement():laneMat;
+  grid(base,bMat,28,8,(u,v)=>{let x=mix(-716,-684,u),s=mix(265.1,275.5,v);return [x,gradeY(-x)+.076,-s];});
+  grid(base,bMat,12,16,(u,v)=>{let x=mix(-707,-693,u),s=mix(270,291,v);return [x,gradeY(-x)+.093,-s];});
   grid(base,greenGround,22,24,(u,v)=>{let x=mix(-718,-682,u),s=mix(195,266,v);return [x,gradeY(-x)-.14,-s];});
   function southStrip(x0,x1,s0,s1,mat,h){grid(base,mat,5,Math.ceil((s1-s0)/2),(u,v)=>{let x=mix(x0,x1,u),s=mix(s0,s1,v);return [x,gradeY(-x)+h,-s];});}
-  southStrip(-704.5,-695.5,215,270,laneMat,.044);southStrip(-711.5,-688.5,201,224,laneMat,.045);
-  for(let s=225;s<251;s+=5)southStrip(-700.09,-699.91,s,min(s+3,251),stripe,.067);
-  for(let x of [-704.27,-695.73])southStrip(x-.08,x+.08,224,253.6,stripe,.067);
-  southStrip(-711.35,-688.65,201.12,201.34,stripe,.067);
+  southStrip(-704.5,-695.5,224,270,bMat,.055);southStrip(-711.5,-688.5,201,224,bMat,.057);
+  for(let s=225;s<251;s+=5)southStrip(-700.09,-699.91,s,min(s+3,251),stripe,.100);
+  for(let x of [-704.27,-695.73])southStrip(x-.08,x+.08,224,253.6,stripe,.100);
+  southStrip(-711.35,-688.65,201.12,201.34,stripe,.100);
   const breaks=[12,...commercialRanges.flatMap(r=>[r.lo,r.hi]),length-37].sort((a,b)=>a-b);
   for(let i=1;i<breaks.length;i++){const lo=breaks[i-1],hi=breaks[i],r=commerceAt((lo+hi)/2),mat=r?r28Speed.stone(r.id):laneMat;
    for(let m=lo;m<hi;m+=18)strip(base,[leftEdge,rightEdge],m,min(m+18,hi),mat,.112);
   }
 
-  strip(base,[leftEdge,rightEdge],0,12,laneMat,.042);
+  strip(base,[leftEdge,rightEdge],0,12,bMat,.042);
   strip(base,[leftEdge,rightEdge],length-37,length,laneMat,.012);
   // The stripes terminate at the actual approach stops of B and A, not
   // inside their zebra or conflict boxes. Split at the real deck height seam.
@@ -260,6 +261,8 @@ const loopR26=(()=>{
    {dir:3,stopX:-700,stopS:254,a:0,headX:-705.2,headS:263.8,txt:'清水寺　左折　八幡　右折'}
   ];
   for(const a of approaches){
+   const upgraded=typeof r37BJunction!=='undefined'&&r37BJunction.build(hardware,a,lamps);
+   if(!upgraded){
    const node=group(hardware,a.headX,gradeY(-a.headX),-a.headS,a.a);
    rod(node,0x696a62,[0,0,0],[0,4.2,0],.10);
    // Main head is easy to read: green, amber, red. A lower synchronized
@@ -270,6 +273,7 @@ const loopR26=(()=>{
    const list=[];
    for(let i=0;i<3;i++){const m=unlit(0x29332e);disk(node,m,1.76+i*.54,4.1,.14,.205,.03,12);disk(node,m,0,2.81-i*.39,.17,.16,.03,12);list.push(m);}
    lamps.push({dir:a.dir,list});
+   }
    // Project pavement markings onto the actual grade. Zebra crossings
    // sit between the individual approach stop line and the conflict area.
    const ca=cos(a.a),sa=sin(a.a);
@@ -278,25 +282,25 @@ const loopR26=(()=>{
      // Original east/west graded lane, four-arm pad, and real return strip
      // have distinct elevations. Follow their highest surface without burying
      // the white stripe under the new commercial/asphalt road mesh.
-     const h=onLoop?(q.m>=12?.145:.077):.075;
+     const h=onLoop?(q.m>=12?.148:.127):.118;
      return [x,gradeY(-x)+h,-ss];});}
    mark(-2.05,0,4.1,.30,stripe);
    for(let i=0;i<11;i++)mark(-3.75+i*.75,2.35,.45,1.8,stripe);
-   const sx=a.stopX-6.15*cos(a.a),ss=a.stopS-6.15*sin(a.a);siteBoard(hardware,sx,gradeY(-sx)+.05,-ss,a.a,a.txt,3.85,'#176579','#fff8d8');
+   if(!upgraded){const sx=a.stopX-6.15*cos(a.a),ss=a.stopS-6.15*sin(a.a);siteBoard(hardware,sx,gradeY(-sx)+.05,-ss,a.a,a.txt,3.85,'#176579','#fff8d8');}
   }
   // Direction arrows on the actual approach lanes, projected onto the grade.
   const arrow=(x,s,a,h,mat=stripe)=>paintArrow(hardware,x,s,a,h,mat);
   for(let dd of [654,672,733,751])for(const dir of [1,-1]){
    arrow(-dd,centerS(dd)-dir*roadSpan(dd)*.48,bearing(dd)+(dir<0?PI:0),.034);
   }
-  arrow(-702.2,237,0,.075);arrow(-697.9,299,PI,.145);
+  arrow(-702.2,237,0,.111);arrow(-697.9,299,PI,.148);
   // Short inset dotted turn guide along the actual B north-to-summit path.
   for(let i=4;i<17;i+=3){
    const q=northPoint(i);if(q.s<279&&q.s>267&&q.x>-710&&q.x<-694)
     grid(hardware,stripe,2,2,(u,v)=>{let l=(u-.5)*.13,z=(v-.5)*.8,x=q.x+(2.0+l)*cos(q.a)-z*sin(q.a),ss=q.s+(2.0+l)*sin(q.a)+z*cos(q.a);return [x,gradeY(-x)+.152,-ss];});
   }
   sign(hardware,{x:-654,s:lineS(654),a:bearing(654)},'八幡神社先　対面通行',-1);
-  siteBoard(hardware,-708,gradeY(708)+.05,-222,PI,'新路線予定　転回所',4.5,'#176579','#fff8d8');
+  if(typeof r37BJunction==='undefined'||!r37BJunction.reserveBoard(hardware))siteBoard(hardware,-714.4,gradeY(714.4)+.05,-222.4,PI,'新路線予定　転回所',4.5,'#176579','#fff8d8');
   sign(hardware,{x:-875,s:lineS(875),a:bearing(875)},'清水寺　P　直進',-1);
   sign(hardware,{x:-915,s:hillS(915),a:bearing(915)+PI},'帰路　二年坂　三年坂',1);
  }
@@ -460,6 +464,7 @@ const loopR26=(()=>{
   for(let [id,g] of lots){let b=spotBy(id);g.visible=Math.hypot(p.x-b.x,p.s-b.s)<107;}
   if(typeof r31Stops!=='undefined')r31Stops.update(p);
   if(typeof r34Facilities!=='undefined')r34Facilities.update(p);
+  if(typeof r37BShops!=='undefined')r37BShops.update(p);
  }
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';

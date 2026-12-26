@@ -14,7 +14,8 @@ with sync_playwright() as pw:
   render()
   visual=p.evaluate('''()=>{let b=document.getElementById('autoTourAction'),c=getComputedStyle(b),r=b.getBoundingClientRect(),w=document.getElementById('rimPad').getBoundingClientRect(),g=document.getElementById('footGas').getBoundingClientRect();return {background:c.backgroundColor,color:c.color,disabled:b.disabled,button:[r.x,r.y,r.width,r.height],wheel:[w.x,w.y,w.width,w.height],gas:[g.x,g.y,g.width,g.height],overflowX:document.documentElement.scrollWidth>innerWidth};}''')
   assert not visual['overflowX'],visual
-  if not visual['disabled']:assert visual['background']=='rgb(255, 226, 165)' and visual['color']=='rgb(18, 59, 48)',visual
+  # R36 deliberately made the button translucent; retain contrast and tap size.
+  if not visual['disabled']:assert visual['background'] in ('rgb(255, 226, 165)','rgba(230, 195, 121, 0.72)') and visual['color']=='rgb(18, 59, 48)' and visual['button'][3]>=40,visual
   p.screenshot(path=str(out/(name+'.png')));print(name,view(),'visual',visual,flush=True)
  def autoMenu(route=None,fromCard=True):
   if fromCard:p.locator('#autoTourAction').tap()

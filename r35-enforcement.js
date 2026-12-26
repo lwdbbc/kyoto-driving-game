@@ -283,26 +283,54 @@ const r35Enforcement=(()=>{
   // blend. At route transitions follow the real breadcrumb geometry.
   if(g&&g.key===c.policeKey&&g.dir===c.policeDir){
    let gap=(g.m-c.policeM)*g.dir;
-   let desired=stopped?max(0,min(7,(gap-7)*1.5)):min(13.7,max(0,speed+(gap-12)*.72));
+   // R37: the player can now reach ~76 km/h. On a clear, sufficiently
+   // straight and passable carriageway, the cruiser may use a bounded
+   // higher pursuit speed. Below the original engine range (45 km/h),
+   // the R35 targets and all pursuit decisions are exactly unchanged.
+   const bend=speed>12.5&&g.passable?abs(angleDiff(pose(g,c.policeM+15).a,pose(g,c.policeM-15).a)):0;
+   const boost=g.passable?11.5*ease(sat((speed-12.5)/6.5))*(1-ease(sat((bend-.08)/.12))):0;
+   // A faster vehicle needs real stopping room before a front intercept.
+   // The original low-speed spacing is retained exactly.
+   const stopGap=speed>12.5?speed*speed/16+speed*.33+6:9;
+   const blockGap=speed>12.5?max(19,stopGap+2):19;
+   let desired=stopped?max(0,min(7,(gap-7)*1.5)):min(13.7+boost,max(0,speed+(gap-12)*.72));
    const list=cars(p);
    if(c.stage==='pass'&&(!g.passable||!opposingClear(p,list,g.a,35))){c.stage='tail';}
    if(c.stage==='pass'){
-    const side=g.wrong?0:1;c.lane=toward(c.lane,side,dt*.65);desired=abs(c.lane-side)<.28?15.3:min(12.5,speed+2);
-    if(gap<-17)c.stage='block';
+    const side=g.wrong?0:1;c.lane=toward(c.lane,side,dt*.65);desired=abs(c.lane-side)<.28?15.3+boost:min(12.5+boost,speed+2);
+    if(gap<-(speed>12.5?blockGap:17))c.stage='block';
    }
    if(c.stage==='block'){
     c.lane=toward(c.lane,g.wrong?1:0,dt*.72);
-    desired=max(0,min(12,(gap+19)*1.1+speed));
+    desired=max(0,min(12+boost,(gap+blockGap)*1.1+speed));
    }
    if(c.stage==='tail')c.lane=toward(c.lane,0,dt*.7);
+   // Extra high-speed clearance: preserve safe braking distance around
+   // slower traffic instead of forcing a pass through an occupied lane.
+   if(boost>0||impoundScene.v>15.3)for(const {c:o} of list){
+    const z=relative(impoundScene,o,impoundScene.a);
+    if(z.f>0&&z.f<90&&abs(z.l)<2.4){
+     const ov=sameDirection(impoundScene,o,impoundScene.a)?max(0,o.v||0):0;
+     desired=min(desired,sqrt(ov*ov+8.4*max(0,z.f-7)));
+    }
+   }
    let v=toward(impoundScene.v,desired,dt*5),m=sat(c.policeM+g.dir*v*dt,g.lo,g.hi),q=pose(g,m,c.lane);
    // The moving cruiser cannot overlap real traffic or the player.
    const pp=relative(q,p,q.a),clearPlayer=abs(pp.f)>5.8||abs(pp.l)>2.05;
    const clearTraffic=trafficClearPose(q,list);
-   if(safePose(q)&&clearPlayer&&clearTraffic){c.policeM=m;placePolice(q,v,dt);}else impoundScene.v=0;
+   let swept=true;
+   const displacement=Math.hypot(q.x-impoundScene.x,q.s-impoundScene.s);
+   if(v>15.3&&displacement>.65){
+    const n=Math.ceil(displacement/.65);
+    for(let i=1;i<n&&swept;i++){
+     const u=i/n,mid={x:mix(impoundScene.x,q.x,u),s:mix(impoundScene.s,q.s,u),a:impoundScene.a+angleDiff(q.a,impoundScene.a)*u},z=relative(mid,p,mid.a);
+     swept=safePose(mid)&&trafficClearPose(mid,list)&&(abs(z.f)>5.8||abs(z.l)>2.05);
+    }
+   }
+   if(swept&&safePose(q)&&clearPlayer&&clearTraffic){c.policeM=m;placePolice(q,v,dt);}else impoundScene.v=0;
    if(c.stage==='block'){
     const z=relative(p,impoundScene,g.a);
-    if(z.f>9&&z.f<26&&abs(z.l)<1.65){c.stage='intercept';fSafeHold(p);}
+    if(z.f>stopGap&&z.f<(speed>12.5?max(26,blockGap+8):26)&&abs(z.l)<1.65){c.stage='intercept';fSafeHold(p);}
    }
   }else{
    moveTrail(p,c,dt);

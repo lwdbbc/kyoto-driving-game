@@ -30,23 +30,26 @@ with sync_playwright() as pw:
  physical=p.evaluate("""()=>{let speeds=[],contacts=0;for(let i=0;i<100;i++){step(.05);if(state.contact)contacts++;speeds.push(state.v*3.6);}
  return {min:speeds[0],max:max(...speeds),contacts,amount:trip.amount,infractions:trip.infractions,assisted,enabled:r31Autopilot.enabled};}""")
  p.keyboard.up('KeyW');print('physical speed',physical,flush=True);assert physical['max']>24 and not physical['contacts'] and len(physical['infractions'])==1 and not physical['enabled'] and not physical['assisted'],physical;results['physical_speed']=physical;shot('physical-speed')
- # Actual AI lead, safe opposite lane, keyboard gas + actual game steering
+ # Actual AI lead, safe opposite lane, feathered gas + actual game steering
  # axis feedback. Only initial positions/speeds are fixtures.
  setup('bridge',35)
- p.evaluate("""()=>{Object.assign(ai,{gone:false,d:74,v:2.8,x:-2,s:74,a:0,stopped:false,departing:false});positionCar(lead,-2,74,0);state.unit=-33;state.oncoming=-9999;state.passPending=true;state.clock=-1;}""")
+ p.evaluate("""()=>{Object.assign(ai,{gone:false,d:75,v:2.8,x:-2,s:75,a:0,stopped:false,departing:false});positionCar(lead,-2,75,0);state.unit=-33;state.oncoming=-9999;state.passPending=true;state.clock=-1;}""")
  p.keyboard.down('KeyW')
  overtake=p.evaluate("""()=>{let stage='before',contact=0,path=[],maxSpeed=0;
  for(let i=0;i<260;i++){
-  if(i>=8&&stage==='before')stage='pass';
+  if(i>=2&&stage==='before')stage='pass';
+  // Legal passing now requires a deliberate pedal lift: full manual
+  // throttle can exceed the 40 km/h posted limit after R37.
+  keys.KeyW=state.v<10.7;
   if(stage==='pass'&&state.s>ai.s+6.5)stage='return';
   const x=stage==='pass'?2.0:-2.0;
   const desired=Math.atan2(state.x-x,7);
-  touchDrive.axis=sat(angleDiff(desired,state.a)*3.5,-.95,.95);
+  touchDrive.axis=sat(angleDiff(desired,state.a)*4,-.98,.98);
   step(.05);if(state.contact)contact++;maxSpeed=max(maxSpeed,state.v*3.6);
   if(i%10===0)path.push({x:state.x,s:state.s,a:state.a,v:state.v,aiS:ai.s,stage,passing:trip.flags.r35Passing||false,wrong:trip.flags.warnWrong||false});
   if(stage==='return'&&state.x<-1.3&&abs(state.a)<.15)break;
  }
- touchDrive.axis=0;
+ touchDrive.axis=0;keys.KeyW=false;
  return {stage,contact,path,maxSpeed,passes:trip.flags.r35Passes||0,infractions:trip.infractions,case:trip.flags.r35Case||null,x:state.x,s:state.s,aiS:ai.s};}""")
  p.keyboard.up('KeyW');print('overtake',overtake,flush=True);assert overtake['passes']==1 and not overtake['infractions'] and not overtake['contact'] and overtake['x']<-1.3,overtake;results['overtake']=overtake;shot('legal-pass')
  # Physically drive on the wrong side of the new loop without continuous

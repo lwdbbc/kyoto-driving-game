@@ -46,14 +46,14 @@ function homeAlignment(p){
   return {pref,match};
 }
 function activateHome(p) {
-  if (trip.leg !== 1 && !r29Tour.get().peak && !p.home) return flash('请先到达清水寺观景终点，再安全掉头');
+  if (trip.leg !== 1 && !r29Tour.get().peak && !p.home) return flash('请先到清水寺再掉头');
   if (p.gear !== 1 || p.hand || !p.engine) return flash('启动后按 B 松手刹，P 切换 D 挡');
   if (p.home) {
     p.home = false;
     return flash('返程已切换手动驾驶');
   }
   const {pref,match}=homeAlignment(p);
-  if(match.best>4)return flash('请先安全掉头，靠左对齐返程车道');
+  if(match.best>4)return flash('请掉头后靠左');
   p.hi=match.idx;p.r29HomeRoute=pref;
   p.home = true;
   p.entry = '';

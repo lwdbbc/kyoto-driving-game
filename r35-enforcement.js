@@ -59,14 +59,14 @@ const r35Enforcement=(()=>{
  function speedStep(p,dt,limit){
   const f=trip.flags,k=abs(p.v)*3.6;
   const over=p.gear>0&&k>limit+.15,chargeable=p.gear>0&&k+1e-6>=limit*1.2;
-  if(over&&!f.r35SpeedWarn){f.r35SpeedWarn=true;flash('⚠ 超速提醒 · 限 '+limit+' km/h，持续超20%将扣模拟罚款',2.8);}
+  if(over&&!f.r35SpeedWarn){f.r35SpeedWarn=true;flash('⚠ 请减速 · 限 '+limit+' km/h',2.8);}
   if(!over){f.r35SpeedCalm=(f.r35SpeedCalm||0)+dt;if(f.r35SpeedCalm>=RESET_SEC){f.r35SpeedWarn=false;f.speedLock=false;}}
   else f.r35SpeedCalm=0;
   if(chargeable){
    f.fast=(f.fast||0)+dt;
    if(f.fast+1e-6>=FAST_SEC&&!f.speedLock&&trip.time>=(f.r35FastAgain??0)){
     f.speedLock=true;f.r35FastAgain=trip.time+8;
-    offense('fast','超速20%及以上 · 限 '+limit,k>=limit*1.5?PRICES.penalties.veryFast:PRICES.penalties.fast);
+    offense('fast','超速 · 限 '+limit,k>=limit*1.5?PRICES.penalties.veryFast:PRICES.penalties.fast);
    }
   }else f.fast=0;
  }
@@ -79,7 +79,7 @@ const r35Enforcement=(()=>{
    if(pass&&g&&g.key===pass.key&&!g.wrong){
     const target=cars(p).find(t=>t.id===pass.id);
     const completed=target&&relative(p,target.c,g.a).f<-4;
-    if(completed){f.r35Passes=(f.r35Passes||0)+1;flash('正常超车完成 · 已回到左侧车道',2);}
+    if(completed){f.r35Passes=(f.r35Passes||0)+1;flash('已回左侧车道',2);}
     pass=null;f.r35Passing=false;
    }else if(!g||lot||turn){pass=null;f.r35Passing=false;}
    if(g&&!g.wrong&&g.passable&&!lot&&!turn&&moving){
@@ -99,7 +99,7 @@ const r35Enforcement=(()=>{
    const actual=list.find(t=>t.id===candidate.id);
    if(actual&&sameDirection(p,actual.c,g.a)&&relative(p,actual.c,g.a).f>-9&&relative(p,actual.c,g.a).f<34){
     pass={id:candidate.id,key:g.key,dir:g.dir,time:0,dist:0};candidate=null;f.r35Passing=true;
-    flash('正常超车 · 注意来车，完成后回左侧',2);
+    flash('超车后请靠左',2);
    }
   }
   if(pass){
@@ -110,9 +110,9 @@ const r35Enforcement=(()=>{
    pass=null;f.r35Passing=false;
   }
   f.r35Passing=false;f.wrongDist=(f.wrongDist||0)+dist;f.r35WrongTime=(f.r35WrongTime||0)+dt;
-  if((f.wrongDist>=1.8||f.r35WrongTime>=.5)&&!f.warnWrong){f.warnWrong=true;flash('⚠ 非正常逆向行驶 · 请尽快回到左侧车道',2.6);}
+  if((f.wrongDist>=1.8||f.r35WrongTime>=.5)&&!f.warnWrong){f.warnWrong=true;flash('⚠ 请回左侧车道',2.6);}
   if((f.wrongDist>=WRONG_M&&f.r35WrongTime>=WRONG_SEC||f.r35WrongTime>=4)&&!f.wrongLock){
-   f.wrongLock=true;offense('wrong','非正常逆向行驶',PRICES.penalties.wrong);
+   f.wrongLock=true;offense('wrong','逆向行驶',PRICES.penalties.wrong);
    const repeated=trip.time-(f.r35LastWrong??-999)<120;
    f.r35LastWrong=trip.time;f.r35WrongCount=(f.r35WrongCount||0)+1;
    if(f.r35Case&&!f.r35Case.done){f.r35Case.severe=true;f.r35Case.reason='重复逆向行驶';}
@@ -132,6 +132,8 @@ const r35Enforcement=(()=>{
   document.getElementById('impoundBanTitle').textContent=msg;
   document.getElementById('impoundBanSub').textContent=sub;
   document.getElementById('impoundBanFill').style.width='100%';
+  const c=trip.flags.r35Case;
+  r36Hud.police('r35-'+(c?.stage||'pending')+':'+!!c?.severe+':'+!!c?.spawned,c?.stage!=='released'&&c?.stage!=='detained');
  }
  function placePolice(q,v,dt=0){
   Object.assign(impoundScene,q,{v});
@@ -141,7 +143,7 @@ const r35Enforcement=(()=>{
   const f=trip.flags;
   const c={stage:'tail',age:0,refusal:0,stop:0,review:0,severe:repeated,reason:repeated?'重复逆向行驶':'持续逆向行驶',lane:0,policeM:g.m-g.dir*24,policeKey:g.key,policeDir:g.dir,siren:0,done:false,spawned:false,trailIndex:0};
   f.r35Case=c;
-  if(r31Autopilot.enabled)r31Autopilot.takeover('警方示意停车 · 请手动安全停车');
+  if(r31Autopilot.enabled)r31Autopilot.takeover('请安全停车');
   f.anchor=null;f.parking=0;f.parkingLock=false;f.parkingWarned=false;f.policeDispatched=false;f.officerWalking=false;
   resetImpoundScene();window._arrestSnapshotUrl='';window._captureArrestSnap=false;
   const list=cars(p);
@@ -151,8 +153,8 @@ const r35Enforcement=(()=>{
     placePolice(q,min(8,Math.abs(p.v)));impoundScene.active=true;impoundScene.phase='r35_tail';c.policeM=m;c.spawned=true;break;
    }
   }
-  show('🚨 警车出动 · 请安全停车','持续逆向已扣模拟罚款；配合核查后可继续');
-  flash('🚨 警车示意：安全停车配合检查',3);
+  show('🚨 请靠左停车','请配合交通检查');
+  flash('🚨 请停车配合检查',3);
  }
  // Local static footpath on the actual roadway. Find a walkable route
  // around both car bodies instead of pushing an officer into a bonnet.
@@ -211,7 +213,7 @@ const r35Enforcement=(()=>{
  }
  function beginReview(p,c){
   c.stage='review';c.review=0;c.reviewAge=0;impoundScene.phase='r35_review';impoundScene.v=0;
-  fSafeHold(p);show('🚔 已停车 · 交警核查',c.severe?'严重或拒停情节，等待模拟处置':'罚款已记账，不重复扣款；请等待核查');
+  fSafeHold(p);show('🚔 正在检查',c.severe?'请等待检查结果':'请等待交警检查');
  }
  function fSafeHold(p){trip.flags.trapped=true;p.gas=0;keys={};}
  function clearFineBanner(){const b=document.getElementById('violationBanner');if(b){b.hidden=true;b.classList.remove('show');}if(typeof vbTimer!=='undefined'&&vbTimer){clearTimeout(vbTimer);vbTimer=0;}}
@@ -221,14 +223,14 @@ const r35Enforcement=(()=>{
   trip.flags.anchor=null;trip.flags.parking=0;trip.flags.parkingLock=false;
   p.gas=0;p.brake=0;keys={};resetImpoundScene();
   // Pause with a clear release cue; no extra fine or automatic restart.
-  flash('✓ 交警核查完成 · 已扣模拟罚款，可以继续驾驶',4);
-  clearFineBanner();show('✓ 核查完成 · 已放行','模拟罚款已记账，不再扣款；可继续驾驶');
+  flash('✓ 检查完毕，请继续',4);
+  clearFineBanner();show('✓ 检查完毕','可以继续驾驶');
   trip.log.push({what:'交通执法 · 配合停车核查后放行',t:trip.time});if(typeof saveTrip==='function')saveTrip();
  }
  function severeEnd(p,c){
   c.done=true;c.stage='detained';clearFineBanner();
-  finalizeImpoundCase(p,namedPlace(p),'严重交通违规','重复逆向或拒停','游戏模拟 · 严重交通违规处置',
-   '本轮模拟驾驶中发生'+c.reason+'，已记录模拟罚款、暂扣车辆及拘留剧情。可重新出发，历史收藏照片保留。这不是现实法律或处罚。',true);
+  finalizeImpoundCase(p,namedPlace(p),'严重交通违规','重复逆向或拒停','行程中止',
+   '因'+c.reason+'，本次行程结束，车辆暂停使用。可重新出发，收藏照片保留。',true);
   // Do not hand the new-route officer back to the old hill-only animation.
   impoundScene.phase='r35_detained';const mod=document.getElementById('impoundModal');if(mod)mod.dataset.r35='yes';
  }
@@ -248,7 +250,7 @@ const r35Enforcement=(()=>{
   const f=trip.flags,c=f.r35Case;
   if(!c)return false;
   if(c.done){
-   if(c.stage==='released'&&trip.time-(f.r35ReleasedAt??-999)<4){show('✓ 核查完成 · 已放行','模拟罚款已记账，不再扣款；可继续驾驶');return true;}
+   if(c.stage==='released'&&trip.time-(f.r35ReleasedAt??-999)<4){show('✓ 检查完毕','可以继续驾驶');return true;}
    const b=document.getElementById('impoundBanner');if(b?.dataset.r35==='yes'){delete b.dataset.r35;b.hidden=true;}
    return false;
   }
@@ -259,10 +261,10 @@ const r35Enforcement=(()=>{
   const g=frame(p),speed=abs(p.v),stopped=speed<.12;
   if(!c.spawned||!impoundScene.active){
    if(g){const list=cars(p);for(let d of [28,24,18,12]){const m=sat(g.m-g.dir*d,g.lo,g.hi),q=pose(g,m);if(safePose(q)&&trafficClearPose(q,list)&&Math.hypot(q.x-p.x,q.s-p.s)>7){placePolice(q,0);c.policeM=m;c.policeKey=g.key;c.policeDir=g.dir;c.spawned=true;impoundScene.active=true;impoundScene.phase='r35_tail';break;}}}
-   if(!c.spawned||!impoundScene.active){show('🚨 交通核查待续','驶上安全道路后停车配合；警车正在寻找安全位置');return true;}
+   if(!c.spawned||!impoundScene.active){show('🚨 请安全停车','请在安全路段停稳');return true;}
   }
   if(c.stage==='intercept'){
-   fSafeHold(p);impoundScene.v=0;show('🚨 警车已在车前拦停','请等待交警模拟核查');
+   fSafeHold(p);impoundScene.v=0;show('🚨 请停稳','请等待交警');
    if(stopped)beginReview(p,c);return true;
   }
   if(c.stage==='review'){
@@ -275,7 +277,7 @@ const r35Enforcement=(()=>{
   c.siren-=dt;if(c.siren<=0){c.siren=2.6;if(typeof playPoliceSiren==='function'&&!recording)playPoliceSiren(1,.8);}
   if(speed>2.0)c.refusal+=dt;else if(stopped)c.stop+=dt;
   if(!stopped)c.stop=0;
-  if(c.refusal>20&&!c.severe){c.severe=true;c.reason='持续拒停';flash('🚨 拒不停车 · 情节升级，警车将依法模拟拦停',3);}
+  if(c.refusal>20&&!c.severe){c.severe=true;c.reason='持续拒停';flash('🚨 请立即停车',3);}
   if(c.severe&&c.stage==='tail'&&c.refusal>20&&g?.passable)c.stage='pass';
   // On the same actual route use longitudinal coordinate + physical lane
   // blend. At route transitions follow the real breadcrumb geometry.
@@ -308,13 +310,13 @@ const r35Enforcement=(()=>{
    if(g&&h&&g.key===h.key&&g.dir===h.dir){c.policeKey=h.key;c.policeDir=h.dir;c.policeM=h.m;c.lane=0;}
   }
   const dist=Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s);
-  if(c.stage==='intercept'){fSafeHold(p);show('🚨 警车已在车前拦停','请等待交警模拟核查');if(stopped)beginReview(p,c);}
+  if(c.stage==='intercept'){fSafeHold(p);show('🚨 请停稳','请等待交警');if(stopped)beginReview(p,c);}
   else if(c.stop>=1.3&&dist<9.5)beginReview(p,c);
-  else show(c.severe?'🚨 警车追赶 · 情节升级':'🚨 警车跟随 · 请安全停车',c.severe?'持续拒停或重复逆向 · 请停车配合':'请靠左停稳，警车接近后核查；不重复扣款');
+  else show(c.severe?'🚨 请立即停车':'🚨 请靠左停车',c.severe?'请配合检查':'请配合检查');
   return true;
  }
  function lawfulWait(p){return !!(trip.flags.r35Case&&!trip.flags.r35Case.done||trip.time-(trip.flags.r35ReleasedAt??-999)<4);}
- function warning(p){const k=abs(p.v)*3.6,l=speedLimit(p),f=trip.flags;if(f.r35Passing)return '正常超车 · 完成后回左';if(f.warnWrong)return '⚠ 非正常逆向 · 回左侧车道';if(k>l+.15)return k+1e-6>=l*1.2?'⚠ 超速20%及以上 · 请减速':'⚠ 超速提醒 · 限 '+l+' km/h';return '';}
+ function warning(p){const k=abs(p.v)*3.6,l=speedLimit(p),f=trip.flags;if(f.r35Passing)return '超车后请靠左';if(f.warnWrong)return '⚠ 请靠左';if(k>l+.15)return k+1e-6>=l*1.2?'⚠ 超速，请减速':'⚠ 请减速 · 限 '+l+' km/h';return '';}
  // Retain historic album references separately from fresh-run score and
  // route progress. Never modify or delete any image/blob/favorite.
  let history={photos:{},checkins:{},entries:{},visited:[]};

@@ -1,0 +1,126 @@
+/* R36: edge-first HUD. Visual dimensions shrink, not steering capture or
+   intentional touch targets. The center contains only driving scenery. */
+:root{--hudTint:#102e2db0;--hudTrim:#d9eadb47;--hudText:#fff9e5}
+header{top:max(6px,env(safe-area-inset-top));gap:6px;z-index:5}
+#guidance{gap:3px;flex:0 1 auto;min-width:0}
+#guide{min-width:0;max-width:260px;gap:6px;padding:4px 7px;background:var(--hudTint);border:1px solid var(--hudTrim);border-radius:8px;box-shadow:none}
+#guide[data-icon=stop]{background:#6b211d99}
+#guide svg{width:24px;height:28px}
+#guide>div{min-width:0}
+#sectionName{font-size:10px;line-height:1.25;letter-spacing:normal}
+#cue{font-size:14px;line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#road{font-size:10px;line-height:1.25;margin-top:1px;letter-spacing:normal;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#gionPilotStatus[hidden]{display:none!important}
+#autoTourSlotR33{position:relative;height:auto}
+#autoTourR33{width:max-content;min-width:0;max-width:260px;min-height:30px;padding:2px 4px 2px 6px;gap:4px;background:var(--hudTint)!important;border:1px solid var(--hudTrim);border-radius:7px;box-shadow:none}
+#autoTourTitle{font-size:11px;line-height:1.2}
+#autoTourR33[data-kind=off] .r33-auto-text{display:none}
+#autoTourDetail{font-size:10px;line-height:1.22;max-height:2.44em}
+#autoTourR33:not([data-r36-pulse=live]) #autoTourDetail{display:none}
+#autoTourAction,#autoTourAction:not(:disabled){font-size:11px;min-width:68px;min-height:44px;padding:2px 6px;background:#e6c379b8!important;border:1px solid #f7dda0a0!important}
+#autoTourAction:disabled{background:transparent!important;min-height:24px;min-width:0;padding:2px 3px;color:#d7e7df;border:0}
+#sideStop:not([hidden]){min-width:0;max-width:230px;min-height:40px;gap:5px;padding:3px 6px;box-shadow:none;border-radius:7px}
+#sideStop span b{font-size:12px}
+#sideStop span small{font-size:10px}
+#sideStop[data-stage=ahead],#sideStop[data-stage=entering],#sideStop[data-stage=hold]{background:var(--hudTint)}
+.top-tools{gap:2px;min-width:0;flex-shrink:0}
+.top-tools nav{padding:2px;gap:2px;border-radius:9px;background:#0c292ba0;box-shadow:none}
+.top-tools nav button{min-height:44px;height:44px;padding:0 6px!important;border-radius:6px;box-shadow:none;gap:2px;white-space:nowrap}
+.top-tools nav button span{font-size:11px;line-height:1.15;letter-spacing:normal}
+.top-tools nav button svg{width:16px;height:16px}
+#menuQuality{font-size:10px;margin-top:1px;letter-spacing:normal}
+nav button#menu{min-width:64px;background:#ffda82db!important;padding:0 6px!important}
+nav button#camera.cam-prominent{min-width:50px;background:#bc782ab0!important;box-shadow:none}
+#assistBtn.auto-on{background:#216b48bd!important}
+#spotBar{min-height:30px;max-width:none;width:max-content;padding:3px 7px;gap:3px;background:var(--hudTint);border-radius:6px;box-shadow:none;font-size:10px}
+#spotBar .spot-next,#spotBar .spot-dots{display:none}
+#meter{height:auto;min-height:0;background:var(--hudTint);box-shadow:none;border-radius:7px;padding:3px 6px;gap:2px}
+#meter .speed{gap:4px}
+#meter .speed em{width:25px;height:25px;font-size:11px;border-width:2px}
+#meter b{font-size:22px;min-width:22px}
+#meter .speed span,#meter .wallet{font-size:10px;line-height:1.15;letter-spacing:normal}
+#meter .speed strong{font-size:13px}
+#meter small{font-size:10px;letter-spacing:normal}
+#notice,#violationBanner,#impoundBanner,#impoundBanner[data-r35=yes]{
+ top:96px!important;bottom:auto!important;left:auto!important;right:max(7px,env(safe-area-inset-right))!important;
+ transform:none!important;width:max-content;min-width:0!important;max-width:min(205px,37%)!important;
+ margin:0;padding:4px 6px!important;border-radius:7px!important;
+ background:#142d2bb5;box-shadow:none!important;backdrop-filter:none;
+ font-size:11px!important;line-height:1.28;letter-spacing:normal;white-space:normal;
+ animation:none!important;pointer-events:none!important;z-index:20;
+}
+#notice{top:96px!important;transition:none!important;color:var(--hudText)}
+#notice:not([data-r36-pulse=live]){opacity:0!important;visibility:hidden}
+body[data-r36-alert=fine] #notice,body[data-r36-alert=police] #notice{opacity:0!important}
+#violationBanner{gap:3px!important;border:1px solid #ffac896e;background:#792e22c2!important}
+#violationBanner.show{transform:none!important;animation:none!important}
+#violationBanner .vb-badge{display:none}
+#violationBanner .vb-body{gap:1px}
+#violationBanner .vb-body strong{font-size:12px!important;line-height:1.25}
+#violationBanner .vb-body span{font-size:10px!important;line-height:1.22;color:#ffe8d0}
+#violationBanner .vb-bar{display:none}
+#violationBanner:not([data-r36-pulse=live]){visibility:hidden;opacity:0!important}
+#impoundBanner,#impoundBanner[data-r35=yes]{top:96px!important;border:1px solid #ffc18b66;background:#632f29b8!important}
+#impoundBanner[data-stage=police]{background:#203d69be!important}
+#impoundBanner .ib-row,#impoundBanner[data-r35=yes] .ib-row{display:grid;gap:1px}
+#impoundBanner .ib-row strong,#impoundBanner[data-r35=yes] .ib-row strong{display:block;white-space:normal;font-size:12px!important;letter-spacing:normal}
+#impoundBanner .ib-row span,#impoundBanner[data-r35=yes] .ib-row span{display:block;font-size:10px!important;white-space:normal;letter-spacing:normal;line-height:1.25}
+#impoundBanner .ib-track{display:none}
+#impoundBanner:not([data-r36-pulse=live]):not([data-r36-pulse=icon]){visibility:hidden}
+#impoundBanner[data-r36-pulse=icon]{width:27px!important;height:27px;padding:1px!important;display:grid;place-items:center;font-size:14px!important}
+#impoundBanner[data-r36-pulse=icon] .ib-row{display:none}
+#impoundBanner[data-r36-pulse=icon]:before{content:'🚨'}
+body[data-r36-alert=fine] #impoundBanner[data-r36-pulse=live]{top:160px!important}
+body[data-r36-alert=fine] #impoundBanner[data-r36-pulse=icon]{top:160px!important}
+#impoundBanner[hidden],#violationBanner[hidden]{display:none!important}
+body.album-open #impoundBanner{visibility:hidden!important}
+#driverBar{background:var(--hudTint);box-shadow:none;padding:2px}
+#driverBar button{background:#102e2d80;min-height:40px}
+#rim{border-color:#fff6db8c;background:conic-gradient(from -16deg,#ffc34fa0 32deg,#122b2d38 32deg)}
+#rim i{background:#193b38a8;border-color:#fff7dfa0}
+#pedalPair button{background:#843f357f;border-color:#ffffff75;box-shadow:none}
+#pedalPair #footGas{background:#19564d91}
+#unstick{left:auto;right:max(8px,env(safe-area-inset-right));top:181px;transform:none;padding:4px 8px;font-size:12px;background:var(--hudTint);min-height:40px}
+@media (orientation:landscape) and (any-pointer:coarse){
+ :root{--size:clamp(112px,31vh,148px)}
+ #guidance{max-width:30%}
+ #guide,#autoTourR33{max-width:min(230px,31vw)}
+ .top-tools nav button{min-width:40px}
+ #meter{bottom:var(--B);padding:3px 6px}
+ #meter .wallet{font-size:10px}
+ #pedalPair button{width:62px;height:clamp(64px,18vh,90px)}
+ #pedalPair #footGas{height:clamp(78px,22vh,110px)}
+ #driverBar{bottom:calc(var(--B) + clamp(78px,22vh,110px) + 6px)}
+}
+@media (max-width:740px) and (orientation:landscape){
+ #guide,#autoTourR33{max-width:31vw}
+ .top-tools nav button:not(#menu):not(#camera):not(#assistBtn){padding:0 3px!important;min-width:37px}
+ .top-tools nav button:not(#menu):not(#camera):not(#assistBtn) span{font-size:10px}
+ #autoTourR33[data-kind=off] .r33-auto-text{display:none}
+ #sideStop:not([hidden]){max-width:31vw}
+}
+html.force-landscape #guidance{max-width:30%}
+html.force-landscape #guide,html.force-landscape #autoTourR33{min-width:0;max-width:31%;max-width:31vh;width:max-content}
+html.force-landscape #guide{padding:4px 7px}
+html.force-landscape #cue{font-size:14px}
+html.force-landscape #road,html.force-landscape #sectionName{font-size:10px}
+html.force-landscape #autoTourR33{min-height:30px}
+html.force-landscape #meter{padding:3px 6px}
+html.force-landscape #meter .wallet{font-size:10px}
+html.force-landscape #meter small{display:none}
+html.force-landscape #rim{border-color:#fff6db8c;background:conic-gradient(from -16deg,#ffc34fa0 32deg,#122b2d38 32deg)}
+html.force-landscape #pedalPair button{width:62px;height:clamp(64px,18vw,90px);background:#843f357f}
+html.force-landscape #pedalPair #footGas{height:clamp(78px,22vw,110px);background:#19564d91}
+html.force-landscape #driverBar{bottom:calc(var(--B) + clamp(78px,22vw,110px) + 6px)}
+html.force-landscape #forceLandscapeExit{left:auto;right:var(--R);top:54px}
+html.force-landscape #spotBar{max-width:none}
+html.force-landscape #notice,html.force-landscape #impoundBanner,html.force-landscape #violationBanner{max-width:205px!important}
+
+html.force-landscape #guide{background:var(--hudTint)}
+html.force-landscape #guide[data-icon=stop]{background:#6b211d99}
+html.force-landscape #meter .wallet{line-height:1.15}
+/* In the rotated layout the exit chip shares the second toolbar row.
+   Reserve its own horizontal slot; a continuing police icon must not
+   cover a newly arriving notice. */
+html.force-landscape #spotBar{margin-right:76px}
+body[data-r36-alert=normal]:has(#notice[data-r36-pulse=live]) #impoundBanner[data-r36-pulse=icon]{top:160px!important}

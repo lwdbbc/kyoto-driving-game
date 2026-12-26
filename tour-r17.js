@@ -63,7 +63,7 @@ const tourR17=(()=>{
     const possible=p.ids.filter(id=>!has(id)&&frame.trace.stations.some(s=>s.b.id===id&&s.m>=frame.m-12));
     host.innerHTML='<div class="r17-plan-head"><b>推荐观光路线</b><small>原去程 / 新回程 · 自愿选择</small></div>'+
       '<div class="r17-plan-buttons">'+plans.map(x=>'<button type="button" data-r17-plan="'+x.id+'" class="'+(x.id===p.id?'prim':'')+'" aria-pressed="'+(x.id===p.id)+'">'+htmlText(x.name)+'</button>').join('')+'</div>'+
-      '<p class="r17-plan-note">'+htmlText(p.desc)+(p.ids.length?' · 打卡 '+done+'/'+p.ids.length+' · 模拟停车费 '+(unlimited()?'免费':'¥'+fee.toLocaleString())+'（一次/站）':'')+'</p>'+
+      '<p class="r17-plan-note">'+htmlText(p.desc)+(p.ids.length?' · 打卡 '+done+'/'+p.ids.length+' · 停车费 '+(unlimited()?'免费':'¥'+fee.toLocaleString())+'（一次/站）':'')+'</p>'+
       (p.ids.length?'<div class="r17-route-chips">'+p.ids.map(id=>'<span class="'+(has(id)?'done':possible.includes(id)?'ahead':'passed')+'">'+(has(id)?'✓ ':'')+htmlText(spotBy(id).name)+'</span>').join('')+'</div>':'')+
       (p.ids.length&&done<p.ids.length&&!possible.length?'<small>本程无未完成的前方推荐点。已驶过的景点可下次再访，不必违规掉头。</small>':'');
   }

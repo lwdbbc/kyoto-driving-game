@@ -27,6 +27,7 @@ const places = [
   angle: id === 'river' || id === 'peak' ? 0 : loopR26.ids.includes(id)?-PI/2:PI / 2,
 }));
 const lineLots = places.slice(1, -1).filter(b=>!b.r26),
+  lineLotsEnd = Math.max(...lineLots.map(b=>b.d)) + 22,
   sights = ['river','mall','gion','coin','garden','street','hachiman','peak','ninen','sannen'].map(id=>places.find(b=>b.id===id));
 const archivedSites=[['temple','历史 · 旧清水寺'],['fushimi','历史 · 伏见稻荷'],['kinkaku','历史 · 金阁寺'],['arashiyama','历史 · 岚山']].map(([id,name])=>({id,name,kind:'旧线路相册',rate:PRICES.rates[id],archived:true}));
 const albumSights=[...sights,...archivedSites],spotBy=id=>places.find(b=>b.id===id)||archivedSites.find(b=>b.id===id);
@@ -47,7 +48,7 @@ function bayAt(p) {
   return places.find((b) => inBay(p, b));
 }
 function inLot(p) {
-  if(loopR26.lotAt(p))return loopR26.lotAt(p);
+  const branchLot=loopR26.lotAt(p);if(branchLot)return branchLot;
   if(loopR26.branch(p)&&p.s>centerS(-p.x)+12)return null;
   if (p.x < -LOT + 1) return spotBy('peak');
   if (p.s < 25 && p.s > -13 && p.x < -4.43) return places[0];
@@ -55,7 +56,7 @@ function inLot(p) {
   return lineLots.find((b) => abs(d - b.d) < 20 && sideV(d, p.s) > (b.id === 'street' ? 2.3 : 3.1));
 }
 function roadExtension(d, s) {
-  if (d < 40 || d > Math.max(...lineLots.map(b=>b.d)) + 22) return false;
+  if (d < 40 || d > lineLotsEnd) return false;
   let b = lineLots.find((b) => abs(d - b.d) < (b.id === 'mall' ? 19.25 : 19.55));
   if (!b) return false;
   let v = sideV(d, s),
@@ -119,12 +120,14 @@ const parkR31=(()=>{
   }
   function candidate(p,b){
     if(!b||b.id==='peak')return false;
-    const dir=headingDir(p,b),t=u(p,b,dir);
-    if(!onLane(p,b,dir)||t>2||t<-(b.id==='river'?60:65))return false;
+    const raw=atU(p,b),reach=b.id==='river'?60:65;
+    if(abs(raw)>reach)return false; // remote bays have no possible entry on either heading
+    const dir=headingDir(p,b),t=raw*dir;
+    if(t>2||t<-reach)return false;
     if(b.id==='river'&&p.s>74)return false;
     if(b.r26&&!loopR26.branch(p))return false;
     if(!b.r26&&b.id!=='river'&&(p.x>-12||p.s<190||loopR26.branch(p)&&p.s>centerS(-p.x)+10))return false;
-    return true;
+    return onLane(p,b,dir);
   }
   function margin(p,b){
     const dir=headingDir(p,b),path=calculate(b,dir,false);
@@ -142,7 +145,9 @@ function nearStop(p) {
   const lot=spotBy(p.entry)||bayAt(p)||inLot(p);
   if(lot)return lot;
   if(p.x<-895)return spotBy('peak');
-  return places.filter(b=>parkR31.candidate(p,b)).sort((a,b)=>abs(atU(p,a))-abs(atU(p,b)))[0]||null;
+  let best=null,d=Infinity;
+  for(const b of places)if(parkR31.candidate(p,b)){const n=abs(atU(p,b));if(n<d){best=b;d=n;}}
+  return best;
 }
 let trip;
 function newTrip(mode = 'standard') {
@@ -220,14 +225,24 @@ function canEnter(p,b){
 // A turning car must yield to real vehicles in the intersected lane.
 // This is only speed assistance; the normal physical collision checks
 // always run, and W remains the driver's pedal. Never drive through cars.
+// Parking geometry is static: build its critical crossing points once per
+// real bay/direction and entry/exit path, never cache live traffic decisions.
+const parkingCriticalCache=new WeakMap();
+function parkingCritical(b,dir,exit,path){
+ if(parkingCriticalCache.has(path))return parkingCriticalCache.get(path);
+ const t0=exit?0:-path.far,laneDirs=exit&&dir<0?[1,-1]:[dir>0?dir:1],critical=[];
+ let x0=Infinity,x1=-Infinity,s0=Infinity,s1=-Infinity;
+ for(let i=0;i<=12;i++){
+  const t=t0+i*path.far/12,q=parkR31.point(b,t,dir,exit);
+  if(laneDirs.some(laneDir=>{const lane=parkR31.lane(b,t*dir*laneDir,laneDir);return Math.hypot(q[0]-lane[0],q[1]-lane[1])<2.0;})){
+    critical.push(q);x0=min(x0,q[0]);x1=max(x1,q[0]);s0=min(s0,q[1]);s1=max(s1,q[1]);
+  }
+ }
+ const result={critical,x0,x1,s0,s1};parkingCriticalCache.set(path,result);return result;
+}
 function parkingConflict(p,b,dir,exit,path){
   if(dir>0&&!exit)return false; // adjacent-side entrance needs no opposing lane crossing
-  const u=parkR31.u(p,b,dir),t0=exit?0:-path.far;
-  const laneDirs=exit&&dir<0?[1,-1]:[dir>0?dir:1],critical=[];
-  for(let i=0;i<=12;i++){
-    const t=t0+i*path.far/12,q=parkR31.point(b,t,dir,exit);
-    if(laneDirs.some(laneDir=>{const lane=parkR31.lane(b,t*dir*laneDir,laneDir);return Math.hypot(q[0]-lane[0],q[1]-lane[1])<2.0;}))critical.push(q);
-  }
+  const {critical,x0,x1,s0,s1}=parkingCritical(b,dir,exit,path);
   if(!critical.length)return false;
   const cars=[];
   if(typeof ai!=='undefined'&&!ai.gone)cars.push(ai);
@@ -237,9 +252,17 @@ function parkingConflict(p,b,dir,exit,path){
   if(typeof extraTraffic!=='undefined')cars.push(...extraTraffic.filter(c=>!c.pending&&c.mesh.root.visible));
   if(typeof hillMeetR24!=='undefined'){const c=hillMeetR24.current();if(c)cars.push(c);}
   cars.push(...loopR26.trafficCars());
-  for(const c of cars)for(const q of critical){
-    const dx=q[0]-c.x,ds=q[1]-c.s,a=c.a??0,along=ds*cos(a)-dx*sin(a),lat=dx*cos(a)+ds*sin(a),v=abs(c.v??0);
-    if(Math.hypot(dx,ds)<5.4||along>0&&along<max(12,min(64,v*7.5))&&abs(lat)<2.55)return true;
+  for(const c of cars){
+    const a=c.a??0,v=abs(c.v??0),range=max(12,min(64,v*7.5));
+    // Bounding radius covers both original tests (near 5.4 m OR forward
+    // range plus lateral 2.55 m). The +.01 guard avoids boundary rounding.
+    const r=Math.hypot(range,2.55)+.01;
+    if(c.x<x0-r||c.x>x1+r||c.s<s0-r||c.s>s1+r)continue;
+    const co=cos(a),si=sin(a);
+    for(const q of critical){
+      const dx=q[0]-c.x,ds=q[1]-c.s,along=ds*co-dx*si,lat=dx*co+ds*si;
+      if(Math.hypot(dx,ds)<5.4||along>0&&along<range&&abs(lat)<2.55)return true;
+    }
   }
   return false;
 }
@@ -259,13 +282,13 @@ function chooseStop(p){
   let b=nearStop(p);
   if(p.entry&&!p.parked&&!inBay(p,b)){clearParkingGuide(p);return flash('已取消停车引导');}
   if(!b||b.id==='peak')return flash('请在沿途停车提示出现时按 G');
-  if(p.gear!==1||p.hand||!p.engine)return flash('请先启动、挂 D 挡并释放驻车制动');
+  if(p.gear!==1||p.hand||!p.engine)return flash('启动，挂 D 挡，松手刹');
   const leaving=inBay(p,b)||p.parked===b.id,dir=parkR31.headingDir(p,b);
-  if(!leaving&&!canEnter(p,b))return flash('当前无法接入停车引导，请手动驶入或继续行驶');
-  if(!parkR31.calculate(b,dir,leaving))return flash('当前方向请手动低速转入标线车位');
+  if(!leaving&&!canEnter(p,b))return flash('可手动驶入车位');
+  if(!parkR31.calculate(b,dir,leaving))return flash('低速驶入车位');
   p.leaving=leaving;p.entry=b.id;p.r31ParkDir=dir;p.home=false;p.guided=false;
   p.r31ParkWait=false;p.r31ParkTurning=false;p.r31ParkCommitted=false;
-  flash(leaving?'按住 W 安全并回原行驶方向':'按住 W 驶入标线车位 · 注意让行 · A/D 接管');
+  flash(leaving?'按住 W 驶出':'按住 W 入位，注意让行');
 }
 function bayPath(b,u,exit,dir=1){return parkR31.point(b,u,dir,exit);}
 function stopSteer(p,control,manual){
@@ -319,7 +342,7 @@ function visitStep(p, dt) {
   clearParkingGuide(p);
   if (!trip.stops.includes(b.id)) trip.stops.push(b.id);
   if (!settleStop(b) || trip.ended) return;
-  flash(trip.visited.includes(b.id)?'已游览 · 点「下车」重温或拍照打卡':'已停稳 · 点「下车」查看相册、讲解及打卡',3.2);
+  flash(trip.visited.includes(b.id)?'已到访，点「下车」':'已停稳，点「下车」',3.2);
 }
 
 function garagePitch(d, s) {

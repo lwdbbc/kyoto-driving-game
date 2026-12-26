@@ -10,15 +10,15 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0) {
   const isHit = ['hit', 'pedestrianHit', 'cyclistHit'].includes(code);
   const isHorn = code === 'horn';
   document.getElementById('vbBadge').textContent = depositPart > 0
-    ? '⚠ 扣保证金'
+    ? '保证金扣除'
     : isHit
-      ? '⚠ 碰撞赔付'
+      ? '车辆维修'
       : isHorn
-        ? '⚠ 禁鸣处罚'
-        : '⚠ 交通违章';
+        ? '请勿鸣笛'
+        : '交通提醒';
   document.getElementById('vbTitle').textContent = what;
   const feeText = unlimited()
-    ? '轻松观光免扣费'
+    ? '自由观光 · 免费'
     : depositPart > 0 && amount > 0
       ? '扣费 −¥' + amount.toLocaleString() + ' · 扣保证金 −¥' + depositPart.toLocaleString()
       : depositPart > 0
@@ -26,7 +26,7 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0) {
         : amount > 0
           ? '扣费 −¥' + amount.toLocaleString()
           : '免扣费';
-  document.getElementById('vbSub').textContent = feeText + (where ? ' · ' + where : '') + ' · 已记入交通记录';
+  document.getElementById('vbSub').textContent = feeText + (where ? ' · ' + where : '') + ' · 已记录';
   box.dataset.kind = isHit || depositPart > 0 ? 'hit' : isHorn ? 'horn' : 'rule';
   box.hidden = false;
   box.classList.remove('show');
@@ -38,13 +38,14 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0) {
   }
   void box.offsetWidth;
   box.classList.add('show');
+  r36Hud.fine(code);
   if (vbTimer) clearTimeout(vbTimer);
   vbTimer = setTimeout(() => {
     box.classList.remove('show');
     vbTimer = setTimeout(() => {
       box.hidden = true;
     }, 280);
-  }, 3400);
+  }, 2800);
 }
 function hasHornEmergency(p) {
   if (!p) return true;
@@ -93,11 +94,11 @@ function triggerHorn(p = state) {
     hb.classList.add('honking');
   }
   if (!p.go || trip.mode === 'demo') {
-    flash('🔊 汽车喇叭（起步后请勿在无突发情况时随意鸣笛）', 2.0);
+    flash('🔊 请按需鸣笛', 2.0);
     return;
   }
   if (hasHornEmergency(p)) {
-    flash('🔊 警示鸣笛 · 提醒前方注意避让', 1.8);
+    flash('🔊 注意避让', 1.8);
     return;
   }
   incident('horn');
@@ -167,10 +168,11 @@ function updateImpoundBanner(sec, maxSec, reasonTitle, stageMode) {
   const subEl = document.getElementById('impoundBanSub');
   const fillEl = document.getElementById('impoundBanFill');
   if (stageMode === 'tail') {
+    r36Hud.police('old-tail');
     ban.hidden = false;
     ban.dataset.stage = 'police';
-    if (titleEl) titleEl.textContent = '🚨 后方有警车追赶';
-    if (subEl) subEl.textContent = '京都府警巡逻车';
+    if (titleEl) titleEl.textContent = '🚨 请靠左停车';
+    if (subEl) subEl.textContent = '警车在后方';
     if (fillEl) fillEl.style.width = '100%';
     return;
   }
@@ -179,18 +181,20 @@ function updateImpoundBanner(sec, maxSec, reasonTitle, stageMode) {
     return;
   }
   if (stageMode === 'trapped') {
+    r36Hud.police('old-trapped');
     ban.hidden = false;
     ban.dataset.stage = 'police';
-    if (titleEl) titleEl.textContent = '🚨 已被警车拦停';
-    if (subEl) subEl.textContent = '交警正在上前核查';
+    if (titleEl) titleEl.textContent = '🚨 请停稳';
+    if (subEl) subEl.textContent = '请等待交警';
     if (fillEl) fillEl.style.width = '100%';
     return;
   }
   if (stageMode === 'enforcing') {
+    r36Hud.police('old-enforcing');
     ban.hidden = false;
     ban.dataset.stage = 'police';
-    if (titleEl) titleEl.textContent = '🚔 交警正在车前核查…';
-    if (subEl) subEl.textContent = '京都府警现场执法';
+    if (titleEl) titleEl.textContent = '🚔 正在检查';
+    if (subEl) subEl.textContent = '请稍候';
     if (fillEl) fillEl.style.width = '100%';
     return;
   }
@@ -204,11 +208,12 @@ function updateImpoundBanner(sec, maxSec, reasonTitle, stageMode) {
   const left = max(0, Math.ceil(maxSec - sec));
   ban.hidden = false;
   ban.dataset.stage = stageMode === 'police' ? 'police' : elapsed >= span * 0.45 ? 'urgent' : 'warn';
+  r36Hud.police('old-parking-'+ban.dataset.stage,stageMode==='police');
   if (titleEl) {
     titleEl.textContent =
       stageMode === 'police'
-        ? '🚔 警察来了！赶快离开 · ' + left + ' 秒'
-        : '⚠ 违章停车 · 赶快离开 · ' + left + ' 秒';
+        ? '🚔 请配合检查 · ' + left + ' 秒'
+        : '⚠ 禁停区 · 请驶离 · ' + left + ' 秒';
   }
   if (subEl) {
     subEl.textContent = stageMode === 'police' ? '请立即驶离' : '此处严禁停放';
@@ -240,9 +245,9 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const detSub = document.getElementById('impoundDetSub');
   const gridEl = document.getElementById('impoundGrid');
 
-  if (badgeEl) badgeEl.textContent = moving?'游戏模拟 · 交通执法':isWanted ? '🚨 京都府警察 · 交通機動隊 拦截拘留' : '🚔 京都府警察 · 现场违停暂扣';
-  if (headEl) headEl.textContent = customTitle || (isWanted ? '逃逸被截停 · 罚款及行政拘留决定' : '车辆已被依法暂扣 · 违停处置决定');
-  if (stampEl) stampEl.textContent = moving?'模拟处置':isWanted ? '截停拘留' : '违停暂扣';
+  if (badgeEl) badgeEl.textContent = '🚔 交通检查 · 行程结算';
+  if (headEl) headEl.textContent = customTitle || '行程中止';
+  if (stampEl) stampEl.textContent = '停车检查';
   if (camLoc) camLoc.textContent = 'CAM-04 · ' + where;
 
   if (snapImg) {
@@ -254,15 +259,15 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
     }
   }
   if (detTitle) {
-    detTitle.textContent = moving?'模拟扣车及拘留':isWanted ? '行政拘留 ' + detainDays + ' 日' : '现场暂扣车辆';
+    detTitle.textContent = '车辆暂停使用';
   }
   if (detSub) {
-    detSub.textContent = moving?'严重或重复交通违规 · 本轮模拟结束，可重新出发；收藏照片保留':isWanted
-      ? '抗拒执法逃逸' +
+    detSub.textContent = moving?'本次行程结束，可重新出发；收藏照片保留':isWanted
+      ? '未按指示停车' +
         (escapeCount > 1 ? '（' + escapeCount + ' 次）' : '') +
         (hitCount > 0 ? ' · 途中碰撞 ' + hitCount + ' 次' : '') +
-        ' · 移送京都府警拘留所并暂扣车辆'
-      : '违章停放拒不驶离 · 需至京都府警署缴清罚款后领车';
+        ' · 本次行程结束'
+      : '未驶离禁停区 · 本次行程结束';
   }
   if (descEl) {
     descEl.textContent =
@@ -270,19 +275,17 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
       (isWanted
         ? '在「' +
           where +
-          '」被京都府警巡逻车斜横截停。依据京都道路交通法规，对本次违停逃逸' +
-          (hitCount > 0 ? '及逃逸途中碰撞肇事' : '') +
-          '行为处以罚款、车辆暂扣及行政拘留 ' +
-          detainDays +
-          ' 日。'
-        : '你在「' + where + '」' + reasonDesc + '，未能及时驶离，车辆已被京都府警察依法暂扣。');
+          '」未按停车指示配合，车辆被拦停' +
+          (hitCount > 0 ? '，途中发生碰撞' : '') +
+          '。本次行程结束，可重新出发。'
+        : '你在「' + where + '」' + reasonDesc + '，未能及时驶离。车辆暂停使用，可重新出发。');
   }
   if (gridEl) {
     const fineVal = unlimited() ? '自由观光免扣' : '−¥' + totalRoadFine.toLocaleString();
     const depVal = unlimited() ? '免扣' : depTotal > 0 ? '−¥' + depTotal.toLocaleString() : '¥0';
     const impVal = unlimited() ? '免扣' : '−¥' + fee.toLocaleString();
     gridEl.innerHTML =
-      '<div class="im-kpi"><span>违章 / 碰撞罚款</span><strong>' +
+      '<div class="im-kpi"><span>交通扣款 / 维修费</span><strong>' +
       fineVal +
       '</strong></div>' +
       '<div class="im-kpi' +
@@ -290,11 +293,11 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
       '"><span>保证金扣除</span><strong>' +
       depVal +
       '</strong></div>' +
-      '<div class="im-kpi"><span>扣车处置费</span><strong>' +
+      '<div class="im-kpi"><span>停驶费用</span><strong>' +
       impVal +
       '</strong></div>' +
       '<div class="im-kpi"><span>执法记录</span><strong>' +
-      (moving?'模拟执法记录':isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
+      (moving?'交通检查记录':isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
       '</strong></div>';
   }
   mod.hidden = false;
@@ -308,7 +311,7 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   const depPart = unlimited() ? 0 : max(0, scaled - paid);
   trip.infractions.push({
     code: 'impound',
-    what: f.r35Case?.stage==='detained'?'严重交通违规 · 模拟扣车拘留':isWanted ? '逃逸被截停扣车及拘留（' + where + '）' : '违停扣车（' + reasonTitle + '）',
+    what: f.r35Case?.stage==='detained'?'严重交通违规 · 行程中止':isWanted ? '未配合检查 · 行程中止（' + where + '）' : '禁停 · 行程中止（' + reasonTitle + '）',
     at: trip.time,
     where,
     x: p.x,
@@ -320,7 +323,7 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
     trip.amount -= paid;
     if (depPart > 0) trip.depositDeducted = (trip.depositDeducted || 0) + depPart;
     trip.ledger.push({
-      what: isWanted ? '逃逸截停扣车处置费' : '违停扣车处置费',
+      what: isWanted ? '检查后停驶费用' : '禁停停驶费用',
       where,
       amount: paid,
       deposit: depPart,
@@ -333,7 +336,7 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   }
   if (typeof finalizeImpoundArrival === 'function') finalizeImpoundArrival();
   if (typeof playPoliceSiren === 'function') playPoliceSiren(2, 1);
-  trip.ended = customTitle || (isWanted ? '逃逸被截停 · 罚款及行政拘留' : '违停未驶离 · 车辆已被京都府警察依法扣留');
+  trip.ended = customTitle || '行程中止';
   p.v = p.gas = p.brake = 0;
   p.engine = false;
   p.hand = true;
@@ -350,7 +353,7 @@ function lockInterceptedPlayer(p) {
   p.gas = 0;
   keys = {};
   if (typeof playPoliceSiren === 'function') playPoliceSiren(2, 1);
-  flash('🚨 已被警车截停', 3.0);
+  flash('🚨 请停稳', 3.0);
   updateImpoundBanner(0, 1, '', 'trapped');
 }
 function illegalParkingInfo(p, lot) {
@@ -434,9 +437,9 @@ function ruleStep(p, dt, prev) {
       finalizeImpoundCase(
         p,
         spot,
-        '违停逃逸被截停',
-        '抗拒执法逃逸后被截停',
-        '逃逸被截停 · 罚款及行政拘留决定',
+        '未按指示停车',
+        '未配合停车检查',
+        '行程中止',
         '',
         true,
       );
@@ -549,24 +552,24 @@ function ruleStep(p, dt, prev) {
       f.wantedLot = null;
       if (typeof startSlowPoliceTail === 'function') startSlowPoliceTail(p);
       if (typeof playPoliceSiren === 'function') playPoliceSiren(2, 1);
-      flash('🚨 后方有警车追上来了', 2.5);
+      flash('🚨 警车在后方', 2.5);
       updateImpoundBanner(0, maxImpound, '', 'tail');
     } else if (parkInfo) {
       f.parking = (f.parking || 0) + dt;
       f.parkReason = parkInfo;
       if (f.parking >= 2.5 && !f.parkingWarned) {
         f.parkingWarned = true;
-        flash('⚠ 此处禁停，请尽快驶离', 2.4);
+        flash('⚠ 禁停区，请驶离', 2.4);
       }
       if (f.parking >= grace && !f.parkingLock) {
         f.parkingLock = true;
         f.anchor = [p.x, p.s];
         offense(parkInfo.code, parkInfo.title, PRICES.penalties[parkInfo.code] || 500);
-        flash('⚠ 违章停车，请赶快离开！', 2.8);
+        flash('⚠ 请驶离禁停区', 2.8);
       }
       if (f.parking >= maxImpound - 12 && !f.policeDispatched) {
         f.policeDispatched = true;
-        flash('🚔 警察来了，请赶快离开！', 2.8);
+        flash('🚔 请配合检查', 2.8);
         if (typeof dispatchImpoundPolice === 'function') dispatchImpoundPolice(p);
         if (typeof playPoliceSiren === 'function') playPoliceSiren(2, 1);
       }
@@ -582,7 +585,7 @@ function ruleStep(p, dt, prev) {
           f.enforceElapsed = 0;
           if (typeof startOfficerEnforcement === 'function') startOfficerEnforcement(p);
           if (typeof playPoliceSiren === 'function') playPoliceSiren(1, 1);
-          flash('🚔 交警已到车前', 2.4);
+          flash('🚔 正在检查', 2.4);
         }
         f.enforceElapsed = (f.enforceElapsed || 0) + dt;
         updateImpoundBanner(maxImpound, maxImpound, parkInfo.title, 'enforcing');
@@ -638,9 +641,9 @@ function checkPerson(p, q, last, kind = 'pedestrian') {
     if (spd > 0.22) {
       incident(kind === 'bike' ? 'cyclistHit' : 'pedestrianHit', spd);
       const fee = unlimited() ? '自由观光免赔' : '−¥' + PRICES.penalties[kind === 'bike' ? 'cyclistHit' : 'pedestrianHit'];
-      error((kind === 'bike' ? '碰擦避让中的自行车 ' : '碰擦避让中的行人 ') + fee + ' · 已记入账本与交通记录');
+      error((kind === 'bike' ? '碰擦避让中的自行车 ' : '碰擦避让中的行人 ') + fee + ' · 已记录');
     } else {
-      error('前方有人避让中，请停车礼让');
+      error('前方行人，请让行');
     }
     return true;
   }

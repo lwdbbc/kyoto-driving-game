@@ -236,7 +236,7 @@ function fuelPanel() {
     }
     txt();
     el('fuelReceipt').innerHTML = receipt
-      ? '<div class="fuel-art-notice"><strong>⛽ 温馨提示：加油期间送艺术人体作品欣赏。</strong><span>已加 ' +
+      ? '<div class="fuel-art-notice"><strong>⛽ 加油中，可浏览相册</strong><span>已加 ' +
         receipt.qty.toFixed(2) +
         ' L · 支付 ¥' +
         receipt.yen +
@@ -244,7 +244,7 @@ function fuelPanel() {
       : '请检查金额、余额及油箱剩余容量';
     if (typeof saveTrip === 'function') saveTrip();
     if (receipt && !trip.ended && typeof openSpotPhotos === 'function') {
-      flash('⛽ 温馨提示：加油期间送艺术人体作品欣赏。', 3.2);
+      flash('⛽ 加油中，可浏览相册', 3.2);
       fuelPhotoTimer = setTimeout(() => {
         fuelPhotoTimer = 0;
         if (!el('fuelBox').open) return;

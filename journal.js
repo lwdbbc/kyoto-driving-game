@@ -41,6 +41,18 @@ function showResume(data) {
   el('saveStatus').textContent =
     modeNames[data.trip.mode] + ' · ' + namedPlace(data.state) + ' · ' + stampTime(data.trip.time);
 }
+// Historical saved text only: preserve all amounts, timestamps, IDs and event codes.
+function r36LegacyCopy(v){
+ if(typeof v!=='string')return v;
+ const pairs=[['游戏模拟 · 严重交通违规处置','行程中止'],['严重交通违规 · 模拟扣车拘留','严重交通违规 · 行程中止'],['逃逸被截停 · 罚款及行政拘留决定','行程中止'],['逃逸被截停 · 罚款及行政拘留','行程中止'],['违停未驶离 · 车辆已被京都府警察依法扣留','行程中止'],['逃逸被截停扣车及拘留','未配合检查 · 行程中止'],['逃逸截停扣车处置费','检查后停驶费用'],['违停扣车处置费','禁停停驶费用'],['违停扣车','禁停 · 行程中止'],['模拟罚款','交通扣款'],['罚款','交通扣款'],['扣车','停驶'],['行政拘留','行程中止'],['拘留','行程中止'],['模拟','游戏']];
+ for(const [a,b] of pairs)v=v.split(a).join(b);
+ return v;
+}
+function r36LegacyJournal(t){
+ if(!t)return;
+ if(t.ended)t.ended=r36LegacyCopy(t.ended);
+ for(const key of ['infractions','ledger','log'])for(const event of t[key]||[])if(event.what)event.what=r36LegacyCopy(event.what);
+}
 function loadTrip(data) {
   if (!data || data.version !== 2) return;
   let item = structuredClone(data);
@@ -49,6 +61,7 @@ function loadTrip(data) {
   state = item.state;
   ai = item.ai;
   trip = item.trip;
+  r36LegacyJournal(trip);
   // R22 checkpoints moved, but all existing IDs, album/check-in and costs
   // survive. Only a legacy save physically inside a retired pad is moved
   // onto the contiguous old road; no migration of normal road positions.
@@ -139,7 +152,7 @@ function reasons(t) {
   if(activeVisitCount(t)===sights.length)out.push('十景集齐');
   if (t.leg > 0) out.push('山顶倒车');
   if (t.leg === 2) out.push('往返鸭川');
-  if (t.km >= 1 && !t.infractions.length) out.push('文明驾驶');
+  if (t.km >= 1 && !t.infractions.length) out.push('驾驶评分');
   return out.join('　·　') || '沿途正确停车并欣赏照片，即可解锁景点';
 }
 function routeSketch(c) {
@@ -210,7 +223,7 @@ function reportCard() {
     '#fdf5d9',
   );
   for (let [i, [key, val]] of [
-    ['文明驾驶', stats.civil + ' 分'],
+    ['驾驶评分', stats.civil + ' 分'],
     ['观光进度', stats.progress + '%'],
     ['累计消费', '¥ ' + stats.spent],
     ['资金余额', unlimited() ? '不限' : '¥ ' + trip.amount],
@@ -238,7 +251,7 @@ function reportCard() {
   print('里程章     ' + reasons(trip), 68, 953, 27, '#91512c');
   print('实际停车     ' + trip.stops.map((id) => spotBy(id).name).join(' / '), 68, 1021, 22);
   print(
-    new Date().toLocaleDateString('zh-CN') + '     ·     游戏内模拟日元     /     示意路线',
+    new Date().toLocaleDateString('zh-CN') + '     ·     游戏旅费（日元）     /     示意路线',
     68,
     1103,
     22,
@@ -266,7 +279,7 @@ function journalTab(tab = 'overview') {
   }
   if (tab === 'overview') {
     const fields = [
-      ['文明驾驶', stats.civil + ' 分'],
+      ['驾驶评分', stats.civil + ' 分'],
       ['已解锁 · ' + stats.progress + '%', stats.count + ' / ' + sights.length],
       ['累计消费', '¥ ' + stats.spent.toLocaleString()],
       ['旅行余额', unlimited() ? '不限' : '¥ ' + trip.amount.toLocaleString()],
@@ -323,7 +336,7 @@ function journalTab(tab = 'overview') {
       ['行程时间', '事项', '地点', '实付'],
       trip.infractions.map((x) => [stampTime(x.at), x.what, x.where, '¥' + x.amount]),
     );
-    el('jNote').textContent = '文明驾驶 ' + stats.civil + ' 分 · 已合并同一次违章的持续触发';
+    el('jNote').textContent = '驾驶评分 ' + stats.civil + ' 分 · 交通记录';
   } else {
     root.innerHTML = '<div class="r17-journal-progress"><b>停车打卡纪念册 '+tourR17.count()+'/'+sights.length+'</b><small> · 赏景和拍照打卡分别记录</small></div>'+albumSights
       .map((b) => {

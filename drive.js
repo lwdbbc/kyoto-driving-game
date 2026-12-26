@@ -77,6 +77,7 @@ function resize() {
 function flash(str, sec = 1.85) {
   $('notice').textContent = str;
   noticeUntil = state.time + sec;
+  r36Hud.notice(str,sec);
 }
 function positionCar(car, x, s, a) {
   car.root.position.set(x, gradeY(-x) + garageDepth(-x, s) + 0.005, -s);
@@ -451,13 +452,13 @@ function constraints(p, prev) {
     if(trip.flags.hitLock)trip.flags.touch=trip.time;
     if(abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
       incident('hit',abs(p.v));
-      error(roadHit?'碰擦路边设施 · 沿路驶离或转向':'碰擦车辆 · 留出车距后驶离');
+      error(roadHit?'轻擦路沿，请缓行':'碰擦车辆，请留车距');
     }
     resolveScrape(p,prev,near);
   }
   for (let { person } of walkers) if (checkPerson(p, person.root.position, prev)) break;
   if (prev.s < 216.95 && p.s >= 216.95 && signalState.phase === 2 && abs(p.x) < 5) {
-    error('红灯越过停止线');
+    error('红灯，请停车');
     incident('red');
     p.red = true;
   }
@@ -676,7 +677,7 @@ function updateHUD() {
   arrivalBar(p);
   $('outside').style.display = external && p.go && trip.mode === 'demo' ? 'block' : 'none';
   $('glassfilm').style.display = external ? 'none' : 'block';
-  $('notice').style.opacity = p.time < noticeUntil ? '1' : '0';
+  r36Hud.tick(p);
 }
 function render(audioTime) {
   let p = state;
@@ -870,9 +871,9 @@ function soundToggle() {
   if (typeof window.refreshMusicPickerUI === 'function') window.refreshMusicPickerUI();
   if (!muted) {
     if (typeof playSoundChime === 'function') playSoundChime();
-    flash('声音已开启（若手机开启了侧边静音键，请调大媒体音量）', 2.4);
+    flash('声音已开启', 2.4);
   } else {
-    flash('已静音（背景音乐已立即停止）', 1.5);
+    flash('已静音', 1.5);
   }
 }
 function cameraToggle() {
@@ -880,7 +881,7 @@ function cameraToggle() {
   external = !external;
   yaw = pitch = 0;
   frames = 0;
-  flash(external ? '已切换：车外全景视角（推荐新手）' : '已切换：车内右舵驾驶视角', 1.7);
+  flash(external ? '车外视角' : '车内视角', 1.7);
 }
 function setAssist(on, silent = false) {
   assisted = !!on;
@@ -896,7 +897,7 @@ function setAssist(on, silent = false) {
   r31Autopilot.syncUI();
   lastHUD = '';
   if (!silent)
-    flash(assisted ? '辅助驾驶已开启 · 渐进限速、弯道与泊车辅助' : '已切换手动驾驶 · 20/40仅提示，速度方向由你掌控', 2.1);
+    flash(assisted ? '驾驶辅助开启' : '手动驾驶', 2.1);
 }
 function assistToggle(fromButton=false) {
   if(r31Autopilot.enabled){r31Autopilot.takeover();if(!fromButton)setAssist(true);return;}
@@ -930,7 +931,7 @@ addEventListener('keydown', (e) => {
   }
   if (state.finish || trip.ended) return;
   if (trip.flags?.trapped) {
-    if (['KeyW', 'KeyR', 'KeyA', 'KeyD'].includes(k)) flash('车辆已被截停', 1.8);
+    if (['KeyW', 'KeyR', 'KeyA', 'KeyD'].includes(k)) flash('请停稳', 1.8);
     return;
   }
   if (['KeyR','KeyW','KeyS','KeyA','KeyD'].includes(k)) r31Autopilot.takeover();
@@ -950,6 +951,7 @@ addEventListener('keydown', (e) => {
       yaw = pitch = 0;
       state.viewGarden = false;
       noticeUntil = 0;
+      r36Hud.clear('notice');
     }
     keys[k] = true;
     // 屏幕按钮或按键的按下和抬起即使落在同一帧也会生效。

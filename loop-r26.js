@@ -177,9 +177,9 @@ const loopR26=(()=>{
   const wasRed=dir>=0&&aspect(p,dir)===2;
   if(dir>=0)p.r27BMovement=dir;
   if(wasRed){
-   const token='B'+Math.floor(p.time/48)+':'+dir;if(trip.flags.r27Red!==token){trip.flags.r27Red=token;offense('red','十字路口闯红灯',PRICES.penalties.red);error('十字路口 · 红灯越线');}
+   const token='B'+Math.floor(p.time/48)+':'+dir;if(trip.flags.r27Red!==token){trip.flags.r27Red=token;offense('red','十字路口闯红灯',PRICES.penalties.red);error('红灯，请停车');}
   }
-  if(branch(p)&&prev.s>246&&p.s<=246&&abs(p.x)<5&&signalState.phase===2){incident('red');error('起点十字路口 · 红灯越线');}
+  if(branch(p)&&prev.s>246&&p.s<=246&&abs(p.x)<5&&signalState.phase===2){incident('red');error('红灯，请停车');}
  }
  function nav(p,make){const f=frame(p),b=spotBy(p.entry)||bayAt(p)||inLot(p),q=point(f.m+11),turn=angleDiff(q.a,f.heading);
   if(b?.r26)return navParking(p,b,make);

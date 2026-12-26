@@ -179,6 +179,8 @@ function showGuidance(p, nav) {
   const card=el('autoTourR33'),q=r31Autopilot.view(p),button=el('autoTourAction');
   card.hidden=!!(auto||trip.ended||p.finish);
   card.dataset.kind=q.kind;
+  r36Hud.auto(q);
+  card.title=q.detail;
   changeText(el('autoTourTitle'),q.title);
   changeText(el('autoTourDetail'),q.detail);
   changeText(button,q.label);button.disabled=q.action==='none';
@@ -310,9 +312,9 @@ function travelHUD(p, nav) {
     trip.fuel <= 0
       ? '燃油耗尽 · H 救援'
       : f.parkingLock && f.anchor
-        ? '违停已处理，请驶离'
+        ? '请驶离禁停区'
         : f.anchor && f.parking >= 2
-          ? '禁止停车 · ' + Math.ceil(PRICES.grace + 2 - f.parking) + ' 秒内驶离'
+          ? '禁停 · ' + Math.ceil(PRICES.grace + 2 - f.parking) + ' 秒内驶离'
           : trafficWarning
             ? trafficWarning
             : trip.fuel < PRICES.tank * 0.1
@@ -348,7 +350,8 @@ function travelHUD(p, nav) {
     '/' +
     sights.length +
     ' 景</small></div>' +
-    (status ? '<div class="drivingWarn">' + status + '</div>' : '');
+    '';
+  m.title=status;
   if (m.dataset.v !== html) {
     m.innerHTML = html;
     m.dataset.v = html;
@@ -455,7 +458,7 @@ el('unstick').onclick=()=>{
  if(!recoverCar(state))return flash('附近道路被占用，请稍后重试');
  clearPhone();releaseDriveKeys();keys={};
  el('unstick').hidden=true;
- flash('已脱困 · 请缓慢起步');
+ flash('已脱困，缓慢起步');
 };
 function syncTouchWheel(p){
   el('unstick').hidden=!p.stuckReady||trip.ended||p.finish;

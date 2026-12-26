@@ -12,7 +12,7 @@
     chromeTimer = 0,
     slideToken = 0;
   const preloaded = new Set(), getOutURLs=[];
-  let loadedPhoto=false,panelWasPaused=false,panelSeq=0;
+  let loadedPhoto=false,panelWasPaused=false,panelSeq=0,openSeq=0;
 
   function photoUrl(src) {
     if (!src) return '';
@@ -24,6 +24,9 @@
     if (!u || preloaded.has(u)) return;
     preloaded.add(u);
     const im = new Image();
+    // Keep successful and in-flight preloads deduplicated, but retry an
+    // unsuccessful request on the next normal album/approach action.
+    im.onerror=()=>preloaded.delete(u);
     im.src = u;
   }
   window.preloadSpotPhotos = function (id) {
@@ -145,7 +148,15 @@
   requestAnimationFrame(updateButton);
 
   function freshConfig(id){
-    if(!configJobs.has(id))configJobs.set(id,readConfig(id));
+    if(!configJobs.has(id)){
+      const job=readConfig(id).then(ok=>{
+        // The bundled catalog remains the fallback. A transient failure
+        // must not poison this site for the rest of the trip.
+        if(!ok&&configJobs.get(id)===job)configJobs.delete(id);
+        return ok;
+      });
+      configJobs.set(id,job);
+    }
     return configJobs.get(id);
   }
   async function readConfig(id) {
@@ -315,6 +326,7 @@
     if (!b || getOutOpen || showingTour || (forcedSpot&&forcedSpot.id!==b.id)) return;
     if (typeof kyotoSyncViewport === 'function') kyotoSyncViewport();
     getOutOpen = true;
+    const seq=++openSeq;
     showingTour=true;
     loadedPhoto=false;closePanel(false);
     pausedSlide = false;
@@ -343,7 +355,7 @@
     await albumsReady;
     const custom=b.id==='gas'?null:await storage('photos/'+b.id).catch(()=>null);
     if(!Array.isArray(custom))await freshConfig(b.id);
-    if (spot !== b || !getOutOpen) return;
+    if (seq!==openSeq || spot !== b || !getOutOpen) return;
     const list=Array.isArray(custom)?custom.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
     if(b.id!=='gas')albums[b.id]=list;
     photos=list.map(item=>({...item,src:photoURL(item,getOutURLs)}));
@@ -365,6 +377,7 @@
     stopSlideshow();
     clearChromeTimer();
     getOutOpen = false;
+    openSeq++;
     showingTour=false;loadedPhoto=false;closePanel(false);
     el('goImage').removeAttribute('src');releaseURLs(getOutURLs);
     if(typeof saveTrip==='function')saveTrip();

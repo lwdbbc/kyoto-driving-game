@@ -78,7 +78,7 @@ const tourR18=(()=>{
       '<div class="r18-progress" aria-hidden="true"><i style="width:'+pct+'%"></i></div>'+
       '<div class="r18-summary"><b>'+ (next?'下一站 '+htmlText(name(next.b)):'前方无待访推荐点')+'</b><span>'+
       (next?metres(Math.max(0,next.m-f.m))+' · '+rate(next.b):'沿原路线行驶')+'</span></div>'+
-      (r.all?'<small>已打卡 '+r.done+'/'+r.all+' · 前方未打卡停车费估算 '+(unlimited()?'免费':'¥'+fees.toLocaleString())+'（不含返访、油费或罚款）</small>':'<small>自由观光 · 可按实际停车提示选择景点</small>');
+      (r.all?'<small>已打卡 '+r.done+'/'+r.all+' · 前方未打卡停车费估算 '+(unlimited()?'免费':'¥'+fees.toLocaleString())+'（不含返访、油费或交通扣款）</small>':'<small>自由观光 · 可按实际停车提示选择景点</small>');
   }
   return {hint,render,overview,noteReturn,firstOpen};
 })();

@@ -3,10 +3,10 @@
 // New static geometry is built with the same 36m zones and baked by loopR26.
 // Moving shoppers are registered with routeLife's shared, bounded skin pool.
 const r28Commerce=(()=>{
- const stats={ninen:0,sannen:0,potteryDisplays:0,teaTerraces:0,ninenVisitors:0,sannenVisitors:0,towers:0,zones:0,shopTypes:{ninen:{},sannen:{}},shopFronts:[]};
- const built=new Set(),registered=new Set(),photoMats={},nearAreas=[{name:'ninen',x:-590,s:318},{name:'sannen',x:-115,s:286}];
+ const stats={ninen:0,sannen:0,potteryDisplays:0,teaTerraces:0,ninenVisitors:0,sannenVisitors:0,towers:0,zones:0,shopTypes:{ninen:{},sannen:{}},shopFronts:[],r32DetailZones:0,r32DetailShops:0,r32ActiveZones:0,r32ActiveShops:0,r32DetailTriangles:0};
+ const built=new Set(),registered=new Set(),photoMats={},nearDetail=new Map(),facadeMats=new Map(),nearAreas=[{name:'ninen',x:-590,s:318},{name:'sannen',x:-115,s:286}];
  const left=-2.45,right=6.55,frontL=-5.45,frontR=9.55,shopPitch=7.6;
- let lampAmber,lampRed,photo,stoneWarm,stoneDark,originalWarm,originalDark,stockBound=false,lastSeason='',goodsSigns=new Map();
+ let lampAmber,lampRed,photo,plasterMap,timberMap,clothMap,stoneWarm,stoneDark,originalWarm,originalDark,stockBound=false,lastSeason='',goodsSigns=new Map();
  const clay=0xbd8b5a,woodGold=0x735136,woodDark=0x342722,woodRed=0x773c33,iron=0x403b39,white=0xf3e7c9,blue=0x344f77;
  function init(){
   if(lampAmber)return;
@@ -31,7 +31,39 @@ const r28Commerce=(()=>{
    return [mat,map];
   }
   [stoneWarm,originalWarm]=stone(true);[stoneDark,originalDark]=stone(false);
+  // Shared deterministic material maps: no per-shop image downloads or random
+  // state changes. Large walls now have real timber/plaster surface variation,
+  // and cloth folds read at driving distance instead of plastic slabs.
+  function surface(kind,W=128,H=128){
+   return texture(canvas(W,H,(c,w,h)=>{
+    const im=c.createImageData(w,h);let o=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+     const noise=((x*73+y*151+x*y*11)%29)-14;
+     let v=kind==='wood'?211+12*sin((x+2*sin(y*.09))*.31)+8*sin(x*1.77+y*.03)+noise*.38:
+       kind==='cloth'?224+12*cos(x*.40)+5*cos(y*.24)+noise*.32:226+noise*.58+3*sin(x*.81)*cos(y*.53);
+     if(kind==='wood'&&x%31<2)v-=24;
+     if(kind==='cloth'&&y<3)v-=18;
+     im.data[o++]=v;im.data[o++]=v;im.data[o++]=v;im.data[o++]=255;
+    }
+    c.putImageData(im,0,0);
+   }),kind==='cloth'?1:2.5,kind==='cloth'?1:1.6);
+  }
+  plasterMap=surface('plaster');timberMap=surface('wood');clothMap=surface('cloth',96,64);
+
  }
+ function facadeMat(kind){
+  if(!facadeMats.has(kind))facadeMats.set(kind,new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,map:kind==='wood'?timberMap:kind==='cloth'?clothMap:plasterMap,roughness:kind==='wood'?.76:.94,metalness:.01,side:T.DoubleSide}));return facadeMats.get(kind);
+ }
+ function tinted(m,color,clone=false){
+  // One material per surface family. The existing bake() preserves vertex
+  // colors and merges all differently tinted walls/cloth in the zone into
+  // a single mesh instead of one draw per color. Never mutate shared cube.
+  if(clone)m.geometry=m.geometry.clone();
+  const c=new T.Color(color),a=new Float32Array(m.geometry.attributes.position.count*3);
+  for(let i=0;i<a.length;i+=3){a[i]=c.r;a[i+1]=c.g;a[i+2]=c.b;}
+  m.geometry.setAttribute('color',new T.BufferAttribute(a,3));return m;
+ }
+ function busClear(m,pad=0){return typeof r31Stops!=='undefined'&&r31Stops.clearRange&&[m-pad,m,m+pad].some(t=>r31Stops.clearRange(t));}
  function area(q){return nearAreas.find(a=>Math.abs(q.x-a.x)<54&&Math.abs(q.s-a.s)<5);}
  function coord(q,l){const x=q.x+l*Math.cos(q.a),s=q.s+l*Math.sin(q.a);return {x,s,y:gradeY(-x)+.10};}
  function safeLeft(q,a,margin=0){return Math.abs(q.x-a.x)>=20+margin;}
@@ -216,7 +248,7 @@ const r28Commerce=(()=>{
   const wall=n?[0xddcdb3,0xbca98d,0xb89472,0xe4dfc9,0xa69780,0xcab699][v]:[0x54382d,0x422b25,0x836653,0x574036][v%4];
   const h=form==='market'?(n?3.3:4.35)+(v%3)*.29:form==='inn'?6.35:form==='workshop'?3.75+(v%2)*.6:form==='terrace'?4.65+(v%2)*.72:4.55+(v%3)*.51+(n?0:.45);
   const d=4.65,door=form==='inn'?0:-w*.30,display=form==='inn'?0:w*.13,span=w*(form==='inn'?.72:form==='market'?.59:.49);
-  box(g,0x9d8d78,0,-.17,-d/2,w,.34,d);box(g,wall,0,h*.5,-d/2,w,h,d);
+  box(g,0x9d8d78,0,-.17,-d/2,w,.34,d);tinted(box(g,facadeMat(n?'plaster':'wood'),0,h*.5,-d/2,w,h,d),wall,true);
   for(let a of [-1,1])box(g,beam,a*(w*.5-.07),h*.5,.05,.10,h,.16);
   const roof=group(g,0,0,-d/2);
   if(form==='workshop'){ // Gabled workshop set off by tall plaster triangle.
@@ -245,7 +277,7 @@ const r28Commerce=(()=>{
    for(let j=0;j<5;j++)box(g,white,display+(j-2)*span*.19,2.46,.595,.035,.18,.02);
   }else if(form==='inn'||form==='eatery'||form==='terrace'){
    const width=form==='inn'?w*.48:w*.28;
-   for(let i=0;i<3;i++)box(g,cloth,door+(i-1)*width/3,2.12,.22,width/3-.035,.86,.045);
+   for(let i=0;i<3;i++){const center=door+(i-1)*width/3,xx=width/3-.045;tinted(grid(g,facadeMat('cloth'),7,3,(u,v)=>[center+(u-.5)*xx,2.55-.86*v+.022*cos(2*PI*u)*v,.22+.035*sin(2*PI*u)*(1-.25*v)]),cloth);}
    box(g,beam,0,2.72,.31,w+.10,.12,.69,0,-.10);box(g,tileMat,0,2.81,.31,w+.15,.10,.72,0,-.10);
   }else if(form==='glass'){
    box(g,beam,display,2.57,.12,span+.12,.23,.12);box(g,tileMat,display,2.8,.22,span+.32,.12,.49,0,-.12);
@@ -272,6 +304,60 @@ const r28Commerce=(()=>{
   if(form==='market'&&k%2===0)bonsai(g,-w*.43,.05,.40,0x778060);
   stats.shopTypes[district][type]=(stats.shopTypes[district][type]||0)+1;
   stats.shopFronts.push({district,type,form,m,side,width:w});
+ }
+ // R32 near facade layer: original 3D window relief, hooks, miniature
+ // objects and grounded displays built as one baked batch per 36m zone.
+ // Objects remain inside each frontage apron; no road, sidewalk or bay paint.
+ function frontDetail(g,w,k,district,j,side){
+  const n=district==='ninen',key=mixes[district][((j+(side>0?5:0))%mixes[district].length+mixes[district].length)%mixes[district].length], t=types[key],f=t.form;
+  const door=f==='inn'?0:-w*.30,display=f==='inn'?0:w*.13,span=w*(f==='inn'?.72:f==='market'?.59:.49);
+  const frame=n?woodGold:woodDark;
+  // Recessed sill and masonry plinth are present on all doorways; the geometry
+  // sits behind the accepted sidewalk edge at local z <= .70.
+  box(g,n?0x9d8c72:0x74685a,0,.085,.22,w*.94,.16,.42);
+  const dw=f==='inn'?w*.45:w*.25;
+  for(let i of [-1,1])box(g,frame,door+i*dw*.5,1.20,.12,.09,2.30,.14);
+  box(g,frame,door,2.43,.14,dw+.15,.14,.17);
+  for(let i=0;i<4;i++)box(g,n?0x8a7157:0x614739,-w*.35+i*w*.23,2.72,.40,.06,.22,.25);
+  // Ninen: shopfront mineral and craft details; Sannen: lanterned wood lattice.
+  if(f==='glass'||f==='workshop'||f==='market'){
+   box(g,frame,display,.30,.17,span+.18,.13,.27);
+   if(key==='textile'||key==='sweets'||key==='incense'){
+    const hs=[1.10,1.78],glass=0x937d61;
+    for(let h of hs)box(g,frame,display,h,.16,span,.05,.09);
+    // A pale reflected streak on the physical glazing, not a fake flat storefront.
+    for(let i=0;i<2;i++)box(g,glass,display+span*(i-.5)*.65,1.92,.17,.035,.64,.014,0,0,-.21);
+   }
+   if(n&&key==='pottery'){
+    // Four small kiln stamps, lower storage pottery, and rustic tray.
+    const x=-w*.42;box(g,woodGold,x,.13,.32,.65,.20,.42);
+    porcelain(g,x-.13,.24,.34,.13,.32,white);porcelain(g,x+.17,.24,.34,.11,.27,clay);
+    for(let a=0;a<3;a++)box(g,0xa79a7a,display+(a-1)*.4,2.39,.22,.13,.17,.035);
+   }
+  }else{
+   // Tea/inn/restaurant entries acquire timber lattice sidelights with
+   // warm shoji panels (not painted symbols or fake geometry in traffic).
+   const xx=f==='inn'?w*.33:w*.43;
+   box(g,lampAmber,xx,1.47,.095,.43,1.44,.08);
+   for(let i=0;i<3;i++)box(g,frame,xx+(i-1)*.15,1.47,.15,.04,1.44,.07);
+   for(let i=0;i<4;i++)box(g,frame,xx,.93+i*.36,.15,.44,.045,.07);
+   const x=f==='inn'?-w*.43:door-.47;
+   box(g,iron,x,.72,.34,.09,1.14,.09);
+   box(g,frame,x,.84,.35,.40,.53,.10,0,-.10);
+   plane(g,shopMat(t,k,true),x,.84,.414,.31,.44,0,-.10);
+  }
+  // Discrete location-specific apron detail with alternating palette and form.
+  const x=(k%2?-1:1)*w*.44;
+  if(k%3===0&&f!=='inn'&&key!=='pottery')bonsai(g,x,.06,.37,n?0x849171:0x5c754f);
+  if(k%3===1&&f!=='inn'){
+   // Narrow cedar product crate and attached paper labels.
+   box(g,woodGold,x,.24,.35,.40,.34,.42);
+   for(let i=0;i<3;i++)box(g,white,x+(.12*i-.12),.25,.572,.085,.12,.012);
+  }
+  if(!n&&k%3===2&&f!=='inn'){
+   rod(g,woodRed,[x,.13,.27],[x,.82,.27],.055,.055,6);
+   oval(g,lampRed,x,.92,.27,.13,.18,.13,0,0,8);
+  }
  }
  function pagoda(g,mid){
   // A small five-tier silhouette behind the commercial frontage. Cultural
@@ -307,30 +393,32 @@ const r28Commerce=(()=>{
   // or l=7.18, +/-1.45m movement parallel to lane, never into a parking mouth.
   const step=4.05;for(let j=Math.max(1,Math.ceil((lo-.95)/step));j*step+.95<hi;j++){
    const m=j*step+.95,q=loopR26.point(m),a=area(q);if(!a)continue;
-   if(side<0&&!safeLeft(q,a,3.0))continue;
+   if(side<0&&(!safeLeft(q,a,3.0)||busClear(m,2.3)))continue;
    const key=a.name+':'+side+':'+j;
    if(registered.has(key))continue;registered.add(key);
    const lateral=side<0?left-.67:right+.67,e=coord(q,lateral);
    // routeLife expects world-z as negative s and local walking direction.
    // Follow the tangent, never a path from the shop across the road.
    const dx=-Math.sin(q.a),dz=-Math.cos(q.a);
-   routeLife.registerLoopVisitor(e.x,e.y,-e.s,dx,dz,a.name==='ninen'?'r28Pottery':'r28Tea',(a.name==='ninen'?[1,1,0,3,0]:[2,3,0,2,1])[j%5],j*2+(side>0?1:0));
+   routeLife.registerLoopVisitor(e.x,e.y,-e.s,dx,dz,a.name==='ninen'?'r28Pottery':'r28Tea',(a.name==='ninen'?[1,1,0,3,0]:[2,3,0,2,1])[j%5],j*2+(side>0?1:0),{face:q.a+(side<0?PI/2:-PI/2)});
    if(a.name==='ninen')stats.ninenVisitors++;else stats.sannenVisitors++;
   }
  }
  function build(g,z,lo=z.lo,hi=z.hi){
   if(built.has(z)||!context)return;built.add(z);init();stats.zones++;
+  let detail=null,detailCount=0;
   // Footway paving uses exact curve and grade, one material stripe per
   // 3m cell, and leaves both lot entrances clear. No roadway mesh added.
   for(const side of [-1,1]){
    for(let m=lo;m<hi-.025;m+=3){const end=Math.min(hi,m+3),q=loopR26.point((m+end)*.5),a=area(q);
-    if(a&&(side>0||safeLeft(q,a,2.0)))stonePath(g,m,end,side,a);}
+    if(a&&(side>0||safeLeft(q,a,2.0)&&!busClear((m+end)*.5,1.5)))stonePath(g,m,end,side,a);}
    // Global longitudinal centers: neighboring zones don't duplicate shops.
    for(let j=Math.max(0,Math.ceil((lo-2.35)/shopPitch));j*shopPitch+2.35<hi;j++){
     const m=j*shopPitch+2.35,q=loopR26.point(m),a=area(q);if(!a)continue;
     const w=6.85+(j%4)*.14;
-    if(side<0&&!safeLeft(q,a,w*.5+.3))continue;
+    if(side<0&&(!safeLeft(q,a,w*.5+.3)||busClear(m,w*.5+.3)))continue;
     const p=faceGroup(g,q,side<0?frontL:frontR,side);
+    if(!detail)detail=group(scene);frontDetail(faceGroup(detail,q,side<0?frontL:frontR,side),w,j+(side>0?(a.name==='ninen'?2:1):0),a.name,j,side);detailCount++;
     if(a.name==='ninen'){
      shop(p,w,j+(side>0?2:0),a.name,j,side,m);stats.ninen++;
     }else{
@@ -339,11 +427,14 @@ const r28Commerce=(()=>{
    }
    registerPeople(lo,hi,side);
   }
+  if(detail){bake(detail);detail.visible=false;for(const child of detail.children){child.castShadow=false;child.receiveShadow=true;stats.r32DetailTriangles+=(child.geometry?.index?.count||0)/3;}nearDetail.set(z,{g:detail,count:detailCount});stats.r32DetailZones++;stats.r32DetailShops+=detailCount;}
   const q=loopR26.project(-115,286);
   if(q&&q.m>=lo&&q.m<hi)pagoda(g,loopR26.point(q.m+54));
  }
  function update(p,dt){
   if(!lampAmber)return;
+  stats.r32ActiveZones=0;stats.r32ActiveShops=0;const maxDist=typeof qualityMode!=='undefined'&&qualityMode==='high'?46:32;
+  for(const [z,d] of nearDetail){const dist=Math.hypot(p.x-z.mid.x,p.s-z.mid.s);d.g.visible=dist<maxDist+(d.g.visible?5:0);if(d.g.visible){stats.r32ActiveZones++;stats.r32ActiveShops+=d.count;}}
   if(!stockBound&&typeof gionShopLife!=='undefined'){
    const map=gionShopLife.sharedStockMaterial?.()?.map;
    if(map){photo.map=map;photo.emissiveMap=map;photo.color.setHex(0xffffff);photo.needsUpdate=true;stockBound=true;}

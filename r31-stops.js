@@ -3,9 +3,9 @@
 // Existing R23 bridge bus and its passenger cycle remain unchanged.
 const r31Stops=(()=>{
  const specs=[{id:'B',name:'東山口',x:-668,s:318},{id:'A',name:'東岸口',x:-38,s:286}];
- const stopNodes=new Map(), riders=new Map();
- const stats={stops:0,boarded:0,alighted:0,departed:0,mergeWait:0,spawned:0,roadViolations:0,minClearance:Infinity,stations:[]};
- let bus=null,owner=null,cachedStops=null;const stops=()=>cachedStops??=(specs.map(o=>({...o,m:loopR26.project(o.x,o.s).m})));
+ const stopNodes=new Map(), riders=new Map(),boards=new Map(),lastDeparture=new Map();
+ const stats={stops:0,boarded:0,alighted:0,departed:0,mergeWait:0,spawned:0,roadViolations:0,minClearance:Infinity,stations:[],obstacleScans:0,boardUpdates:0};
+ let bus=null,owner=null,cachedStops=null,cachedSignals=null;const stops=()=>cachedStops??=(specs.map(o=>({...o,m:loopR26.project(o.x,o.s).m})));
  const clamp=sat;
  const blend=(m,c)=>{const d=abs(m-c);return d<=7?1:d>=22?0:ease((22-d)/15);};
  const full=(m,c)=>{const d=abs(m-c);return d<=21?1:d>=26?0:ease((26-d)/5);};
@@ -70,6 +70,15 @@ const r31Stops=(()=>{
   box(h,0x7d6046,0,.46,-.55,3.4,.09,.46);
   for(const x of [-1.45,1.45])box(h,0x493e35,x,.23,-.55,.10,.46,.42);
   plane(h,label(o.name+'　バス停','#2b5a52','#fff7d3',456,96,47,'sans-serif'),0,2.39,1.13,4.35,.40);
+  // A real small electronic status sign, driven by the existing bus
+  // position/door service state. No additional lamps or fake timetable.
+  const screen=canvas(640,128),map=texture(screen),statusMat=new T.MeshBasicMaterial({map,side:T.DoubleSide});
+  // Mount the small electronic sign over the canopy so the parked
+  // bus roof cannot hide the state from the driver's normal viewpoint.
+  box(h,0x31453d,0,3.02,1.10,3.48,.42,.10);
+  for(const dx of [-1.5,1.5])box(h,0x493a30,dx,2.81,1.10,.075,.42,.075);
+  plane(h,statusMat,0,3.02,1.16,3.38,.36);
+  boards.set(o.id,{screen,map,key:''});
   plane(h,label('207　のりば\n時刻表　｜　京都','#e6e3d1','#254b43',256,330,31,'sans-serif'),-1.91,1.55,-.80,.64,.84);
   const sign=groundAt(o,m+6.3,-8.20);busStop(g,sign[0],sign[2],sign[3],o.name).position.y=sign[1];
   // Vending machine and small traditional stores well behind the platform.
@@ -87,48 +96,82 @@ const r31Stops=(()=>{
  function roadFitsBus(q){
   for(const z of [-4,0,4])for(const w of [-1.30,1.30]){
    const x=q.x+w*cos(q.a)-z*sin(q.a),s=q.s+w*sin(q.a)+z*cos(q.a);
-   if(!(loopR26.road(x,s)||road(x,s)||roadPointClear(x,s)))return false;
+   if(!roadPointClear(x,s))return false;
   }return true;
  }
- function obstacles(p,cars){return [{...p,mesh:{halfL:2.45,halfW:.98}},...cars.filter(c=>!c.pending&&c!==bus),...extraTraffic.filter(c=>!c.pending),{x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,mesh:{halfL:2.47,halfW:.96}},{x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,mesh:{halfL:2.47,halfW:.96}}];}
- function conflict(q,p,cars,margin=.55){return obstacles(p,cars).some(c=>{const dx=c.x-q.x,ds=c.s-q.s;return abs(ds*cos(q.a)-dx*sin(q.a))<4.1+(c.mesh?.halfL??2.47)+margin&&abs(dx*cos(q.a)+ds*sin(q.a))<1.32+(c.mesh?.halfW??.98)+margin;});}
- function mergeClear(p,cars,o){
+ const carDimensions={halfL:2.45,halfW:.98},sedanDimensions={halfL:2.47,halfW:.96};
+ function obstacles(p,cars){
+  // One compact observation of the traffic fleet per physics tick. Do not
+  // repeatedly clone every property of the player's complete trip state.
+  stats.obstacleScans++;
+  const list=[{x:p.x,s:p.s,a:p.a,v:p.v,mesh:carDimensions}];
+  for(const c of cars)if(!c.pending&&c!==bus)list.push(c);
+  for(const c of extraTraffic)if(!c.pending)list.push(c);
+  list.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,mesh:sedanDimensions},{x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,mesh:sedanDimensions});
+  return list;
+ }
+ function conflict(q,obs,margin=.55){return obs.some(c=>{const dx=c.x-q.x,ds=c.s-q.s;return abs(ds*cos(q.a)-dx*sin(q.a))<4.1+(c.mesh?.halfL??2.47)+margin&&abs(dx*cos(q.a)+ds*sin(q.a))<1.32+(c.mesh?.halfW??.98)+margin;});}
+ function mergeClear(obs,o){
   // Look both ways on the live travel lane, not merely the next frame.
-  return obstacles(p,cars).every(c=>{const q=loopR26.project(c.x,c.s,true);if(!q||abs(q.m-o.m-12)>25)return true;const lat=(c.x-q.x)*cos(q.heading)+(c.s-q.s)*sin(q.heading);return abs(lat)>2.6;});
+  return obs.every(c=>{const q=loopR26.project(c.x,c.s,true);if(!q||abs(q.m-o.m-12)>25)return true;const lat=(c.x-q.x)*cos(q.heading)+(c.s-q.s)*sin(q.heading);return abs(lat)>2.6;});
+ }
+ function stationStatus(id,p=state){
+  const o=stops().find(x=>x.id===id),b=current();
+  if(!o)return {kind:'wait',text:'207 · 次班候车'};
+  if(b?.stop?.id===id){
+   if(b.phase==='dwell')return {kind:'dwell',text:'207 · 正在上下客 '+max(0,ceilWait(11.75-b.dwell))+'秒'};
+   if(b.phase==='merge')return {kind:'merge',text:'207 · 礼让车流'};
+   if(b.served.has(id))return {kind:'depart',text:'207 · 已发车'};
+  }
+  const elapsed=p.time-(lastDeparture.get(id)??-Infinity);
+  if(elapsed<14)return {kind:'depart',text:'207 · 已发车'};
+  if(b&&b.phase==='lane'&&!b.served.has(id)&&b.m<=o.m&&o.m-b.m<65)
+   return {kind:'approach',text:'207 · 来车 '+max(0,Math.ceil((o.m-b.m)/5)*5)+'米'};
+  return {kind:'wait',text:'207 · 次班候车'};
+ }
+ const ceilWait=v=>Math.ceil(v);
+ function boardUpdate(o,p){
+  const b=boards.get(o.id);if(!b)return;
+  const status=stationStatus(o.id,p),key=status.kind+'|'+status.text;
+  if(b.key===key)return;b.key=key;
+  const a=b.screen.getContext('2d');a.fillStyle='#182f29';a.fillRect(0,0,640,128);
+  a.fillStyle=status.kind==='dwell'?'#dff4cb':status.kind==='merge'?'#ffcc88':'#f4d797';
+  a.font='bold 56px sans-serif';a.textAlign='center';a.textBaseline='middle';a.fillText(status.text,320,64,610);
+  b.map.needsUpdate=true;stats.boardUpdates++;
  }
  function current(){return bus&&!bus.pending?bus:null;}
  function tick(p,dt,cars){
-  if(owner!==p){owner=p;if(bus){bus.pending=true;bus.mesh.root.visible=false;}Object.assign(stats,{stops:0,boarded:0,alighted:0,departed:0,mergeWait:0,spawned:0,roadViolations:0,minClearance:Infinity,stations:[]});}
+  if(owner!==p){owner=p;lastDeparture.clear();if(bus){bus.pending=true;bus.mesh.root.visible=false;}Object.assign(stats,{stops:0,boarded:0,alighted:0,departed:0,mergeWait:0,spawned:0,roadViolations:0,minClearance:Infinity,stations:[],obstacleScans:0,boardUpdates:0});}
   if(!p.go||!startupR20.allowed)return;
-  const os=stops();
+  const os=stops();let obs=null;
   if(!bus||bus.pending){
    // Spawn beyond sight on the actual route. A early journey starts near
    // the A approach; otherwise dispatch from the B end if the driver is
    // heading into that district. Never respawn alongside the player.
    const targets=os.filter(o=>Math.hypot(o.x-p.x,o.s-p.s)<130).sort((a,b)=>Math.hypot(a.x-p.x,a.s-p.s)-Math.hypot(b.x-p.x,b.s-p.s));
    const first=targets[0];if(!first)return;
-   const m=max(36,first.m-73),q=routePose(m);if(Math.hypot(q.x-p.x,q.s-p.s)<48||conflict(q,p,cars,2)||!roadFitsBus(q))return;
+   const m=max(36,first.m-73),q=routePose(m);if(Math.hypot(q.x-p.x,q.s-p.s)<48)return;obs=obstacles(p,cars);if(conflict(q,obs,2)||!roadFitsBus(q))return;
    if(!bus){const mesh=buildKyotoBus();trafficArt.registerStopBus(mesh);bus={kind:'bus',mesh,serial:0};}
    Object.assign(bus,q,{m,v:5,phase:'lane',pending:false,dir:1,signalSide:0,doorOpen:0,dwell:0,serviceDone:false,served:new Set(),serial:bus.serial+1,stop:null});
    stats.spawned++;
   }
-  const b=bus;if(b.pending)return;
+  const b=bus;if(b.pending)return;obs??=obstacles(p,cars);
   const stop=os.find(o=>!b.served.has(o.id)&&o.m>=b.m-.30);
   let q,next,oldV=b.v;
   if(b.phase==='lane'){
    let target=min(6.3,loopR26.routeSpeed({m:b.m})),signalM=Infinity;
+   cachedSignals??=[loopR26.project(2.15,249.6).m,loopR26.project(2.15,233.0).m];
    for(const r of loopR26.commercialRanges)if(b.m<r.lo)target=min(target,sqrt(5.25*5.25+3.2*max(0,r.lo-b.m-2)));
    // A's existing signal and zebra remain authoritative, including for
    // our bus returning from the recessed bay.
    if(abs(b.x)<8&&b.s>249.6&&b.s<282&&signalState.phase!==0){
-    const gap=b.s-249.6;target=min(target,sqrt(3.2*gap),gap*.85);signalM=loopR26.project(2.15,249.6).m;
+    const gap=b.s-249.6;target=min(target,sqrt(3.2*gap),gap*.85);signalM=cachedSignals[0];
    }
    if(abs(b.x)<5&&b.s>233.0&&b.s<251&&crossingBusy()){
-    const gap=b.s-233.0;target=min(target,sqrt(3.2*gap),gap*.85);signalM=min(signalM,loopR26.project(2.15,233.0).m);
+    const gap=b.s-233.0;target=min(target,sqrt(3.2*gap),gap*.85);signalM=min(signalM,cachedSignals[1]);
    }
    if(stop&&stop.m-b.m<27){target=min(target,sqrt(max(0,stop.m-b.m)*3.0),max(0,stop.m-b.m)*.96);b.signalSide=1;}
-   const lane=routePose(b.m);
-   for(const c of obstacles(p,cars)){
+   for(const c of obs){
     const dx=c.x-b.x,ds=c.s-b.s,along=ds*cos(b.a)-dx*sin(b.a),lat=dx*cos(b.a)+ds*sin(b.a);
     if(along>0&&along<35&&abs(lat)<2.8)target=min(target,max(0,(along-4.1-(c.mesh?.halfL??2.45)-2)*.65)+(abs(angleDiff(c.a,b.a))<.8?max(0,c.v||0):0));
    }
@@ -139,7 +182,7 @@ const r31Stops=(()=>{
    }
    q=routePose(next);
    if(!roadFitsBus(q)){stats.roadViolations++;b.v=0;return;}
-   if(conflict(q,p,cars)){b.v=0;return;}
+   if(conflict(q,obs)){b.v=0;return;}
    Object.assign(b,q,{m:next});
    if(b.m>=loopR26.length-.05){b.phase='bridge';b.signalSide=0;}
   }else if(b.phase==='dwell'){
@@ -149,15 +192,15 @@ const r31Stops=(()=>{
    for(const k of [6.65,9.45])if(b.dwell-dt<k&&b.dwell>=k)stats.boarded++;
    if(b.dwell>=11.75){b.doorOpen=0;b.phase='merge';b.signalSide=2;}
   }else if(b.phase==='merge'){
-   b.v=0;if(!mergeClear(p,cars,b.stop)){stats.mergeWait+=dt;}else{b.served.add(b.stop.id);b.phase='lane';b.serviceDepartTime=p.time;stats.departed++;b.v=.1;}
+   b.v=0;if(!mergeClear(obs,b.stop)){stats.mergeWait+=dt;}else{b.served.add(b.stop.id);b.phase='lane';b.serviceDepartTime=p.time;lastDeparture.set(b.stop.id,p.time);stats.departed++;b.v=.1;}
   }else if(b.phase==='bridge'){
    const plan=bridgeFlowPlan(p,b.s,b.mesh.halfL,b.v,5.7,'r31-bus');
    next=plan.step(dt,4.5,1.65);q={x:2.15,s:-next.axis,a:PI};
-   if(!conflict(q,p,cars)){Object.assign(b,q);b.v=next.v;}else b.v=0;
+   if(!conflict(q,obs)){Object.assign(b,q);b.v=next.v;}else b.v=0;
    if(b.s<-24&&Math.hypot(p.x-b.x,p.s-b.s)>75){b.pending=true;b.mesh.root.visible=false;}
   }
   if(b.phase==='lane'&&b.stop&&b.m>b.stop.m+22){b.signalSide=0;b.stop=null;}
-  for(const c of obstacles(p,cars)){
+  for(const c of obs){
    const dx=c.x-b.x,ds=c.s-b.s;if(Math.hypot(dx,ds)>35)continue;
    const along=ds*cos(b.a)-dx*sin(b.a),lat=dx*cos(b.a)+ds*sin(b.a);
    stats.minClearance=min(stats.minClearance,max(abs(along)-4.1-(c.mesh?.halfL??2.45),abs(lat)-1.32-(c.mesh?.halfW??.98)));
@@ -167,8 +210,9 @@ const r31Stops=(()=>{
  function update(p){
   for(const o of stops()){
    const near=Math.hypot(o.x-p.x,o.s-p.s)<112;
-   let g=stopNodes.get(o.id);if(near&&startupR20.allowed&&!g)g=makeStop(o);if(g)g.visible=near;
+   let g=stopNodes.get(o.id);if(near&&startupR20.allowed&&!g)g=makeStop(o);if(g)g.visible=near;if(near)boardUpdate(o,p);
    let list=riders.get(o.id);if(!list&&near&&startupR20.allowed)list=makePeople(o);if(!list)continue;
+   const refill=p.time-(lastDeparture.get(o.id)??-Infinity);
    const active=bus&&!bus.pending&&bus.stop?.id===o.id, t=active?bus.dwell+(bus.serviceDepartTime&&bus.served.has(o.id)?max(0,p.time-bus.serviceDepartTime):0):0, served=bus?.served?.has(o.id),doorReady=active&&bus.doorOpen>.05;
    for(let i=0;i<3;i++){
     const a=list[i];let l=-8.15-i*.14,m=o.m+1.8+i*.82,y=.17,show=near;
@@ -178,13 +222,17 @@ const r31Stops=(()=>{
     }else{
      const begin=4.1+(i-1)*2.8,finish=begin+2.55,f=doorReady?ease((t-begin)/(finish-begin)):t>=finish?1:0;
      show=near&&!served&&f<.999;l=mix(l,-6.04,f);m=mix(m,o.m,ease((t-begin)/1.5));y=mix(.17,.45,ease((f-.28)/.72));
+     // After the previous passengers have boarded, refill the platform
+     // over several seconds from its far end, only outside the bay.
+     if(!active&&refill<31){show=near&&refill>=24;const r=ease((refill-24)/7);m=mix(o.m+9.2-i*.7,o.m+1.8+i*.82,r);l=-8.15-i*.14;}
+     else if(!active&&served){show=near&&refill>=31;}
     }
     a.root.visible=show;if(!show)continue;const q=pos(m,l);a.root.position.set(q.x,gradeY(-q.x)+y,-q.s);
-    a.root.rotation.y=q.a+(i===0&&t>3.9?0:i===0?PI/2:-PI/2);
-    const moving=active&&(i===0||t>=4.1+(i-1)*2.8);
+    a.root.rotation.y=q.a+(!active&&refill>=24&&refill<31?PI:i===0&&t>3.9?0:i===0?PI/2:-PI/2);
+    const moving=active&&(i===0||t>=4.1+(i-1)*2.8)||!active&&i>0&&refill>=24&&refill<31;
     a.walk(p.time*5.2,moving?.76:0);
    }
   }
  }
- return {road,clearRange,stops,tick,update,current,stats,routePose};
+ return {road,clearRange,stops,tick,update,current,stats,routePose,stationStatus};
 })();

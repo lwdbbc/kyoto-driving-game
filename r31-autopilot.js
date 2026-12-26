@@ -72,7 +72,7 @@ const r31Autopilot=(()=>{
   if(typeof bikeList!=='undefined')for(const b of bikeList)person(b.root);
   const meet=hillMeetR24.cue(p);if(meet)lower(meet.target,'窄路会车让行');
   lower(loopR26.capFor(p,goal),'路口信号／交通让行');
-  lower(max(0,r28Speed.cap(p)-.2),'限速');
+  lower(r28Speed.cap(p),'渐进限速');
   if(p.s>185&&p.s<216.95&&abs(p.x+2)<4&&cos(p.a)>.65&&(signalState.phase!==0||crossingBusy()||signalState.time>39.8)){
    let gap=max(0,214.1-p.s);lower(min(sqrt(2.8*gap),gap*.85),'A 路口红灯／行人让行');}
   return {goal:max(0,goal),why};

@@ -109,7 +109,17 @@ const loopR26=(()=>{
 
  }
  function limit(p){const q=project(p.x,p.s,true);if(!q||!branch(p)&&!(q.off<7&&p.s>max(264,centerS(-p.x)+10)))return null;return commerceAt(q.m)?20:40;}
- function approachLimit(p){const q=project(p.x,p.s,true);if(!q||!branch(p))return null;let dir=alongReturn(p,q)?1:-1,cap=40/3.6;if(commerceAt(q.m))return 20/3.6;for(const r of commercialRanges){let dist=dir>0?r.lo-q.m:q.m-r.hi;if(dist>=0)cap=min(cap,sqrt((20/3.6)**2+4.2*max(0,dist-3)));}return cap;}
+ function approachLimit(p){
+  const q=project(p.x,p.s,true);if(!q||!branch(p)||p.r27NorthTurn)return null;
+  const dir=alongReturn(p,q)?1:-1;
+  if(commerceAt(q.m))return 20/3.6-.14;
+  let target=40/3.6-.14;
+  for(const r of commercialRanges){
+   const dist=dir>0?r.lo-q.m:q.m-r.hi;
+   if(dist>=0)target=min(target,r28Speed.approachCurve(20,dist));
+  }
+  return target;
+ }
 
  function capFor(p,target){
   if(abs(p.x+700)<19&&p.s>250&&p.s<292)target=min(target,4.6);
@@ -320,6 +330,11 @@ const loopR26=(()=>{
   for(const r of commercialRanges)for(const [m,k,dir] of [[r.lo,20,1],[r.hi,40,1],[r.hi,20,-1],[r.lo,40,-1]])if(m>=lo&&m<hi){
    const p=point(m),w=dir>0?-4.25:8.4,x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);
    r28Speed.sign(g,x,s,p.a+(dir<0?PI:0),k);
+  }
+  // Drivers see a notice *before* each 40→20 entry, in either direction.
+  for(const r of commercialRanges)for(const [m,dir] of [[r.lo-r28Speed.noticeM,1],[r.hi+r28Speed.noticeM,-1]])if(m>=lo&&m<hi){
+   const p=point(m),w=dir>0?-4.25:8.4,x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);
+   r28Speed.warning(g,x,s,p.a+(dir<0?PI:0),20);
   }
   for(const x0 of [-435,-248]){
    const mm=project(x0, x0<-400?318:291).m;

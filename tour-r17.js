@@ -98,39 +98,52 @@ const tourR17=(()=>{
     if(!t.r17TripId)t.r17TripId=(globalThis.crypto?.randomUUID?.()||'trip-'+Date.now()+'-'+Math.random().toString(36).slice(2));
     return t.r17TripId;
   }
-  async function capture(b,img,item){
+  async function capture(b,img,item,repair=false){
     if(pending)return {error:'正在保存，请稍候'};
     if(!legal(b))return {error:'请在有效观光车位挂 P 并拉手刹，保持停稳 3 秒'};
-    const t=trip;
-    if(record(b.id))return await read(b.id);
+    const t=trip,existing=record(b.id);
+    if(existing&&!repair)return await read(b.id);
+    if(repair&&!existing)return {error:'此处尚未打卡，请使用拍照打卡'};
     pending=true;
     try{
+      if(repair){const old=await read(b.id);if(!old.error)return old;if(trip!==t||!legal(b))return {error:'停车状态已变化，未重制纪念照'};}
       const blob=await makeCard(b,img,item);
       if(trip!==t||!legal(b))return {error:'停车状态已变化，未记入打卡'};
-      const key='r17/postcard/'+uid(t)+'/'+b.id;
-      const meta={id:b.id,key,title:item.title||b.name,file:item.file||'',at:Date.now(),journeyAt:t.time};
+      const key=existing?.key||'r17/postcard/'+uid(t)+'/'+b.id;
+      const meta={...existing,id:b.id,key,title:item.title||b.name,file:item.file||'',at:existing?.at??Date.now(),journeyAt:existing?.journeyAt??t.time};
+      if(!existing){
+        const chargeLine=t.ledger.find(x=>x.token==='parking/'+t.active?.n);
+        meta.parkingFee=chargeLine?chargeLine.amount+(chargeLine.deposit||0):(unlimited()||!b.rate?0:null);
+      }
       let persisted=true;
       try{await storage(key,blob);}catch{persisted=false;}
       if(trip!==t||!legal(b)){if(!persisted)tempCards.delete(key);return {error:'停车状态已变化，未记入打卡'};}
-      if(!persisted)tempCards.set(key,blob);
-      (t.r17Checkins??={})[b.id]=meta;t.log.push({t:t.time,what:'照片打卡 · '+b.name});
+      if(!persisted)tempCards.set(key,blob);else tempCards.delete(key);
+      (t.r17Checkins??={})[b.id]=meta;
+      // An explicitly repaired missing local file retains the original
+      // date, identity, counter, receipt and one original check-in event.
+      if(!existing)t.log.push({t:t.time,what:'照片打卡 · '+b.name});
       lastSpotBarKey='';
       const saved=typeof saveTrip==='function'?await saveTrip(true):null;
-      return {meta,blob,persisted:!!(persisted&&saved)};
+      return {meta,blob,persisted:!!(persisted&&saved),repaired:!!existing};
     }catch(e){return {error:e.message||'未能生成纪念照'};}finally{pending=false;}
   }
   async function read(id){
     const meta=record(id);if(!meta)return {error:'此处尚未打卡'};
     const blob=tempCards.get(meta.key)||await storage(meta.key).catch(()=>null);
-    if(!blob)return {error:'纪念照文件不可读取，打卡记录仍保留。请在相册中重新观赏原照。'};
+    if(!blob)return {error:'纪念照文件不可读取，原打卡记录仍保留。停在此景点并选一张照片可重制纪念照，不重复打卡或收费。',missing:true,meta};
     return {meta,blob,persisted:!tempCards.has(meta.key)};
   }
   function resetViewer(){if(viewerURL)URL.revokeObjectURL(viewerURL);viewerURL='';viewerBlob=null;if(viewNode){const img=viewNode.querySelector('img');if(img)img.removeAttribute('src');}viewNode=null;}
   function fillCard(node,data){
     resetViewer();node.replaceChildren();viewNode=node;
-    const h=document.createElement('h3');h.textContent=data.error?'纪念照未保存':'✓ '+spotBy(data.meta.id).name+' · 打卡成功';node.append(h);
+    const h=document.createElement('h3');h.textContent=data.error?(data.missing?'✓ 已打卡 · 纪念照待恢复':'纪念照未保存'):'✓ '+spotBy(data.meta.id).name+(data.repaired?' · 纪念照已恢复':' · 打卡成功');node.append(h);
     const note=document.createElement('p');note.textContent=data.error|| (data.persisted?'纪念照与打卡记录仅保存在此浏览器。':'本地保存未确认；可先下载纪念照。');node.append(note);
     if(data.error)return;
+    const receipt=document.createElement('div');receipt.className='r32-receipt';
+    const summary=document.createElement('b');summary.textContent='本程已打卡 '+count()+'/'+sights.length;
+    const detail=document.createElement('span');detail.textContent=(Number.isFinite(data.meta.parkingFee)?'打卡时停车费 '+(data.meta.parkingFee?'¥'+data.meta.parkingFee.toLocaleString():'免费')+' · 已结算':'合法停车 · 已结算')+' · 打卡不另收费';
+    receipt.append(summary,detail);node.append(receipt);
     viewerBlob=data.blob;viewerURL=URL.createObjectURL(data.blob);
     const im=document.createElement('img');im.src=viewerURL;im.alt='游戏打卡纪念照';node.append(im);
     const foot=document.createElement('div');foot.className='r17-card-actions';

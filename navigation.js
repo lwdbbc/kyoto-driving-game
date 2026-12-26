@@ -68,20 +68,38 @@ function routeSamples(back,home=homeRoute) {
   trace.curves.sort((a, b) => a.at - b.at);
   return trace;
 }
-function projectTrace(trace, x, s) {
-  const pts = trace.points;
-  let nearest = 0,
-    err = Infinity;
-  for (let i = 0; i < pts.length; i++) {
-    const v = pts[i],
-      dx = v.x - x,
-      ds = v.s - s,
-      r = dx * dx + ds * ds;
-    if (r < err) {
-      err = r;
-      nearest = i;
-    }
+// Immutable route samples: exact nearest-point search via a balanced spatial
+// tree, then preserve the original adjacent-segment projection and tie order.
+// This removes repeated whole-route scans from navigation and assisted driving.
+const tracePointIndex = new WeakMap();
+function traceIndex(pts) {
+  let cached = tracePointIndex.get(pts);
+  if (cached && cached.n === pts.length) return cached.root;
+  function build(ids,depth) {
+    if (!ids.length) return null;
+    let x0=Infinity,x1=-Infinity,s0=Infinity,s1=-Infinity;
+    for(const i of ids){const v=pts[i];x0=min(x0,v.x);x1=max(x1,v.x);s0=min(s0,v.s);s1=max(s1,v.s);}
+    const axis=x1-x0>=s1-s0?'x':'s';
+    ids.sort((a,b)=>pts[a][axis]-pts[b][axis]||a-b);
+    const mid=ids.length>>1;
+    return {i:ids[mid],axis,left:build(ids.slice(0,mid),depth+1),right:build(ids.slice(mid+1),depth+1)};
   }
+  const root=build(pts.map((_,i)=>i),0);
+  tracePointIndex.set(pts,{n:pts.length,root});
+  return root;
+}
+function projectTrace(trace, x, s) {
+  const pts=trace.points;
+  let nearest=0,err=Infinity;
+  function find(node){
+    if(!node)return;
+    const i=node.i,v=pts[i],dx=v.x-x,ds=v.s-s,r=dx*dx+ds*ds;
+    if(r<err||(r===err&&i<nearest)){err=r;nearest=i;}
+    const delta=node.axis==='x'?dx:ds;
+    if(delta>0){find(node.left);if(delta*delta<=err)find(node.right);}
+    else{find(node.right);if(delta*delta<=err)find(node.left);}
+  }
+  find(traceIndex(pts));
   let result,
     dist = Infinity;
   for (let i = max(0, nearest - 1); i < min(pts.length - 1, nearest + 1); i++) {

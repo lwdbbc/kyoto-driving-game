@@ -302,7 +302,7 @@ function travelHUD(p, nav) {
         : f.anchor && f.parking >= 2
           ? '禁止停车 · ' + Math.ceil(PRICES.grace + 2 - f.parking) + ' 秒内驶离'
           : v > limit + 4
-            ? '超出限速 · 请减速'
+            ? (r28Speed.assistedMode(p)||limit===PRICES.limits.lot?'超出限速 · 请减速':'超过建议速度 · 仅提示')
             : f.warnWrong
               ? '请靠左行驶'
               : trip.fuel < PRICES.tank * 0.1

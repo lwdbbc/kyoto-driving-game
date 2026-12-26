@@ -407,7 +407,7 @@ function ruleStep(p, dt, prev) {
     f.clear += dx;
     if (trip.time - f.touch > 2 && f.clear > 3) f.hitLock = false;
   }
-  if (kmh > limit + 4 && p.gear > 0) {
+  if (kmh > limit + 4 && p.gear > 0 && (limit===PRICES.limits.lot||r28Speed.assistedMode(p))) {
     f.within = 0;
     f.fast = (f.fast || 0) + dt;
     if (f.fast > 1.8 && !f.speedLock) {

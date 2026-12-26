@@ -124,9 +124,15 @@
       showingTour = false;
     }
   }
-  function updateButton() {
-    const b = parkedSpot();
-    const show = !getOutOpen && !paused && !otherDialogOpen() && el('quickKeys').hidden && !!b;
+  let nextParkPoll=0;
+  function updateButton(now=performance.now()) {
+    // Parking eligibility is static at rest; 10Hz is faster than the
+    // three-second settlement and avoids a second per-frame bay query.
+    if(now<nextParkPoll){requestAnimationFrame(updateButton);return;}
+    nextParkPoll=now+100;
+    const eligible=!getOutOpen&&!paused&&!otherDialogOpen()&&el('quickKeys').hidden;
+    const b=eligible?parkedSpot():null;
+    const show=!!b;
     if (btn.hidden === !!show) btn.hidden = !show;
     if (show && b) {
       const seen = trip.visited.includes(b.id);
@@ -205,8 +211,10 @@
     const cnt = trip?.visited?.length || 0,total=sights.length,checked=tourR17.count();
     stamp.textContent='观光 '+cnt+'/'+total+' · 打卡 '+checked+'/'+total;
     const b=el('goCheckin');b.hidden=spot.id==='gas';
-    b.disabled=!(loadedPhoto&&tourR17.legal(spot));
-    b.textContent=tourR17.has(spot.id)?'✓ 查看纪念照':'📷 拍照打卡';
+    const checkedHere=tourR17.has(spot.id);
+    b.disabled=!tourR17.legal(spot)||!(checkedHere||loadedPhoto);
+    b.textContent=checkedHere?'✓ 查看纪念照':'📷 拍照打卡';
+    b.title=checkedHere?'原打卡已记录，查看不重复计费':loadedPhoto?'选择当前照片制作纪念照':'等待照片加载';
   }
   function markViewed(item){
     if(!spot||!trip?.photos)return;
@@ -231,14 +239,17 @@
     if(!spot||!showPanel())return;panelSeq++;tourR17.resetViewer();
     el('r17TourBody').className='';el('r17TourBody').innerHTML=tourR17.html(spot);
   }
-  async function checkIn(){
-    if(!spot||!loadedPhoto||!tourR17.legal(spot)||!photos[current])return;
+  async function checkIn(repair=false){
+    if(!spot||!tourR17.legal(spot)||((repair||!tourR17.has(spot.id))&&(!loadedPhoto||!photos[current])))return;
     const b=spot,item=photos[current],img=el('goImage');
     if(!showPanel())return;const seq=++panelSeq;const host=el('r17TourBody');
-    host.className='r17-card-body';host.textContent='正在制作游戏内打卡纪念照…';
-    const result=tourR17.has(b.id)?await tourR17.read(b.id):await tourR17.capture(b,img,item);
+    host.className='r17-card-body';host.textContent=repair?'正在重制纪念照，保留原打卡…':tourR17.has(b.id)?'正在读取已打卡纪念照…':'正在制作游戏内打卡纪念照…';
+    const result=tourR17.has(b.id)&&!repair?await tourR17.read(b.id):await tourR17.capture(b,img,item,repair);
     if(!getOutOpen||spot!==b||seq!==panelSeq)return;
     tourR17.fillCard(host,result);updateStamp();
+    if(result.missing&&loadedPhoto&&photos[current]){
+      const make=document.createElement('button');make.type='button';make.id='r32RepairCard';make.className='r32-repair';make.textContent='用当前照片重制 · 不重复打卡';make.onclick=()=>checkIn(true);host.append(make);
+    }
     if(!result.error){const actions=host.querySelector('.r17-card-actions');const back=document.createElement('button');back.type='button';back.textContent='回到车上';back.className='r18-return';back.onclick=()=>closeGetOut(false);actions?.append(back);}
   }
   function showPhoto(i) {
@@ -345,6 +356,7 @@
       el('goEmpty').hidden = false;
       el('goEmpty').innerHTML='<span>这个停车点还没有照片。<br>可在我的京都相册添加原照。<br><button type="button" id="r17EmptyGuide" class="r17-empty-guide">先看景点讲解</button></span>';
       el('r17EmptyGuide').onclick=showGuide;
+      if(tourR17.has(b.id)&&tourR17.legal(b)){const read=document.createElement('button');read.type='button';read.className='r17-empty-guide';read.textContent='✓ 查看已打卡纪念照';read.onclick=()=>checkIn();el('goEmpty').append(read);}
     }
     soundMix(state, true, external);
   }
@@ -399,7 +411,7 @@
 
   btn.addEventListener('click', () => openGetOut());
   el('goGuide').onclick=e=>{e.stopPropagation();showGuide();};
-  el('goCheckin').onclick=e=>{e.stopPropagation();checkIn();};
+  el('goCheckin').onclick=e=>{e.stopPropagation();checkIn(false);};
   el('r17PanelClose').onclick=e=>{e.stopPropagation();closePanel();};
   window.openSpotPhotos = function (id) {
     const b = typeof spotBy === 'function' ? spotBy(id) : null;

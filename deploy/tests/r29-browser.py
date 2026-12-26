@@ -18,7 +18,7 @@ with sync_playwright() as p:
    cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':r['x']+r['width']/2,'y':r['y']+r['height']/2}]})
    assert q.evaluate('touchDrive.gas&&keys.KeyW')
   else:q.keyboard.down('w')
-  result=q.evaluate("""([cond,n])=>{const test=new Function('return ('+cond+')');let i;for(i=0;i<n;i++){step(.04);let cap=speedLimit(state),kmh=Math.abs(state.v)*3.6;if(state.gear>0){speedByLimit[cap]=Math.max(speedByLimit[cap]||0,kmh);if(kmh>cap+.12)speedOver++;}if(state.contact){hits++;if(!prevContact)contactPos.push([state.x,state.s,state.a,state.v]);}prevContact=state.contact;
+  result=q.evaluate("""([cond,n])=>{const test=new Function('return ('+cond+')');let i;for(i=0;i<n;i++){step(.04);let cap=speedLimit(state),kmh=Math.abs(state.v)*3.6;if(state.gear>0){speedByLimit[cap]=Math.max(speedByLimit[cap]||0,kmh);if(kmh>cap+.12&&(r28Speed.assistedMode(state)||cap===10))speedOver++;}if(state.contact){hits++;if(!prevContact)contactPos.push([state.x,state.s,state.a,state.v]);}prevContact=state.contact;
   if(i%8===0){updateLots(state);updatePatrol(state);for(const c of loopR26.trafficCars())if(!roadFits(c))badNpc++;if([0,1,2,3].filter(i=>loopR26.green(state,i)).length>1)phaseBad++;}
   if(i%50===0)points.push([state.x,state.s]);if(test()||trip.ended)break;}syncModels(0);return {cond:test(),i,x:state.x,s:state.s,a:state.a,v:state.v,gear:state.gear,home:state.home,branch:loopR26.branch(state),north:state.r27NorthTurn,contact:hits,contactPos,nav:navigate(state).head,infractions:trip.infractions.map(x=>[x.code,x.x,x.s]),end:trip.ended,time:trip.time,leg:trip.leg,km:trip.km,badNpc,phaseBad,speedByLimit,speedOver,r29:r29Tour.get(),traffic:loopR26.trafficStats,hill:hillMeetR24.stats,cars:loopR26.trafficCars().map(c=>({x:c.x,s:c.s,dir:c.dir,v:c.v,m:c.m,phase:c.phase}))}}""",[cond,n])
   if touch:
@@ -104,12 +104,12 @@ with sync_playwright() as p:
  g=q.evaluate("(()=>{let misses=0,tests=0;for(let d=622;d<686;d+=.4)for(let dir of [1,-1]){let z=dir>0?lineS(d):downLineS(d);let a=dir>0?bearing(d):bearing(d)+PI;tests++;if(!roadFits({x:-d,s:z,a}))misses++;}for(let s=219;s<=278;s+=.25)for(let x of [-702.05,-697.95]){tests++;if(!roadFits({x,s,a:0}))misses++;}let turn=0;for(let i=0;i<360;i+=3){let a=i*PI/180;if(roadFits({x:-700+5*cos(a),s:213-5*sin(a),a}))turn++;}return {misses,tests,turn};})()")
  print('R27D EXTRA GEOMETRY',g,flush=True);assert g['misses']==0 and g['turn']==120
 
- # Verify ordinary manual mode cannot override 40 km/h; the straight
+ # Verify manual mode can exceed the advisory 40 km/h (R32); the straight
  # central corridor starts just outside the 20 km/h commercial boundary.
  reset()
  q.evaluate("()=>{Object.assign(state,{x:-534,s:318,a:-PI/2,v:5.5,turn:true,time:55});setAssist(false,true);syncModels(0);}")
- run("state.x>-442",touch=True);print('MANUAL GOVERNOR',q.evaluate('({speedByLimit,speedOver})'),flush=True)
- assert q.evaluate('speedByLimit[40]>=39.8&&speedByLimit[40]<=40.12&&speedOver===0')
+ run("state.x>-442",touch=True);print('MANUAL ADVISORY',q.evaluate('({speedByLimit,speedOver})'),flush=True)
+ assert q.evaluate('speedByLimit[40]>40.5&&speedOver===0')
  q.evaluate("setAssist(true,true)")
  art=q.evaluate("({commerce:r28Commerce.stats,nature:r28Nature.stats,landmarks:r28Landmarks.stats})")
  print('ART',art,flush=True);assert art['nature']['errors']==0 and art['landmarks']['errors']==0

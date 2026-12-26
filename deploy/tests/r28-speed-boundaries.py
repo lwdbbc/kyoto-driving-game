@@ -38,6 +38,6 @@ with sync_playwright() as p:
   q.evaluate("dir=>{reset(false,1);Object.assign(state,{x:dir===1?-681:-500,s:dir===1?318:313.9,a:dir===1?-PI/2:PI/2,v:40/3.6,turn:true,go:true,time:5});setAssist(false,true);syncModels(0);render();}",dir)
   r=q.locator('#footGas').bounding_box();cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':r['x']+r['width']/2,'y':r['y']+r['height']/2}]})
   out=q.evaluate("dir=>{let bands=[],over=0,hit=0;for(let i=0;i<3500;i++){step(.04);const lim=speedLimit(state),v=state.v*3.6;if(!bands.length||bands.at(-1).lim!==lim)bands.push({lim,max:0});bands.at(-1).max=Math.max(bands.at(-1).max,v);if(v>lim+.12)over++;if(state.contact)hit++;if(dir===1?state.x>-520:state.x<-655)break;}return {bands,over,hit,infractions:trip.infractions.length,x:state.x}}",dir)
-  cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});print('MANUAL BOTH DIRECTIONS',dir,out,flush=True);assert [x['lim'] for x in out['bands']]==[40,20,40] and out['over']==0 and out['hit']==0 and out['infractions']==0
+  cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});print('MANUAL BOTH DIRECTIONS',dir,out,flush=True);assert [x['lim'] for x in out['bands']]==[40,20,40] and out['bands'][1]['max']>20.5 and out['over']>0 and out['hit']==0 and out['infractions']==0
  print('WARNINGS',warnings,flush=True);print('ERRORS',errors,flush=True);assert not errors
  b.close()

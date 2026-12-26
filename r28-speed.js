@@ -12,7 +12,7 @@ const r28Speed=(()=>{
   const pole=group(g,x,y,-s,a);
   rod(pole,0x9d9d92,[0,.01,0],[0,2.75,0],.055);
   disk(pole,0x92978d,0,2.52,0,.49,.065,28);
-  plane(pole,signMaterial(k),0,2.52,.047,1.0,1.0);
+  plane(pole,signMaterial(k),0,2.52,.085,1.0,1.0);
   return pole;
  }
  function stone(type){if(!stoneMats.has(type)){
@@ -28,18 +28,67 @@ const r28Speed=(()=>{
    if(!warm){a.fillStyle='#69574a';a.fillRect(0,0,w,4);a.fillRect(0,h-4,w,4);}
   });stoneMats.set(type,ink(c));
  }return stoneMats.get(type);}
- // Every driving mode observes the posted current limit. The look-ahead
- // governor brakes in advance of a 20 zone instead of a sudden speed cut.
+ // R32: posted limits are advisory in manual mode. Only a requested
+ // driver aid may command a pedal; never overwrite integrated velocity.
+ const margin=.14,comfort=1.05,buffer=5,noticeM=50;
+ function approachCurve(k,dist){
+  const v=max(0,k/3.6-margin);
+  return sqrt(v*v+2*comfort*max(0,dist-buffer));
+ }
+ function assistedMode(p){return !!(assisted||r31Autopilot.enabled||p.home||p.entry||p.parkAssist);}
+ // The forward projection follows the actual loop lane through its
+ // directed path distance. Parking approaches retain the low-speed
+ // guidance separately; do not invent a different legal limit.
+ let cached=null;
  function cap(p){
-  let cap=speedLimit(p)/3.6,look=loopR26.approachLimit(p);if(look!=null)cap=min(cap,look);
-  // Keep the existing 10 km/h car parks legal at their entrance, without
-  // lowering the posted 40 km/h main road. Anticipate the actual footprint.
-  if(cap>10/3.6){
-   const a=p.a,v=abs(p.v),lookM=max(.55,v*.12+.35);
-   const ahead={...p,x:p.x-lookM*sin(a),s:p.s+lookM*cos(a)};
-   if(inLot(ahead))cap=min(cap,10/3.6);
+  // Full autopilot and the pedal stage consult the same target in the
+  // same physics step; reuse it exactly, not a coarse distance cache.
+  if(cached&&cached.p===p&&cached.time===p.time&&cached.x===p.x&&cached.s===p.s&&cached.a===p.a&&cached.v===p.v)return cached.target;
+  let target=max(0,speedLimit(p)/3.6-margin),look=loopR26.approachLimit(p);
+  if(look!=null)target=min(target,look);
+  if(target>10/3.6){
+   const a=p.a,v=abs(p.v);
+   // Limit projections to parking actions/geographical vicinity to
+   // avoid scanning the entire map every simulation tick.
+   if(p.entry||p.home&&p.s<60||-p.x>LOT-28||p.s<40&&p.x>-15||places.some(b=>abs(p.x-b.x)<45&&abs(p.s-b.s)<45)){
+    for(const distance of [1,4,8,14,22,34]){
+     if(distance>max(8,v*v/(2*comfort)+buffer))break;
+     const ahead={...p,x:p.x-distance*sin(a),s:p.s+distance*cos(a)};
+     if(inLot(ahead)){target=min(target,approachCurve(10,distance));break;}
+    }
+   }
   }
-  return cap;
+  cached={p,time:p.time,x:p.x,s:p.s,a:p.a,v:p.v,target};
+  return target;
+ }
+ function govern(p,c){
+  if(p.gear!==1||!assistedMode(p)||trip.mode==='demo')return c;
+  const target=cap(p),v=max(0,p.v),drag=.27+.003*v*v,force=3.16*max(0,1-v/16.2);
+  // A bounded acceleration/comfort braking request expressed as the
+  // existing throttle and brake inputs; obey harder collision/yield
+  // requests from route control. The pedal actuator provides easing.
+  const a=sat((target-v)*1.9,-2.8,1.45);
+  const net=a+drag;
+  const gas=force>1e-6?sat(net/force):0;
+  c.gas=min(c.gas,gas);
+  if(net<0){
+   c.gas=0;
+   const demand=(sqrt(2.37**2+4*5.66*(-net))-2.37)/(2*5.66);
+   c.brake=max(c.brake,sat(demand));
+  }
+  return c;
+ }
+ let warningMat=null;
+ function warning(g,x,s,a,k=20,y=gradeY(-x)){
+  const pole=sign(g,x,s,a,k,y);
+  if(!warningMat)warningMat=ink(canvas(256,96,(ctx,w,h)=>{
+   ctx.fillStyle='#fff8e7';ctx.fillRect(0,0,w,h);
+   ctx.lineWidth=9;ctx.strokeStyle='#685d46';ctx.strokeRect(4,4,w-8,h-8);
+   ctx.fillStyle='#343c42';ctx.font='bold 48px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('この先50m',w/2,h/2, w-14);
+  }),true);
+  box(pole,0x878d8b,0,1.78,0,1.44,.55,.055);
+  plane(pole,warningMat,0,1.78,.085,1.39,.52);
+  return pole;
  }
  let mainSigns=null;
  function update(p){
@@ -55,5 +104,5 @@ const r28Speed=(()=>{
   }
   for(const q of mainSigns)q.g.visible=Math.hypot(p.x-q.x,p.s-q.s)<105&&!loopR26.branch(p);
  }
- return {sign,stone,cap,update};
+ return {sign,warning,noticeM,approachCurve,assistedMode,stone,cap,govern,update};
 })();

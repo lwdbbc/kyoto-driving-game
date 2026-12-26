@@ -61,3 +61,9 @@
  #roadList{margin:6px 0;max-height:55vh}.waypoint{padding:7px 10px;font-size:14px}
  .waypoint span{font-size:13px}#roadHelp{font-size:12px;margin:4px 0}
 }
+
+/* R32 touring receipt and explicit local-file recovery (album only). */
+.r32-receipt{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin:5px auto 8px;padding:6px 11px;border:1px solid #c9dccc;border-radius:8px;background:#e7eee3;color:#23483c;font-size:13px}
+.r32-receipt b{color:#245446}.r32-receipt span{font-size:12px;color:#486157}
+.r32-repair{min-height:42px;padding:8px 15px;margin:12px auto;border-radius:9px;background:#d2a357;color:#18362d;font-weight:700;touch-action:manipulation}
+@media(max-height:430px){.r32-receipt{margin:3px auto 5px;padding:4px 8px;gap:6px}.r32-receipt b{font-size:12px}.r32-receipt span{font-size:11px}#getOutAlbum .r17-card-body img{max-height:38vh}}

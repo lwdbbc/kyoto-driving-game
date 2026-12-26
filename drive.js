@@ -539,6 +539,7 @@ function step(dt) {
   if (!full && !auto && p.home) homeDrive(p, control, manual);
   if(!full&&!loopR26.branch(p))hillMeetR24.control(p,control);
   if(!full)loopR26.control(p,control,manual);
+  r28Speed.govern(p,control);
   if (p.hand || !p.engine || p.gear === 0 || (p.reverseOK && p.gear < 0 && assisted) || trip.flags?.trapped) {
     control.gas = 0;
     control.brake = 1;
@@ -558,7 +559,8 @@ function step(dt) {
     (0.27 + 0.003 * v * v) -
     p.brake * (2.37 + 5.66 * p.brake);
   p.v = p.gear * max(0, v + accel * dt);
-  if(p.gear>0&&trip.mode!=='demo')p.v=min(p.v,r28Speed.cap(p));
+  // R32: velocity always comes from engine, brake, drag and collisions.
+  // The speed aid commands pedals above; manual driving has no posted-limit clamp.
   if (abs(p.v) < 0.025 && !control.gas) p.v = 0;
   // 无按键时只修正小幅偏航。入弯需玩家按键。
   let dest = control.steer;
@@ -861,7 +863,7 @@ function setAssist(on, silent = false) {
   state.guided = false;
   lastHUD = '';
   if (!silent)
-    flash(assisted ? '辅助驾驶已开启 · 自动协助弯道与泊车' : '已切换手动驾驶 · 方向完全由你掌控', 2.1);
+    flash(assisted ? '辅助驾驶已开启 · 渐进限速、弯道与泊车辅助' : '已切换手动驾驶 · 20/40仅提示，速度方向由你掌控', 2.1);
 }
 function assistToggle() {
   if(r31Autopilot.enabled){r31Autopilot.takeover();setAssist(true);return;}

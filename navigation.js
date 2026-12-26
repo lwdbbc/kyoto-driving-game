@@ -298,6 +298,8 @@ function navigate(p) {
       p.gear === 0 ? 'I' : 'P',
     );
   if(local&&local.id!=='peak'&&(selected||bay||lot))return navParking(p,local,make);
+  const pedestrianB=loopR26.bApproach(p);
+  if(pedestrianB&&!local&&!loopR26.green(p,pedestrianB.dir)&&loopR26.pedestrianAspect?.(p)===0)return make('stop','B 路口 · 行人通行','四向红灯，请在停止线前等待','S','B · 十字路口');
   if(loopR26.branch(p))return loopR26.nav(p,make);
   if(p.r26Complete&&abs(p.x)<6&&p.s>207&&p.s<240&&!local)return make('done','✓ 已返回起点十字路口','可继续到鸭川或查看行程','J','A · 环线终点');
   const bc=loopR26.bApproach(p);if(bc&&!local){if(!loopR26.green(p,bc.dir))return make('stop',loopR26.aspect(p,bc.dir)===1?'B 十字路口 · 黄灯减速':'B 十字路口 · 红灯停车','停在停止线前，等待绿灯','S');return make(bc.dir===1&&p.home&&r29Tour.chosen(p)!=='old'?'bendL':'straight',bc.dir===3?'B 十字路口 · 返回主路':bc.dir===1?(p.home?(r29Tour.chosen(p)==='old'?'B 十字路口 · 直行八幡返回 A':'B 十字路口 · 左转进入新回程'):'B 十字路口 · 直行八幡 / 左转二年坂'):'B 十字路口 · 直行清水寺',bc.dir===1&&p.home?'按住 W · 注意转弯':'双向道 · 绿灯通行 · 可手动选路','W');}

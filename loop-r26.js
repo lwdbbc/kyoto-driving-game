@@ -69,8 +69,9 @@ const loopR26=(()=>{
    else r29Tour.complete(p,trip);
   }
  }
- // Four exclusive movement phases, amber and all-red clearance.
- const phase=p=>((p.time%48)+48)%48;
+ // Four original exclusive vehicle greens are retained verbatim; the
+ // final 12 seconds reserve a dedicated all-vehicle-red crossing window.
+ const signalPeriod=60,phase=p=>((p.time%signalPeriod)+signalPeriod)%signalPeriod;
  const movement=v=>v===true?1:v===false?0:Number(v);
  function aspect(p,dir){let t=phase(p),k=movement(dir),begin=[0,12,24,36][k],dt=t-begin;
   // The phase schedule is exclusive; additionally keep other entries red
@@ -80,6 +81,33 @@ const loopR26=(()=>{
   return dt>=0&&dt<9?0:dt>=9&&dt<10?1:2;
  }
  const green=(p,dir)=>aspect(p,dir)===0;
+ // Walk starts only in the first two seconds of its dedicated interval,
+ // with the junction clear. Do not admit late crossings. Four vehicle
+ // greens are still controlled solely by aspect(). No extra NPC paths.
+ const walkGrants=new WeakMap();
+ function pedestrianAspect(p){
+  const t=phase(p),cycle=Math.floor(p.time/signalPeriod);
+  let grant=walkGrants.get(p);
+  if(!grant||grant.cycle!==cycle){grant={cycle,allowed:false,revoked:false};walkGrants.set(p,grant);}
+  if(t<48||t>=58)return 2;
+  // A vehicle already committed to the intersection may clear it, but
+  // pedestrians do not receive WALK while any crossing is occupied.
+  const inside=(v,half=1.05)=>{
+   if(!v||!Number.isFinite(v.x)||!Number.isFinite(v.s))return false;
+   const a=v.a||0,L=v.mesh?.halfL??2.42,W=v.mesh?.halfW??half;
+   for(const f of [-L,0,L])for(const w of [-W,W]){
+    const x=v.x+w*cos(a)-f*sin(a),s=v.s+w*sin(a)+f*cos(a);
+    if(x>-713&&x<-689&&s>254.8&&s<285.2)return true;
+   }
+   return false;
+  };
+  const occupied=inside(p)||cars.some(c=>!c.pending&&inside(c))||
+   (typeof r31Stops!=='undefined'&&inside(r31Stops.current()))||
+   (typeof impoundScene!=='undefined'&&impoundScene.active&&inside(impoundScene));
+  if(occupied){if(grant.allowed)grant.revoked=true;grant.allowed=false;return 2;}
+  if(t<50&&!grant.revoked)grant.allowed=true;
+  return grant.allowed&&!grant.revoked?0:2;
+ }
  const northStop=289.1, northLine=286;
  function bApproach(p){
   let d=-p.x,down=sin(p.a)<-.5;
@@ -174,10 +202,11 @@ const loopR26=(()=>{
  function violation(p,prev){if(trip.mode==='demo'||trip.ended)return;
   const d=-p.x,pd=-prev.x;
   const dir=abs(p.s-centerS(d))<5&&pd<689&&d>=689?0:abs(p.s-centerS(d))<5&&pd>713&&d<=713?1:abs(p.x+698)<7&&prev.s>northLine&&p.s<=northLine?2:abs(p.x+702)<5&&prev.s<254&&p.s>=254?3:-1;
-  const wasRed=dir>=0&&aspect(p,dir)===2;
+  const prior=p.r27BMovement,wasRed=dir>=0&&aspect(p,dir)===2;
   if(dir>=0)p.r27BMovement=dir;
-  if(wasRed){
-   const token='B'+Math.floor(p.time/48)+':'+dir;if(trip.flags.r27Red!==token){trip.flags.r27Red=token;offense('red','十字路口闯红灯',PRICES.penalties.red);error('红灯，请停车');}
+  if(wasRed&&prior==null){
+   trip.flags.r27Red='B'+Math.floor(p.time/signalPeriod)+':'+dir;
+   offense('red','十字路口闯红灯',PRICES.penalties.red);error('红灯，请停车');
   }
   if(branch(p)&&prev.s>246&&p.s<=246&&abs(p.x)<5&&signalState.phase===2){incident('red');error('红灯，请停车');}
  }
@@ -274,6 +303,7 @@ const loopR26=(()=>{
    for(let i=0;i<3;i++){const m=unlit(0x29332e);disk(node,m,1.76+i*.54,4.1,.14,.205,.03,12);disk(node,m,0,2.81-i*.39,.17,.16,.03,12);list.push(m);}
    lamps.push({dir:a.dir,list});
    }
+   if(typeof r37BJunction==='undefined'||!r37BJunction.buildCrossings){
    // Project pavement markings onto the actual grade. Zebra crossings
    // sit between the individual approach stop line and the conflict area.
    const ca=cos(a.a),sa=sin(a.a);
@@ -286,8 +316,10 @@ const loopR26=(()=>{
      return [x,gradeY(-x)+h,-ss];});}
    mark(-2.05,0,4.1,.30,stripe);
    for(let i=0;i<11;i++)mark(-3.75+i*.75,2.35,.45,1.8,stripe);
+   }
    if(!upgraded){const sx=a.stopX-6.15*cos(a.a),ss=a.stopS-6.15*sin(a.a);siteBoard(hardware,sx,gradeY(-sx)+.05,-ss,a.a,a.txt,3.85,'#176579','#fff8d8');}
   }
+  if(typeof r37BJunction!=='undefined'&&r37BJunction.buildCrossings)r37BJunction.buildCrossings(hardware,approaches);
   // Direction arrows on the actual approach lanes, projected onto the grade.
   const arrow=(x,s,a,h,mat=stripe)=>paintArrow(hardware,x,s,a,h,mat);
   for(let dd of [654,672,733,751])for(const dir of [1,-1]){
@@ -327,7 +359,9 @@ const loopR26=(()=>{
    }
    if(t>17&&Math.floor(t/15)%3===0){let x=p.x+8.3*cos(p.a),s=p.s+8.3*sin(p.a);lamp(g,x,gradeY(-x),-s,2.6,false);nightR19.register(x,gradeY(-x)+.04,-s,4.8,4.4,0,0);}
   }
-  if(lo<36)sign(g,point(25),'二年坂　三年坂　帰路');
+  // R38: remove the redundant old 5.2 m return sign at x=-693.4,s=288.89.
+  // Its dark reverse face obscured the north crossing from normal view;
+  // the four B-specific directional boards already provide the guidance.
   if(lo>length-120&&lo<length-75){sign(g,point(lo+12),'起点交差点　直進');const q=point(lo+12);sign(g,{...q,x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),a:q.a+PI},'三年坂　二年坂　清水寺',-1);}
   if(lo<length-45&&lo>40&&abs(angleDiff(point(lo+30).a,point(lo).a))>.10){sign(g,point(lo+2),'徐行　カーブ');const q=point(lo+30);sign(g,{...q,x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),a:q.a+PI},'徐行　カーブ',-1);}
   if(Math.floor(lo/36)%4===2&&lo>70&&lo<length-120)sign(g,point(lo+12),stage({x:point(lo+12).x,s:point(lo+12).s}));
@@ -450,6 +484,7 @@ const loopR26=(()=>{
   if(typeof r31Stops!=='undefined')r31Stops.tick(p,dt,cars);
  }
  function update(p){
+  if(typeof r37BShops!=='undefined')r37BShops.update(p);
   let near=zones.filter(z=>Math.hypot(p.x-z.mid.x,p.s-z.mid.s)<105);
   if(startupR20.allowed){if(near.length&&!base)createBase();if(base)base.visible=near.length>0;
    if(Math.abs(p.x+B)<115&&!base)createBase();
@@ -457,6 +492,7 @@ const loopR26=(()=>{
    if(Math.abs(p.x+B)<115&&!hardware)createHardware();
    if(hardware)hardware.visible=Math.abs(p.x+B)<145||p.x<-640;
    for(const a of lamps)for(let i=0;i<3;i++)a.list[i].color.set(i===aspect(p,a.dir)?[0x26e78c,0xffbd38,0xff3433][i]:0x29332e);
+   if(hardware&&typeof r37BJunction!=='undefined'&&r37BJunction.updateCrossings)r37BJunction.updateCrossings(p,pedestrianAspect(p));
    const pending=near.filter(z=>!nodes.has(z)).sort((a,b)=>Math.hypot(p.x-a.mid.x,p.s-a.mid.s)-Math.hypot(p.x-b.mid.x,p.s-b.mid.s))[0];if(pending)createZone(pending);
    for(let id of ids){let b=spotBy(id);if(!lots.has(id)&&Math.hypot(p.x-b.x,p.s-b.s)<102)makeLot(b);}
   }
@@ -464,10 +500,9 @@ const loopR26=(()=>{
   for(let [id,g] of lots){let b=spotBy(id);g.visible=Math.hypot(p.x-b.x,p.s-b.s)<107;}
   if(typeof r31Stops!=='undefined')r31Stops.update(p);
   if(typeof r34Facilities!=='undefined')r34Facilities.update(p);
-  if(typeof r37BShops!=='undefined')r37BShops.update(p);
  }
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,bApproach,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
+ return {commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,bApproach,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
 })();

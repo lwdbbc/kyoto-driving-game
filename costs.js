@@ -24,6 +24,7 @@ function stampTime(seconds) {
 }
 function result(reason) {
   if (trip.ended) return;
+  if(typeof r35Enforcement!=='undefined')r35Enforcement.settleOutstanding();
   trip.ended = reason;
   state.v = state.gas = state.brake = 0;
   state.engine = false;

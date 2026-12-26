@@ -26,8 +26,10 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0) {
         : amount > 0
           ? '扣费 −¥' + amount.toLocaleString()
           : '免扣费';
-  document.getElementById('vbSub').textContent = feeText + (where ? ' · ' + where : '') + ' · 已记录';
+  const tally=typeof r38ReportStats==='function'?r38ReportStats(trip):null;
+  document.getElementById('vbSub').textContent = feeText + (where ? ' · ' + where : '') + (tally?.major?' · 严重累计 '+tally.major+' 次':' · 已记录');
   box.dataset.kind = isHit || depositPart > 0 ? 'hit' : isHorn ? 'horn' : 'rule';
+  box.dataset.severity=trip.infractions.at(-1)?.severity||'minor';
   box.hidden = false;
   box.classList.remove('show');
   const bar = document.getElementById('vbBar');
@@ -103,6 +105,12 @@ function triggerHorn(p = state) {
   }
   incident('horn');
 }
+// R38: values are game scoring/fictional currency, not real penalties.
+function r38OffenseMeta(code,amount){
+ const major=['red','wrong','pedestrianHit','cyclistHit','refusal','escape','impound','unresolved'].includes(code)||code==='fast'&&amount>=PRICES.penalties.veryFast;
+ const points=({red:20,wrong:15,fast:major?14:8,parking:10,crosswalk:18,priority:20,hit:12,pedestrianHit:25,cyclistHit:22,horn:10,refusal:16,escape:22,impound:35,unresolved:20})[code]||0;
+ return {severity:major?'major':'minor',points};
+}
 function offense(code, what, amount) {
   if (trip.mode === 'demo' || trip.ended) return;
   const scaled = trip.mode === 'master' ? Math.round(amount * 1.5) : amount;
@@ -115,15 +123,19 @@ function offense(code, what, amount) {
     code,
     what,
     at: trip.time,
-    where: namedPlace(state),
+    where: code==='red'&&what==='十字路口闯红灯'?'B 十字路口':namedPlace(state),
     x: state.x,
     s: state.s,
     amount: paid,
     deposit: depositPart,
+    nominal: scaled,
+    ...r38OffenseMeta(code,amount),
   };
   trip.infractions.push(item);
   charge(what, scaled, item.where, 'event/' + trip.infractions.length);
   showViolationAlert(code, what, paid, item.where, depositPart);
+  r35Enforcement.registerOffense(item);
+  if(item.severity==='major'&&typeof saveTrip==='function')saveTrip();
   if (ac && !recording)
     for (let k = 0; k < 2; k++) tone(650 + k * 175, 0.19, 0.19, ac.currentTime + 0.23 * k);
 }
@@ -300,12 +312,14 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
       (moving?'交通检查记录':isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
       '</strong></div>';
   }
+  if(gridEl&&typeof r38EndingSummary==='function')gridEl.insertAdjacentHTML('afterbegin',r38EndingSummary(trip));
   mod.hidden = false;
 }
 function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = '', customDesc = '', isWanted = false) {
   const f = trip.flags;
   f.impounded = true;
-  const baseFee = PRICES.penalties.impound || 6000;
+  const x=f.r38Pursuit||{};
+  const baseFee = (PRICES.penalties.impound || 6000)+(isWanted?Math.min(8000,1000*((x.escapes||0)+(x.refusals||0))):0);
   const scaled = trip.mode === 'master' ? Math.round(baseFee * 1.5) : baseFee;
   const paid = unlimited() ? 0 : min(scaled, trip.amount);
   const depPart = unlimited() ? 0 : max(0, scaled - paid);
@@ -318,6 +332,8 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
     s: p.s,
     amount: paid,
     deposit: depPart,
+    nominal: scaled,
+    ...r38OffenseMeta('impound',baseFee),
   });
   if (!unlimited() && scaled > 0) {
     trip.amount -= paid;
@@ -348,6 +364,7 @@ function lockInterceptedPlayer(p) {
   const f = trip.flags;
   if (f.trapped || f.impounded) return;
   f.trapped = true;
+  const x=r35Enforcement.pursuitStats();x.interceptions=(x.interceptions||0)+1;
   f.trappedSpot = namedPlace(p);
   f.trappedElapsed = 0;
   p.gas = 0;
@@ -452,6 +469,9 @@ function ruleStep(p, dt, prev) {
       if (!f.countedCurrentEvade) {
         f.countedCurrentEvade = true;
         f.escapeCount = (f.escapeCount || 0) + 1;
+        const x=r35Enforcement.pursuitStats();x.escapes=(x.escapes||0)+1;
+        offense('escape','未配合检查 · 追逐脱离',Math.min(5500,2500+(x.escapes-1)*1000));
+        r35Enforcement.updateLevel();
       }
       updateImpoundBanner(0, maxImpound, '', 'hidden');
       if (lot) {
@@ -462,7 +482,7 @@ function ruleStep(p, dt, prev) {
           if (f.wantedStopSec >= 1.4) {
             f.wantedStopSec = 0;
             f.countedCurrentEvade = false;
-            if (typeof startRePursuitFromBehind === 'function') startRePursuitFromBehind(p);
+            if (typeof startRePursuitFromBehind === 'function'){startRePursuitFromBehind(p);const x=r35Enforcement.pursuitStats();x.reacquisitions=(x.reacquisitions||0)+1;}
           }
         } else f.wantedStopSec = 0;
       } else if (f.wantedLot) {
@@ -471,7 +491,7 @@ function ruleStep(p, dt, prev) {
           f.wantedLot = null;
           f.wantedStopSec = 0;
           f.countedCurrentEvade = false;
-          if (typeof startRePursuitFromBehind === 'function') startRePursuitFromBehind(p);
+          if (typeof startRePursuitFromBehind === 'function'){startRePursuitFromBehind(p);const x=r35Enforcement.pursuitStats();x.reacquisitions=(x.reacquisitions||0)+1;}
           updateImpoundBanner(0, maxImpound, '', 'tail');
         }
       } else {
@@ -483,7 +503,7 @@ function ruleStep(p, dt, prev) {
           if (f.wantedStopSec >= 1.1) {
             f.wantedStopSec = 0;
             f.countedCurrentEvade = false;
-            if (typeof startRePursuitFromBehind === 'function') startRePursuitFromBehind(p);
+            if (typeof startRePursuitFromBehind === 'function'){startRePursuitFromBehind(p);const x=r35Enforcement.pursuitStats();x.reacquisitions=(x.reacquisitions||0)+1;}
             updateImpoundBanner(0, maxImpound, '', 'tail');
           }
         } else {
@@ -546,6 +566,8 @@ function ruleStep(p, dt, prev) {
       f.enforceElapsed = 0;
       f.parking = 0;
       f.wanted = true;
+      const x=r35Enforcement.pursuitStats();x.cases=(x.cases||0)+1;x.refusals=(x.refusals||0)+1;
+      offense('refusal','未配合停车检查',1500);r35Enforcement.updateLevel();
       f.escapeCount = 0;
       f.countedCurrentEvade = false;
       f.wantedStopSec = 0;

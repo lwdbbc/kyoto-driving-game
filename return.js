@@ -163,36 +163,60 @@ function logStep(p, dt) {
     // R27: completing the loop never forces a restart.
   }
 }
+// R38: derive the journey settlement directly from immutable violation
+// rows. Legacy rows keep their original amounts and point schedule;
+// free-tour mode retains the records without an invented deduction.
+const R38_TRAFFIC_TYPES={
+ red:['闯红灯',20,true], wrong:['逆向行驶',15,true],
+ fast:['超速',8,false], refusal:['拒绝停车检查',16,true],
+ escape:['摆脱追逐',22,true], impound:['严重违规停驶',35,true], unresolved:['未完成交通检查',20,true],
+ hit:['碰撞维修',12,false], priority:['未礼让行人',20,false],
+ pedestrianHit:['碰擦行人',25,true], cyclistHit:['碰擦自行车',22,true],
+ parking:['违规停车',10,false], crosswalk:['占压斑马线',18,false], horn:['无故鸣笛',10,false]
+};
+const r38Number=n=>Number.isFinite(Number(n))?Math.max(0,Math.round(Number(n))):0;
+function r38TrafficRow(row){
+ const known=Object.prototype.hasOwnProperty.call(R38_TRAFFIC_TYPES,row?.code)?R38_TRAFFIC_TYPES[row.code]:['其他交通记录',0,false];
+ const cash=r38Number(row?.amount),deposit=r38Number(row?.deposit);
+ const explicit=Number.isFinite(Number(row?.points))&&row?.points!=null;
+ const major=row?.severity==='major'||(row?.severity!=='minor'&&known[2]);
+ return {label:known[0],major,points:explicit?r38Number(row.points):known[1],
+  cash,deposit,nominal:Math.max(cash+deposit,r38Number(row?.nominal))};
+}
+function r38ReportStats(t){
+ const counts=Object.create(null),by=Object.create(null),rows=Array.isArray(t?.infractions)?t.infractions:[];
+ let major=0,cash=0,deposit=0,points=0,nominal=0;
+ for(const row of rows){
+  const code=typeof row?.code==='string'&&Object.prototype.hasOwnProperty.call(R38_TRAFFIC_TYPES,row.code)?row.code:'other',r=r38TrafficRow(row);
+  counts[code]=(counts[code]||0)+1;
+  const g=by[code]||(by[code]={code,label:r.label,count:0,major:0,points:0,cash:0,deposit:0,nominal:0});
+  g.count++;g.major+=r.major?1:0;g.points+=r.points;g.cash+=r.cash;g.deposit+=r.deposit;g.nominal+=r.nominal;
+  major+=r.major?1:0;cash+=r.cash;deposit+=r.deposit;points+=r.points;nominal+=r.nominal;
+ }
+ const f=t?.flags||{},u=f.r38Pursuit||{},pursuit={};
+ for(const k of ['interceptions','escapes','reacquisitions','refusals','level','clears'])pursuit[k]=r38Number(u[k]);
+ // Older saved journeys already stored escape counts independent of fines.
+ pursuit.escapes=Math.max(pursuit.escapes,r38Number(f.escapeCount),counts.escape||0);
+ pursuit.refusals=Math.max(pursuit.refusals,counts.refusal||0);
+ if(!pursuit.interceptions&&f.r35Case?.stage==='detained')pursuit.interceptions=1;
+ const complete=!!(t?.r27Laps||t?.r29?.last?.full||t?.leg===2);
+ const cleanBonus=t?.mode!=='demo'&&complete&&!rows.length&&!pursuit.refusals&&!pursuit.escapes?10:0;
+ const baseScore=Math.max(0,100-points);
+ return {total:rows.length,major,minor:rows.length-major,counts,
+  groups:Object.values(by).sort((a,b)=>b.major-a.major||b.count-a.count||a.label.localeCompare(b.label,'zh-CN')),
+  cash,deposit,totalPenalty:cash+deposit,nominal,points,pursuit,cleanBonus,baseScore,drivingScore:baseScore+cleanBonus};
+}
 function grades(t) {
   let count = activeVisitCount(t),
     initial = PRICES.start[t.mode] || 0,
-    spent = t.ledger.reduce((n, v) => n + v.amount, 0);
+    spent = t.ledger.reduce((n, v) => n + (v.amount||0), 0),
+    traffic=r38ReportStats(t);
   return {
     count,
     spent,
-    civil: Math.max(
-      0,
-      100 -
-        t.infractions.reduce(
-          (n, row) =>
-            n +
-            ({
-              red: 20,
-              parking: 10,
-              crosswalk: 18,
-              impound: 35,
-              wrong: 15,
-              priority: 20,
-              pedestrianHit: 25,
-              cyclistHit: 22,
-              horn: 10,
-              fast: 8,
-              hit: 12,
-            }[row.code] || 0),
-          0,
-        ),
-    ),
+    civil: traffic.baseScore,
     progress: Math.round((count * 100) / sights.length),
     efficiency: initial ? Math.round(((count * 1000) / Math.max(1, spent)) * 100) / 100 : null,
+    traffic
   };
 }

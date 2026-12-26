@@ -1,5 +1,5 @@
 'use strict';
-const modeNames = { standard: '标准旅行', challenge: '挑战旅行', free: '自由观光', demo: '示范驾驶' };
+const modeNames = { standard: '标准旅行', challenge: '挑战旅行', master:'拟真大师', free: '自由观光', demo: '示范驾驶' };
 let favs = [],
   saveAvailable = null;
 addSection(`<dialog id="journal" class="book"><button class="close" id="jClose">返回</button>
@@ -152,7 +152,8 @@ function reasons(t) {
   if(activeVisitCount(t)===sights.length)out.push('十景集齐');
   if (t.leg > 0) out.push('山顶倒车');
   if (t.leg === 2) out.push('往返鸭川');
-  if (t.km >= 1 && !t.infractions.length) out.push('驾驶评分');
+  if (t.km >= 1 && !t.infractions.length) out.push('安稳驾驶');
+  if(r38ReportStats(t).cleanBonus)out.push('零违规环线奖励 +10 分');
   return out.join('　·　') || '沿途正确停车并欣赏照片，即可解锁景点';
 }
 function routeSketch(c) {
@@ -200,63 +201,69 @@ function routeSketch(c) {
   ctx.arc(...map(state.x, state.s), 9, 0, 7);
   ctx.fill();
 }
+function r38Yen(n){return '¥'+r38Number(n).toLocaleString('zh-CN');}
+function r38EndingSummary(t,heading='交通记录与结算'){
+ const v=r38ReportStats(t),p=v.pursuit,free=t?.mode==='free'||t?.mode==='demo';
+ const kpis=[['累计违规',v.total+' 次'],['严重违规',v.major+' 次'],['本程交通扣款',r38Yen(v.totalPenalty)],['驾驶扣分累计',v.points+' 分']];
+ const score='驾驶评分 '+v.baseScore+' 分'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 挑战得分 '+v.drivingScore+' 分':'');
+ const money=free?'当前自由观光免扣旅费'+(v.nominal?' · 记录应扣 '+r38Yen(v.nominal):''):'余额扣除 '+r38Yen(v.cash)+' · 保证金扣除 '+r38Yen(v.deposit);
+ const detail='拒停 '+p.refusals+' · 摆脱 '+p.escapes+' · 再拦截 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合结束 '+p.clears+' · 执法等级 '+p.level;
+ const groups=v.groups.length?v.groups.map(g=>'<span class="r38-type'+(g.major?' major':'')+'">'+htmlText(g.label)+' '+g.count+' 次'+(g.major&&g.major!==g.count?'（严重 '+g.major+'）':'')+' · '+g.points+' 分'+(g.cash+g.deposit?' · '+r38Yen(g.cash+g.deposit):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>').join(''):'<span class="r38-type clean">无违规记录</span>';
+ return '<section class="r38-summary"><div class="r38-summary-head"><b>'+htmlText(heading)+'</b><span>'+htmlText(score)+'</span></div>'+
+ '<div class="r38-metrics">'+kpis.map(([k,val],i)=>'<div'+(i===1&&v.major?' class="major"':'')+'><small>'+k+'</small><strong>'+val+'</strong></div>').join('')+'</div>'+
+ '<div class="r38-cash">'+htmlText(money)+'</div><div class="r38-types">'+groups+'</div>'+
+ '<div class="r38-pursuit">'+htmlText(detail)+'</div></section>';
+}
 function reportCard() {
-  let stats = grades(trip),
-    c = canvas(1440, 1160),
+  let stats = grades(trip),traffic=stats.traffic,pp=traffic.pursuit,
+    rowCount=Math.max(1,Math.ceil(traffic.groups.length/2)),
+    cardHeight=1405+rowCount*47,
+    c = canvas(1440, cardHeight),
     q = c.getContext('2d');
-  const print = (t, x, y, size, color = '#153d35', face = 'sans-serif') => {
+  const print = (t, x, y, size, color = '#153d35', face = 'sans-serif',width=1300-x) => {
     q.font = '600 ' + size + 'px ' + face;
     q.fillStyle = color;
-    q.fillText(t, x, y);
+    q.fillText(t, x, y, Math.max(100,width));
   };
   q.fillStyle = '#f8f5ea';
-  q.fillRect(0, 0, 1440, 1160);
+  q.fillRect(0, 0, 1440, cardHeight);
   q.fillStyle = '#113c37';
   q.fillRect(0, 0, 1440, 220);
   print('京 都 兜 风    /    鸭 川 到 东 山', 68, 72, 28, '#e5cb96');
-  print(trip.ended || '京都旅行成绩单', 66, 165, 56, '#fff7e2', 'serif');
+  print(trip.ended || '京都旅行成绩单', 66, 165, 56, '#fff7e2','serif',730);
   print(
     modeNames[trip.mode] + '     ' + stampTime(trip.time) + '     ' + trip.km.toFixed(2) + ' km',
-    840,
-    157,
-    30,
-    '#fdf5d9',
+    840,157,30,'#fdf5d9','sans-serif',535
   );
   for (let [i, [key, val]] of [
     ['驾驶评分', stats.civil + ' 分'],
     ['观光进度', stats.progress + '%'],
-    ['累计消费', '¥ ' + stats.spent],
-    ['资金余额', unlimited() ? '不限' : '¥ ' + trip.amount],
+    ['累计消费', r38Yen(stats.spent)],
+    ['资金余额', unlimited() ? '不限' : r38Yen(trip.amount)],
   ].entries()) {
-    print(key, 68 + i * 330, 303, 25, '#677a6b');
-    print(val, 65 + i * 330, 372, 47);
+    print(key, 68 + i * 330, 303, 25, '#677a6b','sans-serif',300);
+    print(val, 65 + i * 330, 372, 47,'#153d35','sans-serif',310);
   }
   let map = canvas(1310, 375);
   routeSketch(map);
   q.drawImage(map, 65, 429);
-  print(
-    '解锁地点   ' +
-      stats.count +
-      ' / ' +
-      sights.length +
-      '     ·     交通记录   ' +
-      trip.infractions.length +
-      ' 次     ·     每千日元游览 ' +
-      (stats.efficiency ?? '—') +
-      ' 处',
-    68,
-    884,
-    30,
-  );
-  print('里程章     ' + reasons(trip), 68, 953, 27, '#91512c');
-  print('实际停车     ' + trip.stops.map((id) => spotBy(id).name).join(' / '), 68, 1021, 22);
-  print(
-    new Date().toLocaleDateString('zh-CN') + '     ·     游戏旅费（日元）     /     示意路线',
-    68,
-    1103,
-    22,
-    '#617c70',
-  );
+  print('解锁地点 '+stats.count+' / '+sights.length+'     ·     每千日元游览 '+(stats.efficiency ?? '—')+' 处',68,864,29);
+  q.fillStyle='#e8eee5';q.fillRect(65,900,1310,278+rowCount*47);
+  print('交通记录与结算',85,944,34,'#204238');
+  print('累计违规 '+traffic.total+' 次   ·   严重 '+traffic.major+' 次   ·   扣分 '+traffic.points+' 分',85,992,29,traffic.major?'#9a381f':'#285b49');
+  print('交通扣款合计 '+r38Yen(traffic.totalPenalty)+'   ·   余额扣除 '+r38Yen(traffic.cash)+'   ·   保证金扣除 '+r38Yen(traffic.deposit),85,1038,26);
+  print(unlimited()?'自由观光免扣 · 记录应扣 '+r38Yen(traffic.nominal):'本程交通扣款已结算；不会在行程结束时重复扣除',85,1075,23,'#69786d');
+  print('拒停 '+pp.refusals+' · 摆脱 '+pp.escapes+' · 再拦截 '+pp.reacquisitions+' · 拦截 '+pp.interceptions+' · 配合结束 '+pp.clears+' · 执法等级 '+pp.level,85,1121,26);
+  print('驾驶评分 '+traffic.baseScore+' 分'+(traffic.cleanBonus?'   ·   净程奖励 +'+traffic.cleanBonus+' 分   ·   挑战得分 '+traffic.drivingScore+' 分':''),85,1161,26,'#7d4e24');
+  if(!traffic.groups.length)print('无违规记录',85,1207,25,'#37724a');
+  traffic.groups.forEach((g,i)=>{
+    const x=85+(i%2)*642,y=1207+Math.floor(i/2)*47;
+    print(g.label+' '+g.count+' 次（严重 '+g.major+'） · '+g.points+' 分 · '+r38Yen(g.cash+g.deposit),x,y,24,g.major?'#9a381f':'#35554a','sans-serif',620);
+  });
+  const tail=1258+rowCount*47;
+  print('里程章     '+reasons(trip),68,tail,26,'#91512c','sans-serif',1300);
+  print('实际停车     '+trip.stops.map(id=>spotBy(id)?.name||id).join(' / '),68,tail+56,23,'#153d35','sans-serif',1300);
+  print(new Date().toLocaleDateString('zh-CN')+'     ·     游戏旅费（日元） / 示意路线',68,cardHeight-32,22,'#617c70');
   return c;
 }
 function journalTab(tab = 'overview') {
@@ -285,6 +292,7 @@ function journalTab(tab = 'overview') {
       ['旅行余额', unlimited() ? '不限' : '¥ ' + trip.amount.toLocaleString()],
     ];
     root.innerHTML =
+      (trip.ended?r38EndingSummary(trip,'最终交通结算'):'')+
       '<div class="figures">' +
       fields
         .map(([name, value]) => '<div><small>' + name + '</small><strong>' + value + '</strong></div>')
@@ -299,7 +307,7 @@ function journalTab(tab = 'overview') {
       (stats.efficiency == null ? '' : '　 ·　每千日元游览 ' + stats.efficiency + ' 处') +
       '</div><div class="stamps">' +
       htmlText(reasons(trip)) +
-      '</div>';
+      '</div>' + (trip.ended?'':r38EndingSummary(trip));
     el('jNote').textContent =
       trip.mode === 'challenge'
         ? trip.leg === 2
@@ -332,11 +340,11 @@ function journalTab(tab = 'overview') {
         trip.fuel.toFixed(3) +
         ' L';
   } else if (tab === 'traffic') {
-    root.innerHTML = gridRows(
-      ['行程时间', '事项', '地点', '实付'],
-      trip.infractions.map((x) => [stampTime(x.at), x.what, x.where, '¥' + x.amount]),
+    root.innerHTML = r38EndingSummary(trip,trip.ended?'最终交通结算':'累计交通违规')+gridRows(
+      ['时间', '事项', '地点', '级别', '扣分', '余额扣除', '保证金'],
+      trip.infractions.map((x) => {const r=r38TrafficRow(x);return [stampTime(x.at),x.what,x.where,r.major?'严重':'一般',r.points+' 分',r38Yen(r.cash),r38Yen(r.deposit)];}),
     );
-    el('jNote').textContent = '驾驶评分 ' + stats.civil + ' 分 · 交通记录';
+    el('jNote').textContent = '交通事件按发生顺序保留；已扣款不会在结束时重复计费。';
   } else {
     root.innerHTML = '<div class="r17-journal-progress"><b>停车打卡纪念册 '+tourR17.count()+'/'+sights.length+'</b><small> · 赏景和拍照打卡分别记录</small></div>'+albumSights
       .map((b) => {

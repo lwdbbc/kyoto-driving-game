@@ -836,6 +836,8 @@ function render(audioTime) {
     window._captureArrestSnap = false;
     try {
       window._arrestSnapshotUrl = renderer.domElement.toDataURL('image/jpeg', 0.85);
+      const snapshot=$('impoundSnapImg');
+      if(snapshot&&trip.ended&&!$('impoundModal').hidden){snapshot.src=window._arrestSnapshotUrl;snapshot.hidden=false;}
     } catch {}
   }
   syncWheelHorn();

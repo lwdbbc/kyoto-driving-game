@@ -145,6 +145,7 @@ function reset(run = false, begin = 0) {
   }
   beginJourney(state, run, begin);
   external = true;
+  r50Camera.reset();
   drag = null;
   auto = run;
   keys = {};
@@ -878,7 +879,9 @@ function render(audioTime) {
         cam.position.y = min(cam.position.y, 1.48);
     } else if (garageDepth(-p.x, p.s) < -0.25) cam.position.y = min(cam.position.y, 1.41);
     cam.lookAt(root.position.clone().add(V(-2.4 * sin(p.a), backing ? 0 : 1.08, -2.4 * cos(p.a))));
+    r50Camera.apply(p,cam,root.position,backing,lastFrameDt);
   } else {
+    r50Camera.reset();
     cam.position
       .set(0.345, 1.221 + 0.0009 * sin(p.time * 13) * min(1, abs(p.v)), 0.39)
       .applyAxisAngle(V(0, 1, 0), p.a)
@@ -1018,7 +1021,7 @@ function cameraToggle() {
   external = !external;
   yaw = pitch = 0;
   frames = 0;
-  flash(external ? '车外视角' : '车内视角', 1.7);
+  flash(external ? r50Camera.status() : '车内视角', 1.7);
 }
 function setAssist(on, silent = false) {
   assisted = !!on;

@@ -530,3 +530,8 @@ h1 {
 #reversePanel .r25-sensors [data-level="amber"] b{color:#ffdc7f}
 #reversePanel .r25-sensors [data-level="red"] b,#reversePanel[data-level="red"] #r25Warn{color:#ff9589}
 #reversePanel[data-level="amber"] #r25Warn{color:#ffdc7f}
+
+/* R50: preserve an actual phone-sized target in the main menu. */
+#panel .r50-camera-row{flex-wrap:wrap;gap:6px 10px;margin:2px 0 16px;font-weight:600;}
+#panel #r50ExteriorCamera{min-height:44px;min-width:134px;padding:6px 12px;border:1px solid #a8c8ba;border-radius:10px;background:#e7f0e9;color:#164b40;font:600 16px system-ui,sans-serif;touch-action:manipulation;}
+#panel #r50ExteriorHint{flex:1 1 160px;line-height:1.4;font-weight:400;margin-left:0;}

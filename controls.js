@@ -228,7 +228,7 @@ function showGuidance(p, nav) {
   changeText(el('sound').lastElementChild, muted ? '静音' : '声音');
   changeText(el('camera').lastElementChild, external ? '切车内' : '切车外');
   el('camera').classList.toggle('cam-ext', external);
-  el('camera').setAttribute('title', external ? '当前：车外视角 · 点击切换车内驾驶视角 (C)' : '当前：车内视角 · 点击切换车外全景视角 (C)');
+  el('camera').setAttribute('title', external ? '当前：'+r50Camera.status()+' · 点击切换车内驾驶视角 (C)' : '当前：车内视角 · 点击切换车外全景视角 (C)');
 }
 let lastSpotBarKey = '';
 function updateSpotBar(p, frame) {

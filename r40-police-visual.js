@@ -157,7 +157,8 @@ const r40PoliceVisual=(()=>{
       if(active){
         // Narrow, low-opacity perimeter only; never an animated
         // full-screen flash and no pointer handlers.
-        const red=reduced?.18:.07+.21*r,blue=reduced?.18:.07+.21*b;
+        const heat=trip.flags.r38Pursuit?.level||0,accent=heat>=5?.34:heat>=4?.29:.21;
+        const red=reduced?.18:.07+accent*r,blue=reduced?.18:.07+accent*b;
         screen.style.setProperty('--r40-r',red.toFixed(3));
         screen.style.setProperty('--r40-b',blue.toFixed(3));
       }
@@ -201,7 +202,8 @@ const r40PoliceVisual=(()=>{
     const night=typeof streetAtmosR15!=='undefined'?streetAtmosR15.brightness():0;
     // Daytime is inherently dimmer. These are local road reflections;
     // no new realtime lights, depth pass, shadow pass or screen shader.
-    const intensity=.42+.47*Math.max(0,Math.min(1,night));
+    const heat=trip.flags.r38Pursuit?.level||0;
+    const intensity=Math.min(.98,(.42+.47*Math.max(0,Math.min(1,night)))*(heat>=5?1.18:heat>=4?1.10:1));
     const visible=new Set();metrics.sources=[];metrics.groundTriangles=0;metrics.groundMeshes=0;
     for(const q of units){
       const rel=relative(p,q);if(rel.dist>108)continue;

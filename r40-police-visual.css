@@ -85,3 +85,19 @@ body.album-open #r47Contest,body:has(dialog[open]) #r47Contest{display:none!impo
 #r47Contest[data-r51-heat=severe]{border-color:#ff805f!important;background:#452928eb!important;}
 #r47Contest[data-r51-heat=severe] #r47ContestLabel{color:#ffbd96!important;}
 #r47Contest[data-r51-heat=check]{border-color:#edc87c!important;}
+
+/* R53: five visibly distinct game pursuit levels, no central road overlay. */
+.r53-heat{display:flex;align-items:center;gap:6px;min-width:0}
+#r53HeatPips{display:flex;gap:3px;flex:none}
+#r53HeatPips i{display:block;width:12px;height:7px;border-radius:2px;background:#ffffff28;transform:skewX(-12deg)}
+#r53HeatPips i.active{background:#ffe0a1}
+#r53HeatLabel{font-size:10px;line-height:1.15;white-space:nowrap;color:#f5dfb6}
+#r47Contest[data-r53-level="3"]{border-color:#ffb37f!important;background:#453326e8!important}
+#r47Contest[data-r53-level="4"]{border-color:#ff805f!important;background:#512a29eb!important}
+#r47Contest[data-r53-level="5"]{border-color:#ffa28d!important;background:#591f30ed!important}
+#r47Contest[data-r53-level="3"] #r53HeatPips i.active{background:#ffbb73}
+#r47Contest[data-r53-level="4"] #r53HeatPips i.active{background:#ff916a}
+#r47Contest[data-r53-level="5"] #r53HeatPips i.active{background:#ff667c}
+#r47Contest[data-r53-level="5"] .r47-meter i{background:linear-gradient(90deg,#e9bd57,#ee7257,#ff496f)}
+#r47ContestAction[data-ready=yes]{outline:2px solid #f8e09c;outline-offset:-2px}
+@media(max-width:740px) and (orientation:landscape){#r53HeatPips i{width:9px;height:6px}#r53HeatLabel{font-size:9px}}

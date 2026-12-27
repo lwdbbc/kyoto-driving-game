@@ -2427,3 +2427,79 @@ html.force-landscape #impoundBanner[data-r35="yes"]{top:auto;bottom:calc(var(--B
  #impoundModal[data-r35="yes"] .im-actions button{padding:6px 14px;min-height:36px}
  #impoundModal[data-r35="yes"] .im-kpi strong{font-size:13px}
 }
+
+/* R53 — game traffic judgment, separate from the pursuit warning level.
+   The same verdict is rendered in the ending modal and travel journal;
+   mobile landscape keeps the actual conclusion above the evidence/photo. */
+.r53-verdict{--r53-accent:#276b55;box-sizing:border-box;grid-column:1/-1;margin:7px 0 11px;padding:11px 13px;border:1px solid #c7d2c6;border-left:4px solid var(--r53-accent);border-radius:9px;background:#f0f4ec;color:#23463e;line-height:1.35;font-size:13px;text-align:left;overflow-wrap:anywhere;}
+.r53-verdict[data-grade="1"]{--r53-accent:#779748}
+.r53-verdict[data-grade="2"]{--r53-accent:#b98727}
+.r53-verdict[data-grade="3"]{--r53-accent:#c86635}
+.r53-verdict[data-grade="4"]{--r53-accent:#bd5146}
+.r53-verdict[data-grade="5"]{--r53-accent:#9b3049}
+.r53-verdict-top{display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.r53-verdict-top>div{flex:1;min-width:0}
+.r53-case-mark{flex:none;padding:6px 8px;border-radius:5px;background:var(--r53-accent);color:#fff;font-size:13px;font-weight:bold;white-space:nowrap}
+.r53-verdict-top small,.r53-conclusion small{display:block;font-size:11px;opacity:.85;line-height:1.3}
+.r53-verdict-top b{display:block;font-size:18px;letter-spacing:.025em;font-weight:800;line-height:1.2;margin-top:2px}
+.r53-case-seal{flex:none;padding:3px 7px;border:1.5px solid var(--r53-accent);color:var(--r53-accent);font-weight:800;font-size:15px;letter-spacing:.12em;border-radius:4px}
+.r53-conclusion{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.r53-conclusion>div{min-width:0;padding:6px 9px;background:#fff9;border:1px solid #bac9b9;border-radius:6px}
+.r53-conclusion strong{display:block;font-size:17px;color:var(--r53-accent);font-weight:800;line-height:1.22;margin:3px 0 2px}
+.r53-conclusion span{display:block;font-size:12px;white-space:normal}
+.r53-tier-strip{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 5px}
+.r53-tier-strip span{padding:2px 7px;border-radius:4px;font-weight:650;background:#dce8dc;color:#405744}
+.r53-tier-strip [data-grade="2"]{background:#f0e5cb;color:#80571d}
+.r53-tier-strip [data-grade="3"]{background:#f0ded0;color:#9a4b29}
+.r53-tier-strip [data-grade="4"]{background:#f0d6d2;color:#94392d}
+.r53-facts{border-top:1px solid #78968845;padding:6px 0 2px}
+.r53-facts summary{font-weight:700;cursor:pointer;letter-spacing:.02em}
+.r53-facts ul{display:grid;grid-template-columns:1fr 1fr;list-style:none;padding:0;margin:4px 0 3px;gap:1px 10px}
+.r53-facts li{display:flex;align-items:baseline;justify-content:space-between;min-width:0;gap:4px;padding:3px 0;border-bottom:1px solid #80948b30}
+.r53-facts li span{min-width:0}
+.r53-facts li small{font-size:10px;opacity:.85;white-space:normal}
+.r53-facts li strong{font-size:11px;white-space:nowrap}
+.r53-facts li.r53-none{grid-column:1/-1}
+.r53-factors p,.r53-verdict .r53-note{font-size:12px;line-height:1.35;margin:3px 0}
+.r53-factors b{font-size:12px;color:var(--r53-accent);margin-right:3px}
+.r53-verdict .r53-note{font-size:11px;color:inherit;opacity:.85;border-top:1px solid #78968845;padding-top:4px}
+#impoundModal .r53-verdict{--r53-accent:#7dbda1;border-color:#62766c;border-left-color:var(--r53-accent);background:#222b2e;color:#fff5e5}
+#impoundModal .r53-verdict[data-grade="1"]{--r53-accent:#a2c66a}
+#impoundModal .r53-verdict[data-grade="2"]{--r53-accent:#ffd474}
+#impoundModal .r53-verdict[data-grade="3"]{--r53-accent:#ffb176}
+#impoundModal .r53-verdict[data-grade="4"]{--r53-accent:#ff947c}
+#impoundModal .r53-verdict[data-grade="5"]{--r53-accent:#ff748f}
+#impoundModal .r53-verdict .r53-case-mark{color:#24242a}
+#impoundModal .r53-conclusion>div{background:#3e4245;border-color:#786e62}
+#impoundModal .r53-facts li{border-color:#829a9a35}
+#impoundModal .im-actions{position:sticky;bottom:0;background:#181923f5;z-index:3}
+#impoundModal{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#logContent{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+@media(max-height:480px){
+ .r53-verdict{padding:6px 9px;font-size:12px;margin:5px 0 8px}
+ .r53-verdict-top{gap:7px;margin-bottom:5px}
+ .r53-verdict-top b{font-size:16px}
+ .r53-conclusion>div{padding:4px 6px}
+ .r53-conclusion strong{font-size:16px;margin:2px 0}
+ .r53-conclusion span{font-size:11px}
+ .r53-tier-strip{margin:4px 0 3px}
+ .r53-facts{padding-top:4px}
+ .r53-facts ul{margin:3px 0 2px}
+ .r53-factors p{font-size:11px;margin:2px 0}
+ #journal .r53-verdict{margin-top:0}
+}
+@media(max-width:480px){
+ .r53-facts ul{grid-template-columns:1fr}
+ .r53-conclusion{grid-template-columns:1fr}
+}
+#impoundModal[data-r35="yes"] .im-card{overflow:visible}
+#impoundModal[data-r35="yes"] .im-actions{position:sticky;bottom:0;margin-top:8px;padding:6px 0 4px;border-top:1px solid #765b5b;z-index:5}
+.r53-scroll-hint{font-size:10px;font-weight:500;opacity:.8}
+body:has(#impoundModal:not([hidden])) #violationBanner,
+body:has(#impoundModal:not([hidden])) #impoundBanner,
+body:has(#impoundModal:not([hidden])) #r47Contest,
+body:has(#impoundModal:not([hidden])) #notice,
+body:has(#journal[open] .r53-verdict) #violationBanner,
+body:has(#journal[open] .r53-verdict) #impoundBanner,
+body:has(#journal[open] .r53-verdict) #r47Contest,
+body:has(#journal[open] .r53-verdict) #notice{display:none!important}

@@ -41,7 +41,7 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0, row
   void box.offsetWidth;
   box.classList.add('show');
   r36Hud.fine(code);
-  const major=box.dataset.severity==='major';box.dataset.r38Severity=major?'major':'minor';document.getElementById('vbBadge').textContent=major?'危险驾驶':'一般违规';
+  const major=box.dataset.severity==='major';box.dataset.r38Severity=major?'major':'minor';document.getElementById('vbBadge').textContent=typeof r53TrafficGrade==='function'&&typeof r53GradeName==='function'?r53GradeName(r53TrafficGrade(row||trip.infractions.at(-1))):(major?'危险驾驶':'一般违规');
   if (vbTimer) clearTimeout(vbTimer);
   vbTimer = setTimeout(() => {
     box.classList.remove('show');
@@ -190,6 +190,15 @@ function incident(code, speed = 0, detail={}) {
     offense('horn', '无故鸣笛', PRICES.penalties.horn);
   }
 }
+// A final decision takes priority over temporary in-drive alerts.
+function r53ClearEndingAlerts(){
+ if(vbTimer){clearTimeout(vbTimer);vbTimer=0;}
+ for(const id of ['violationBanner','impoundBanner','r47Contest']){
+  const n=document.getElementById(id);if(n){n.hidden=true;n.classList.remove('show');}
+ }
+ const notice=document.getElementById('notice');if(notice)notice.textContent='';
+ if(typeof noticeUntil!=='undefined')noticeUntil=0;
+}
 function hideImpoundUI() {
   const ban = document.getElementById('impoundBanner');
   if (ban) {ban.hidden=true;delete ban.dataset.r35;}
@@ -260,6 +269,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const ban = document.getElementById('impoundBanner');
   if (ban) ban.hidden = true;
   if (!mod) return;
+  r53ClearEndingAlerts();mod.dataset.r35='yes';
   const f = trip.flags || {};
   const moving=!!(f.r35Case?.done&&f.r35Case.stage==='detained');
   const escapeCount = max(isWanted ? 1 : 0, f.escapeCount || 0);
@@ -268,7 +278,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const fineCash = trip.infractions.reduce((sum, x) => sum + (x.code === 'impound' ? 0 : x.amount || 0), 0);
   const fineDep = trip.infractions.reduce((sum, x) => sum + (x.code === 'impound' ? 0 : x.deposit || 0), 0);
   const totalRoadFine = fineCash + fineDep;
-  const detainDays = isWanted ? min(15, 5 + max(0, escapeCount - 1) * 3 + hitCount * 2) : 0;
+  const verdict=typeof r53Verdict==='function'?r53Verdict(trip):null;
 
   const badgeEl = mod.querySelector('.im-badge');
   const headEl = mod.querySelector('h2');
@@ -280,7 +290,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const detSub = document.getElementById('impoundDetSub');
   const gridEl = document.getElementById('impoundGrid');
 
-  if (badgeEl) badgeEl.textContent = '🚔 交通检查 · 行程结算';
+  if (badgeEl) badgeEl.textContent = '🚔 交通案件 · 结案裁定';
   if (headEl) headEl.textContent = customTitle || '行程中止';
   if (stampEl) stampEl.textContent = '停车检查';
   if (camLoc) camLoc.textContent = 'CAM-04 · ' + where;
@@ -294,10 +304,10 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
     }
   }
   if (detTitle) {
-    detTitle.textContent = '车辆暂停使用';
+    detTitle.textContent = verdict?verdict.sanction:'车辆暂停使用';
   }
   if (detSub) {
-    detSub.textContent = moving?'本次行程结束，可重新出发；收藏照片保留':isWanted
+    detSub.textContent = verdict?verdict.qualified+' · 可重新出发':moving?'本次行程结束，可重新出发；收藏照片保留':isWanted
       ? '未按指示停车' +
         (escapeCount > 1 ? '（' + escapeCount + ' 次）' : '') +
         (hitCount > 0 ? ' · 途中碰撞 ' + hitCount + ' 次' : '') +
@@ -335,8 +345,12 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
       (moving?'交通检查记录':isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
       '</strong></div>';
   }
-  if(gridEl&&typeof r38EndingSummary==='function')gridEl.insertAdjacentHTML('afterbegin',r38EndingSummary(trip));
-  mod.hidden = false;
+  // Put the judgment before the incident photograph so it is immediately
+  // visible in landscape, and keep the existing itemized settlement below.
+  const priorVerdict=mod.querySelector('.r53-verdict');if(priorVerdict)priorVerdict.remove();
+  if(typeof r53VerdictPanel==='function')mod.querySelector('.im-head')?.insertAdjacentHTML('afterend',r53VerdictPanel(trip));
+  if(gridEl&&typeof r38EndingSummary==='function')gridEl.insertAdjacentHTML('afterbegin',r38EndingSummary(trip,'交通记录与结算',false));
+  mod.hidden = false;mod.scrollTop=0;
 }
 function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = '', customDesc = '', isWanted = false) {
   const f = trip.flags;

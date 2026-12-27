@@ -202,22 +202,45 @@ function routeSketch(c) {
   ctx.fill();
 }
 function r38Yen(n){return '¥'+r38Number(n).toLocaleString('zh-CN');}
-function r38EndingSummary(t,heading='交通记录与结算'){
+function r53GradeName(g){return (['0','I','II','III','IV','V'][g]||'0')+'级 '+R53_GRADES[g].short;}
+function r53VerdictPanel(t){
+ const v=r53Verdict(t),grade=v.grade,rank=r53GradeName(v.level);
+ const title=v.level===0&&!v.dispositions?'守规驾驶 · 无违法事实':v.label;
+ const terms=v.cases.map(g=>'<li><span><b>'+htmlText(g.label)+'</b> <small>'+htmlText(g.clause)+' · '+htmlText(r53GradeName(g.grade))+'</small></span><strong>'+g.count+'次／'+g.points+'分</strong></li>').join('')||'<li class="r53-none">未发现交通违规记录</li>';
+ const aggravating=v.aggravating.length?v.aggravating.join('；'):'无已记录的加重情节';
+ const mitigating=v.mitigating.length?v.mitigating.join('；'):'无已记录的从轻情节';
+ const tierRows=[1,2,3,4].map(i=>'<span data-grade="'+i+'">'+R53_GRADES[i].short+' '+v.levels[i]+'</span>').join('');
+ const disposition=v.dispositions?' · 停驶处置 '+v.dispositions+' 项':'';
+ const actual=v.actionCash+v.dispositionCash;
+ const balance=v.free?'免扣（应计 '+r38Yen(v.actionDue+v.dispositionDue)+'）':r38Yen(actual);
+ return '<section class="r53-verdict" data-grade="'+v.level+'" aria-label="游戏案件裁定">'+
+ '<div class="r53-verdict-top"><span class="r53-case-mark">'+rank+'</span><div><small>《京都兜风交通条例》 · 游戏虚构</small><b>'+htmlText(title)+'</b></div><span class="r53-case-seal">结案</span></div>'+
+ '<div class="r53-conclusion"><div><small>判罚结论</small><strong>'+htmlText(v.sanction)+'</strong><span>'+htmlText(v.qualified)+'</span></div>'+
+ '<div><small>本程实际扣款（含维修与停驶）</small><strong>'+htmlText(balance)+'</strong><span>累计记分 '+v.points+' 分 · 行为 '+v.actions+' 次'+disposition+'</span></div></div>'+
+ '<div class="r53-tier-strip" aria-label="逐项违规分布">'+tierRows+'</div>'+
+ '<details class="r53-facts" open><summary>审理依据与量刑情节 <span class="r53-scroll-hint">· 向上滑动查看完整记录</span></summary><ul>'+terms+'</ul>'+
+ '<div class="r53-factors"><p><b>加重情节</b> '+htmlText(aggravating)+'</p><p><b>从轻情节</b> '+htmlText(mitigating)+'</p></div></details>'+
+ '<p class="r53-note">'+htmlText(v.warning)+' 结案不另行扣费。</p></section>';
+}
+function r38EndingSummary(t,heading='交通记录与结算',withVerdict=true){
  const v=r38ReportStats(t),p=v.pursuit,free=t?.mode==='free'||t?.mode==='demo';
- const kpis=[['一般违规',v.minor+' 次'],['危险驾驶／严重',v.major+' 次'],['本程交通扣款',r38Yen(v.totalPenalty)],['驾驶扣分累计',v.points+' 分']];
- const score='累计 '+v.total+' 次 · 驾驶评分 '+v.baseScore+' 分'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 挑战得分 '+v.drivingScore+' 分':'');
+ const caseResult=r53Verdict(t),behaviorMajor=caseResult.levels[3]+caseResult.levels[4];
+ const kpis=[['轻微／一般',caseResult.levels[1]+caseResult.levels[2]+' 次'],['危险／严重行为',behaviorMajor+' 次'],['本程交通扣款',r38Yen(v.totalPenalty)],['驾驶扣分累计',v.points+' 分']];
+ const score='行为 '+caseResult.actions+' 次'+(caseResult.dispositions?' · 停驶处置 '+caseResult.dispositions+' 项':'')+' · 驾驶评分 '+v.baseScore+' 分'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 挑战得分 '+v.drivingScore+' 分':'');
  const money=free?'当前自由观光免扣旅费'+(v.nominal?' · 记录应扣 '+r38Yen(v.nominal):''):'余额扣除 '+r38Yen(v.cash)+' · 保证金扣除 '+r38Yen(v.deposit);
  const detail=(p.accidents?'交通事故 '+p.accidents+' · 离开现场 '+p.accidentFled+' · 配合处理 '+p.accidentCooperated+' · ':'')+(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · 对抗阶段 '+p.duels+' · 对抗成功 '+p.rallies+' · 正面拦停 '+p.frontLocks+' · 最高压力 '+Math.round(p.peakPressure)+'% · ':'')+'拒停 '+p.refusals+' · 摆脱 '+p.escapes+' · 再拦截 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合结束 '+p.clears+' · 执法等级 '+p.level;
- const groups=v.groups.length?v.groups.map(g=>'<span class="r38-type'+(g.major?' major':'')+'">'+htmlText(g.label)+' '+g.count+' 次'+(g.major&&g.major!==g.count?'（严重 '+g.major+'）':'')+' · '+g.points+' 分'+(g.cash+g.deposit?' · '+r38Yen(g.cash+g.deposit):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>').join(''):'<span class="r38-type clean">无违规记录</span>';
- return '<section class="r38-summary"><div class="r38-summary-head"><b>'+htmlText(heading)+'</b><span>'+htmlText(score)+'</span></div>'+
- '<div class="r38-metrics">'+kpis.map(([k,val],i)=>'<div'+(i===1&&v.major?' class="major"':'')+'><small>'+k+'</small><strong>'+val+'</strong></div>').join('')+'</div>'+
+ const groups=v.groups.length?v.groups.map(g=>'<span class="r38-type'+(g.major?' major':'')+'">'+htmlText(g.label)+' '+g.count+' 次'+(g.code==='impound'?'（处置结果）':g.major&&g.major!==g.count?'（严重 '+g.major+'）':'')+' · '+g.points+' 分'+(g.cash+g.deposit?' · '+r38Yen(g.cash+g.deposit):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>').join(''):'<span class="r38-type clean">无违规记录</span>';
+ return (withVerdict&&t?.ended?r53VerdictPanel(t):'')+'<section class="r38-summary"><div class="r38-summary-head"><b>'+htmlText(heading)+'</b><span>'+htmlText(score)+'</span></div>'+
+ '<div class="r38-metrics">'+kpis.map(([k,val],i)=>'<div'+(i===1&&behaviorMajor?' class="major"':'')+'><small>'+k+'</small><strong>'+val+'</strong></div>').join('')+'</div>'+
  '<div class="r38-cash">'+htmlText(money)+'</div><div class="r38-types">'+groups+'</div>'+
  '<div class="r38-pursuit">'+htmlText(detail)+'</div></section>';
 }
 function reportCard() {
   let stats = grades(trip),traffic=stats.traffic,pp=traffic.pursuit,
     rowCount=Math.max(1,Math.ceil(traffic.groups.length/2)),
-    cardHeight=1405+rowCount*47,
+    verdict=r53Verdict(trip),
+    extraVerdict=trip.ended?230:0,
+    cardHeight=1405+rowCount*47+extraVerdict,
     c = canvas(1440, cardHeight),
     q = c.getContext('2d');
   const print = (t, x, y, size, color = '#153d35', face = 'sans-serif',width=1300-x) => {
@@ -261,8 +284,15 @@ function reportCard() {
     print(g.label+' '+g.count+' 次（严重 '+g.major+'） · '+g.points+' 分 · '+r38Yen(g.cash+g.deposit),x,y,24,g.major?'#9a381f':'#35554a','sans-serif',620);
   });
   const tail=1258+rowCount*47;
-  print('里程章     '+reasons(trip),68,tail,26,'#91512c','sans-serif',1300);
-  print('实际停车     '+trip.stops.map(id=>spotBy(id)?.name||id).join(' / '),68,tail+56,23,'#153d35','sans-serif',1300);
+  if(trip.ended){
+    q.fillStyle=verdict.level>=4?'#f6ded9':'#eaf0e5';q.fillRect(65,tail-29,1310,200);
+    print('游戏案件裁定 · '+r53GradeName(verdict.level)+' · '+verdict.label,85,tail+12,31,verdict.level>=4?'#8a3428':'#35554a');
+    print(verdict.sanction+'   ·   '+verdict.qualified,85,tail+60,30,'#204238');
+    print('行为依据：'+(verdict.cases.map(g=>g.clause+' '+g.label+' '+g.count+'次').join(' / ')||'无违规'),85,tail+104,26,'#35554a');
+    print('加重：'+(verdict.aggravating.join(' / ')||'无')+'     从轻：'+(verdict.mitigating.join(' / ')||'无'),85,tail+148,25,'#69513b');
+  }
+  print('里程章     '+reasons(trip),68,tail+extraVerdict,26,'#91512c','sans-serif',1300);
+  print('实际停车     '+trip.stops.map(id=>spotBy(id)?.name||id).join(' / '),68,tail+56+extraVerdict,23,'#153d35','sans-serif',1300);
   print(new Date().toLocaleDateString('zh-CN')+'     ·     游戏旅费（日元） / 示意路线',68,cardHeight-32,22,'#617c70');
   return c;
 }
@@ -342,7 +372,7 @@ function journalTab(tab = 'overview') {
   } else if (tab === 'traffic') {
     root.innerHTML = r38EndingSummary(trip,trip.ended?'最终交通结算':'累计交通违规')+gridRows(
       ['时间', '事项', '地点', '级别', '扣分', '余额扣除', '保证金'],
-      trip.infractions.map((x) => {const r=r38TrafficRow(x);return [stampTime(x.at),x.what,x.where,r.major?'危险／严重':'一般违规',r.points+' 分',r38Yen(r.cash),r38Yen(r.deposit)];}),
+      trip.infractions.map((x) => {const r=r38TrafficRow(x);return [stampTime(x.at),x.what,x.where,x.code==='impound'?'处置结果':r53GradeName(r53TrafficGrade(x)),r.points+' 分',r38Yen(r.cash),r38Yen(r.deposit)];}),
     );
     el('jNote').textContent = '交通事件按发生顺序保留；已扣款不会在结束时重复计费。';
   } else {
@@ -384,6 +414,7 @@ function journalTab(tab = 'overview') {
 }
 function openReport() {
   if (el('journal').open) return;
+  if(trip.ended&&typeof r53ClearEndingAlerts==='function')r53ClearEndingAlerts();
   el('jName').textContent = '京 都   /   ' + modeNames[trip.mode] + '　' + stampTime(trip.time);
   el('jTitle').textContent = trip.ended || '旅行日志';
   el('endTrip').hidden = !!trip.ended || !state.go || trip.mode === 'demo';
@@ -392,6 +423,7 @@ function openReport() {
   subDialog(el('journal'));
 }
 function scheduleReport() {
+  if(trip.ended&&typeof r53ClearEndingAlerts==='function')r53ClearEndingAlerts();
   saveTrip();
   soundMix(state, true, external);
   const openWhenReady = () => {

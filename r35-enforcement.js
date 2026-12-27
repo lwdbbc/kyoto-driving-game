@@ -22,46 +22,60 @@ const r35Enforcement=(()=>{
   if(c.stopOrder){k.pressure=100;return k;}
   if(unit&&unit.dist<22&&speed>2){
    k.near+=dt;
-   const boost=phase==='block'||phase==='checkpoint'?1.42:phase==='pass'?1.3:1;
+   const boost=(phase==='block'||phase==='checkpoint'?1.42:phase==='pass'?1.3:1)*r53Tune(stats.level).pressure;
    const strength=unit.dist<10?9.5:unit.dist<16?7.5:3.8;
    k.pressure=min(100,k.pressure+dt*strength*boost*(support?1.18:1)*(c.round>1?1.18:1));
   }else{k.near=max(0,k.near-dt);k.pressure=max(0,k.pressure-dt*(unit?1.8:6));}
   k.peak=max(k.peak,k.pressure);stats.peakPressure=max(stats.peakPressure||0,k.peak);
   return k;
  }
- function contestReady(c){const k=contest(c);return c.refusalMarked&&c.roundAge>=15&&k.pressure>=99.5&&k.near>=2;}
+ function contestReady(c){const k=contest(c),t=r53Tune(pursuitStats().level);return c.refusalMarked&&c.roundAge>=t.minimum&&k.pressure>=99.5&&k.near>=2;}
  function resetContest(c){delete c.r49Front;delete c.r49FrontTried;const k=contest(c);k.pressure=0;k.near=0;k.lastPhase='';k.attempts++;c.sideDuel=0;}
+ // R53: explicit arcade challenge window. It is a timing button in
+ // the fictional game only: no new steering or real-world driving rule.
+ const R53_HEAT=['守规','一般记录','现场检查','危险追捕','增援追捕','重点拦截'];
+ const R53_TUNE=[
+  {pressure:1,minimum:18,pass:8,reinforce:99},
+  {pressure:1,minimum:18,pass:8,reinforce:99},
+  {pressure:.85,minimum:18,pass:8,reinforce:99},
+  {pressure:.92,minimum:18,pass:7,reinforce:5},
+  {pressure:1.06,minimum:15,pass:5.8,reinforce:2.8},
+  {pressure:1.18,minimum:12,pass:4.0,reinforce:1.5}];
+ const r53Tune=level=>R53_TUNE[sat(Number(level)||0,0,5)]||R53_TUNE[3];
  function rallyAvailable(c){
-  return c&&!c.done&&!c.stopOrder&&c.stage!=='search'&&c.stage!=='review'&&c.stage!=='intercept'&&
-   c.age>=5&&abs(state.v)>2&&(c.r47Rallies||0)<1&&contest(c).pressure>=52&&contest(c).pressure<=91;
+  const level=pursuitStats().level,k=c?contest(c):null;
+  return c&&!c.done&&!c.stopOrder&&c.refusalMarked&&level>=3&&c.stage!=='search'&&c.stage!=='review'&&c.stage!=='intercept'&&c.stage!=='front-lock'&&
+   c.age>=5&&abs(state.v)>2&&(c.r47Rallies||0)<2&&c.r53LastRallyRound!==c.round&&k.pressure>=52&&k.pressure<=(level>=5?81:91);
  }
  function rally(){
   const c=trip.flags.r35Case;
   if(paused||showingTour||trip.ended||trip.mode==='free'||!rallyAvailable(c))return false;
-  c.r47Rallies=(c.r47Rallies||0)+1;const x=pursuitStats();x.rallies=(x.rallies||0)+1;
-  if(!c.refusalMarked){c.refusalMarked=true;c.refusal=10;c.severe=true;x.refusals=(x.refusals||0)+1;pursuitEvent('refusal',1500,'未配合停车检查');}
-  // Abstract arcade timing bonus. No change to player speed, position or
-  // steering and no relocation of an opponent. A short contest intermission
-  // is followed by physical reacquisition using the existing cars.
-  loseContact(state,c);c.arcadeBreak=4.5;
-  flash('🚨 对抗成功 · 下一轮追逐即将开始',2.6);
+  c.r47Rallies=(c.r47Rallies||0)+1;c.r53LastRallyRound=c.round;const x=pursuitStats();x.rallies=(x.rallies||0)+1;
+  // A successful arcade action opens one brief contest intermission.
+  // The same real virtual patrol remains visible and physically re-enters.
+  loseContact(state,c);c.arcadeBreak=x.level>=5?3.4:4.5;
+  flash('🚨 对抗成功 · 警戒升级',2.4);
   contestPresentation(c);return true;
  }
  function contestPresentation(c){
   const b=document.getElementById('impoundBanner'),panel=document.getElementById('r47Contest');if(!b||!panel)return;
-  if(!c||c.done||trip.ended||trip.mode==='free'){delete b.dataset.r47;panel.hidden=true;delete panel.dataset.r51Heat;document.getElementById('r47ContestAction').hidden=true;return;}
-  panel.hidden=false;panel.dataset.r51Heat=c.severe||c.refusalMarked?'severe':'check';
+  if(!c||c.done||trip.ended||trip.mode==='free'){delete b.dataset.r47;panel.hidden=true;delete panel.dataset.r51Heat;delete panel.dataset.r53Level;document.getElementById('r47ContestAction').hidden=true;return;}
+  const x=pursuitStats(),level=sat(x.level||2,1,5);
+  panel.hidden=false;panel.dataset.r51Heat=c.severe||c.refusalMarked?'severe':'check';panel.dataset.r53Level=String(level);
   const k=contest(c),units=[impoundScene.active?impoundScene:null,support].filter(Boolean),d=units.length?Math.min(...units.map(q=>Math.hypot(q.x-state.x,q.s-state.s))):Infinity;
   const title=c.stage==='search'?'巡逻搜索':c.stage==='review'?'交通检查':c.stage==='front-lock'?'正面拦停':c.stopOrder?'拦停制动':c.stage==='checkpoint'?'前方封堵':c.stage==='pass'?'并行较量':c.stage==='block'?'拦截对抗':c.stage==='escort'?'近距离拦截':c.severe||c.refusalMarked?'危险驾驶追捕':'危险驾驶检查';
   b.dataset.r47='yes';const label=document.getElementById('r47ContestLabel'),detail=document.getElementById('r47ContestDetail'),fill=document.getElementById('r47ContestFill');
-  const a=title+' · 第'+c.round+'轮 / '+pursuitStats().level+'级',v='压力 '+Math.round(k.pressure)+'% · '+Math.round(k.moving)+'秒 · '+units.length+'辆'+(Number.isFinite(d)?' / '+Math.round(d)+'m':'');
+  const a=title+' · 第'+c.round+'轮',v='压力 '+Math.round(k.pressure)+'% · '+Math.round(k.moving)+'秒 · '+units.length+'辆'+(Number.isFinite(d)?' / '+Math.round(d)+'m':'');
   if(label.textContent!==a)label.textContent=a;if(detail.textContent!==v)detail.textContent=v;
+  const rank=document.getElementById('r53HeatLabel'),pips=document.querySelectorAll('#r53HeatPips i');
+  const heat=R53_HEAT[level]+' '+level+'/5';if(rank.textContent!==heat)rank.textContent=heat;
+  pips.forEach((el,i)=>el.classList.toggle('active',i<level));
   const w=Math.round(k.pressure)+'%';if(fill.style.width!==w)fill.style.width=w;
-  const btn=document.getElementById('r47ContestAction'),ready=rallyAvailable(c);
-  btn.hidden=!!(c.r47Rallies||c.stage==='search'||c.stage==='review'||c.stopOrder||c.age<4);
+  const btn=document.getElementById('r47ContestAction'),ready=rallyAvailable(c),left=2-(c.r47Rallies||0);
+  btn.hidden=!!(!c.refusalMarked||left<=0||c.r53LastRallyRound===c.round||['search','review','front-lock','intercept'].includes(c.stage)||c.stopOrder||c.age<4);
   btn.disabled=!ready;btn.dataset.ready=ready?'yes':'no';
-  const text=ready?'对抗时机 · 点击':'对抗时机 · 等待';
-  if(btn.textContent!==text)btn.textContent=text;
+  const msg=ready?'对抗挑战 · 点击 '+left+'/2':k.pressure>91?'对抗挑战 · 本轮已过':'对抗挑战 · 等待';
+  if(btn.textContent!==msg)btn.textContent=msg;
  }
  function clearSupport(){if(supportCar)supportCar.root.visible=false;support=null;}
  function supportPose(){return support&&support.active?{...support,root:supportCar.root}:null;}
@@ -95,7 +109,8 @@ const r35Enforcement=(()=>{
  function supportStep(p,c,g,dt,list){
   if(c.done||c.stage==='review'||c.stage==='intercept'||c.stage==='front-lock'){if(support)support.v=0;return;}
   if(!support){
-   if(!(c.refusalMarked||c.round>1||c.severe&&c.roundAge>=7)||!g)return;
+   const level=pursuitStats().level,tune=r53Tune(level);
+   if(!g||!(c.round>1||level>=3&&c.severe&&c.roundAge>=tune.reinforce))return;
    // Allocate only one extra game car. A distant reinforcement can enter
    // from another part of this road; an existing mesh is never relocated.
    const far=impoundScene.active&&Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s)>26;
@@ -191,12 +206,26 @@ const r35Enforcement=(()=>{
  }
  function majorRow(r){return r.severity? r.severity==='major': ['red','wrong','pedestrianHit','cyclistHit','refusal','escape','impound','unresolved'].includes(r.code)||r.code==='fast'&&((r.nominal??((r.amount||0)+(r.deposit||0)))>=PRICES.penalties.veryFast);}
  function updateLevel(){
-  const x=pursuitStats(),major=trip.infractions.filter(r=>majorRow(r)&&r.code!=='impound').length;
-  x.level=Math.min(5,Math.max(x.level||0,major?major+(x.escapes||0)+(x.refusals||0?1:0):0));return x;
+  const x=pursuitStats(),rows=trip.infractions.filter(r=>r.code!=='impound'),major=rows.filter(majorRow);
+  const escapes=rows.filter(r=>r.code==='escape').length,refusals=rows.filter(r=>r.code==='refusal').length,
+   fled=rows.filter(r=>r.code==='hitAndRun').length,unresolved=rows.filter(r=>r.code==='unresolved').length;
+  const base=major.filter(r=>!['escape','refusal','hitAndRun','unresolved'].includes(r.code)).length;
+  const adverse=escapes+refusals+fled+unresolved;
+  let level=rows.length?1:0;
+  if(base||adverse)level=2;
+  if(base>=2||adverse)level=3;
+  if(base>=3||adverse>=2||fled&&base>=2)level=4;
+  if(escapes>=2||adverse>=3||base>=4&&adverse)level=5;
+  // Keep the highest warning reached by this trip. Settlement uses its own
+  // evidence-based verdict, not a fabricated new offense or duplicate fine.
+  const old=x.level||0;x.level=max(old,level);
+  if(x.level>old){(x.heatHistory||(x.heatHistory=[])).push({level:x.level,at:trip.time});x.levelAt=trip.time;}
+  return x;
  }
  function registerOffense(row){
   // Only actual recorded violations create a case. A warning alone never does.
-  if(trip.mode==='free'||row.severity!=='major'||!['red','wrong','fast','hit','pedestrianHit','cyclistHit'].includes(row.code))return;
+  if(trip.mode==='free')return;updateLevel();
+  if(row.severity!=='major'||!['red','wrong','fast','hit','pedestrianHit','cyclistHit'].includes(row.code))return;
   const f=trip.flags,x=updateLevel(),active=f.r35Case&&!f.r35Case.done;
   const prior=trip.infractions.filter(r=>r!==row&&majorRow(r)&&['red','wrong','fast','hit','pedestrianHit','cyclistHit'].includes(r.code)).length;
   const severe=prior>0||row.code==='wrong'&&trip.time-(f.r35LastWrong??-999)<120||['pedestrianHit','cyclistHit'].includes(row.code);
@@ -451,7 +480,7 @@ const r35Enforcement=(()=>{
  }
  function loseContact(p,c){
   const x=pursuitStats();x.escapes=(x.escapes||0)+1;
-  c.stage='search';resetContest(c);c.searchAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.severe=true;c.reason='未配合检查 · 追逐记录累计';
+  c.stage='search';resetContest(c);c.searchAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.severe=true;c.reason=c.accident&&trip.flags.r52Crash?.phase==='fled'?'肇事后离开现场 · 追逐记录累计':'未配合检查 · 追逐记录累计';
   trip.flags.trapped=false; // retain the actual patrol; no disappearance or respawn jump
   pursuitEvent('escape',Math.min(5500,2500+(x.escapes-1)*1000),'未配合检查 · 追逐脱离');
   show('⚠ 警戒未解除','已记录脱离 '+x.escapes+' 次 · 警戒 '+x.level+'/5');
@@ -694,7 +723,8 @@ const r35Enforcement=(()=>{
    const x=pursuitStats();x.refusals=(x.refusals||0)+1;pursuitEvent('refusal',1500,'未配合停车检查');
    flash('🚨 请立即停车',2.8);
   }
-  if(c.severe&&c.stage==='tail'&&c.roundAge>=(c.round>1?2.5:6.5)&&g?.passable)c.stage='pass';
+  const tuning=r53Tune(pursuitStats().level);
+  if(c.severe&&c.stage==='tail'&&c.roundAge>=(c.round>1?min(3,tuning.pass):tuning.pass)&&g?.passable)c.stage='pass';
   // On the same actual route use longitudinal coordinate + physical lane
   // blend. At route transitions follow the real breadcrumb geometry.
   if(g&&g.key===c.policeKey&&g.dir===c.policeDir){
@@ -785,7 +815,7 @@ const r35Enforcement=(()=>{
      // The game car has physically passed the fixed checkpoint: log this
      // distinct event and let the same visible patrol re-enter pursuit.
      const st=pursuitStats();st.escapes=(st.escapes||0)+1;st.reacquisitions=(st.reacquisitions||0)+1;
-     c.stage='tail';resetContest(c);c.roundAge=0;c.round++;c.severe=true;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.reason='未配合检查 · 追逐记录累计';delete c.blockLane;delete c.passLane;
+     c.stage='tail';resetContest(c);c.roundAge=0;c.round++;c.severe=true;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.reason=c.accident&&trip.flags.r52Crash?.phase==='fled'?'肇事后离开现场 · 追逐记录累计':'未配合检查 · 追逐记录累计';delete c.blockLane;delete c.passLane;
      pursuitEvent('escape',Math.min(5500,2500+(st.escapes-1)*1000),'未配合检查 · 追逐脱离');
      flash('🚨 再次交通检查',2.8);
     }
@@ -890,5 +920,5 @@ const r35Enforcement=(()=>{
  action.addEventListener('touchstart',e=>{if(!action.disabled){e.preventDefault();e.stopPropagation();rally();}},{passive:false});
  action.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')e.stopPropagation();});
  action.addEventListener('click',e=>{e.stopPropagation();rally();});
- return {roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,settleOutstanding,supportPose,renderSupport,clearSupport,brakeDirective,parkingPursuit};
+ return {roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,renderSupport,clearSupport,brakeDirective,parkingPursuit};
 })();

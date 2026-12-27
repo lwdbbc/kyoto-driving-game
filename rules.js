@@ -420,17 +420,11 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   showImpoundEnding(where, reasonTitle, reasonDesc, scaled, customTitle, customDesc, isWanted);
 }
 function lockInterceptedPlayer(p) {
-  const f = trip.flags;
-  if (f.trapped || f.impounded) return;
-  f.trapped = true;
-  const x=r35Enforcement.pursuitStats();x.interceptions=(x.interceptions||0)+1;
-  f.trappedSpot = namedPlace(p);
-  f.trappedElapsed = 0;
-  p.gas = 0;
-  keys = {};
-  if (typeof playPoliceSiren === 'function') playPoliceSiren(2, 1);
-  flash('🚨 请停稳', 3.0);
-  updateImpoundBanner(0, 1, '', 'trapped');
+  // R55: migrate the old timed chase to the live geometry-driven game.
+  // No legacy branch may lock the player's inputs before a road capture.
+  const f=trip.flags;
+  if(f.impounded||r35Enforcement.activeChase())return;
+  r35Enforcement.parkingPursuit(p,true);
 }
 function illegalParkingInfo(p, lot) {
   if (lot || (typeof bayAt === 'function' && bayAt(p))) return null;
@@ -509,6 +503,10 @@ function ruleStep(p, dt, prev) {
    }
   }
 
+  // Saved legacy pursuit sessions also use the collision-only system.
+  if(trip.mode!=='free'&&!f.impounded&&(f.wanted||f.trapped)&&!r35Enforcement.activeChase()){
+    r35Enforcement.parkingPursuit(p,true);
+  }
   // 状态 A：已被警车物理封堵在车前（锁车截停），等待车前执法动画与取证抓拍后展示罚款与拘留画面
   if(trip.mode==='free'){
     // Free sightseeing records genuine traffic/parking incidents but never

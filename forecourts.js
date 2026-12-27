@@ -912,6 +912,9 @@ function stepOfficerAvoidingCars(spot, maxSpd, p, dt) {
 }
 function updateImpoundScene(p) {
   if (!impoundScene.active) return;
+  // Legacy pursuit poses are retired; the physics tick migrates them to
+  // R55 before any old animation can move a car or trigger a lock.
+  if(['tailing','ambush_approach','ambush_walk','ambush_enforce','evaded'].includes(impoundScene.phase)&&(trip.flags.wanted||trip.flags.trapped)&&!trip.flags.impounded)return;
   const now = performance.now() * 0.001;
   const dt = impoundScene.lastT === null ? 0.016 : sat(now - impoundScene.lastT, 0, 0.08);
   impoundScene.lastT = now;

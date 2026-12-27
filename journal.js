@@ -227,14 +227,14 @@ function r54Group(g,free=false){
 function r38EndingSummary(t,heading='驾驶表现与挑战结算',withVerdict=true){
  const v=r38ReportStats(t),p=v.pursuit,free=t?.mode==='free'||t?.mode==='demo';
  const kpis=[['驾驶表现记录',v.total+' 次'],['高风险驾驶表现',v.major+' 次'],['驾驶评分',v.baseScore+' 分'],['驾驶表现扣分',v.points+' 分']];
- const score='游戏评分，不构成违法认定'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 游戏得分 '+v.drivingScore+' 分':'');
+ const score='游戏内部评分，与现实法律无关'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 游戏得分 '+v.drivingScore+' 分':'');
  const money=free?'当前自由观光免扣旅费'+(v.nominal?' · 历史应计 '+r38Yen(v.nominal):''):'费用合计 '+r38Yen(v.totalPenalty)+' · 余额扣除 '+r38Yen(v.cash)+' · 保证金扣除 '+r38Yen(v.deposit);
  const driving=v.groups.filter(g=>g.category==='driving'),costs=v.groups.filter(g=>g.category!=='driving'&&(g.cash+g.deposit>0||g.nominal>0||g.category==='expense'||g.category==='disposition'));
- const detail=(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · ':'')+'对抗阶段 '+p.duels+' · 对抗成功 '+p.rallies+' · 正面拦停 '+p.frontLocks+' · 最高压力 '+Math.round(p.peakPressure)+'% · 未完成检查 '+p.refusals+' · 脱离追逐 '+p.escapes+' · 重新追赶 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合完成 '+p.clears+' · 追逃等级 '+p.level;
+ const detail=(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · ':'')+'对抗阶段 '+p.duels+' · 历史挑战 '+p.rallies+' · 实体围停 '+p.frontLocks+' · 最高压力 '+Math.round(p.peakPressure)+'% · 未完成检查 '+p.refusals+' · 脱离追逐 '+p.escapes+' · 重新追赶 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合完成 '+p.clears+' · 追逃等级 '+p.level;
  return (withVerdict&&t?.ended?r53VerdictPanel(t):'')+'<section class="r38-summary r54-summary"><div class="r38-summary-head"><b>'+htmlText(heading)+'</b><span>'+htmlText(score)+'</span></div>'+
  '<div class="r38-metrics">'+kpis.map(([k,val],i)=>'<div'+(i===1&&v.major?' class="major"':'')+'><small>'+k+'</small><strong>'+val+'</strong></div>').join('')+'</div>'+
  '<div class="r54-group-title">驾驶表现明细</div><div class="r38-types">'+(driving.length?driving.map(g=>r54Group(g,free)).join(''):'<span class="r38-type clean">无驾驶评分扣分</span>')+'</div>'+
- '<div class="r54-group-title">追逃挑战指标 <small>· 仅游戏进度，不计违法、不新增费用</small></div><div class="r38-pursuit">'+htmlText(detail)+'</div>'+
+ '<div class="r54-group-title">追逃挑战指标 <small>· 仅游戏挑战进度，不计驾驶扣分、不新增费用</small></div><div class="r38-pursuit">'+htmlText(detail)+'</div>'+
  '<div class="r54-group-title">车辆费用与处置 <small>· 不计驾驶扣分</small></div><div class="r38-cash">'+htmlText(money)+'</div><div class="r38-types">'+(costs.length?costs.map(g=>r54Group(g,free)).join(''):'<span class="r38-type clean">无其他费用记录</span>')+'</div>'+
  '</section>';
 }

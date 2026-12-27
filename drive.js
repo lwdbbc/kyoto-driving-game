@@ -489,7 +489,7 @@ function r45Fixtures(p,range=7){
 // Accept only a safe pose, or a genuine separation from an overlap an NPC
 // created between ticks. Side-scrapes can keep moving parallel at contact;
 // entering a vehicle body or crossing a wall is never made passable.
-function resolveScrape(p,prev,near=[]){
+function resolveScrape(p,prev,near=[],arcOnly=false){
  const dx=p.x-prev.x,ds=p.s-prev.s,len=Math.hypot(dx,ds),desired=p.a;
  const a0=prev.a,da=desired-a0;
  const before=near.map(c=>fixtureContactDepth(prev,c));
@@ -514,7 +514,7 @@ function resolveScrape(p,prev,near=[]){
  const angles=[angle,0,PI/2,...near.flatMap(c=>[c.a??0,(c.a??0)+PI/2])];
  for(let i=1;i<=12;i++)angles.push(angle+i*PI/36,angle-i*PI/36);
  let best=null,bestProgress=0;
- for(const theta of angles){
+ for(const theta of (arcOnly?[]:angles)){
   const u=sin(theta),v=cos(theta),along=dx*u+ds*v;
   if(abs(along)<len*.30||abs(along)/len<bestProgress-1e-7)continue;
   for(const turn of [1,.5,0]){
@@ -572,7 +572,7 @@ function constraints(p, prev) {
         incident('hit',abs(p.v),{cause:roadHit?'road':hit?.r?'fixture':'vehicle',actualImpact:!roadHit&&!hit?.r&&!hit?.isPolice,impactX:hit?.x,impactS:hit?.s});
         error(roadHit?'轻擦路沿，请缓行':hit?.r?'碰擦路边设施，请缓行':'碰擦车辆，请留车距');
       }
-      resolveScrape(p,prev,near);
+      resolveScrape(p,prev,near,gameContact);
     }
   }
   if (prev.s < 216.95 && p.s >= 216.95 && signalState.phase === 2 && abs(p.x) < 5) {
@@ -730,8 +730,8 @@ function step(dt) {
   if(!full&&!loopR26.branch(p))hillMeetR24.control(p,control);
   if(!full)loopR26.control(p,control,manual);
   r28Speed.govern(p,control);
-  r35Enforcement.brakeDirective(p,control);
-  if (p.hand || !p.engine || p.gear === 0 || (p.reverseOK && p.gear < 0 && assisted) || trip.flags?.trapped) {
+  // R55: police never alter pedals; contact is resolved by the same vehicle integrator.
+  if (p.hand || !p.engine || p.gear === 0 || (p.reverseOK && p.gear < 0 && assisted) || (trip.flags?.trapped&&!r35Enforcement.activeChase())) {
     control.gas = 0;
     control.brake = 1;
     p.gas = 0;
@@ -1133,7 +1133,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (state.finish || trip.ended) return;
-  if (trip.flags?.trapped) {
+  if (trip.flags?.trapped&&!r35Enforcement.activeChase()) {
     if (['KeyW', 'KeyR', 'KeyA', 'KeyD'].includes(k)) flash('请停稳', 1.8);
     return;
   }

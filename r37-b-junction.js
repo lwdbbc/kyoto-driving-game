@@ -60,7 +60,7 @@ const r37BJunction=(()=>{
      box(g,0x454e50,side*r*.7,.34,r*.69,.10,.42,.10);
      box(g,unlit(0xe7b65a),side*r*.7,.51,r*.69,.105,.09,.105);
    }
-   return g;
+   bake(g);return g;
  }
  function build(parent,a,lamps){
   const l=layouts[a.dir],pole=place(...l.pole,a.a,false),board=place(...l.board,a.a,true);
@@ -83,6 +83,7 @@ const r37BJunction=(()=>{
     box(n,steel,x,4.89,.27,.47,.09,.33);box(n,steel,0,y+.20,.28,.40,.07,.26);
     list.push(m);
   }
+  bake(n);
   lamps.push({dir:a.dir,list});
   stats.footprints.push({type:'pole',dir:a.dir,x:pole.x,s:pole.s,r:.70});
   const main=world(pole.x,pole.s,a.a,arm,0);stats.heads.push({dir:a.dir,...main,height:4.79});
@@ -95,6 +96,7 @@ const r37BJunction=(()=>{
    // Give the rear the usual unlettered grey sign face; the actual driver
    // direction reads the front and no contradictory mirrored text.
    box(g,0x849094,0,3.10,-.081,4.32,2.29,.025);
+   bake(g);
    stats.footprints.push({type:'signpole',dir:a.dir,x:board.x,s:board.s,r:.53});
    stats.boards.push({dir:a.dir,x:board.x,s:board.s,a:a.a,w:4.45,d:.65,rows:l.rows});
   }else stats.buildFailures.push('board '+a.dir);

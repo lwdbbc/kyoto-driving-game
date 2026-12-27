@@ -240,21 +240,24 @@ const r40PoliceVisual=(()=>{
     // no readPixels, canvas copy, new target, or extra gameplay camera.
     // Outside view did not render a mirror previously, so budget one
     // scene pass every 6/8/12 frames (high/standard/eco), not every frame.
-    const period=Math.max(6,cadence*2);metrics.previewCadence=period;
+    const period=Math.max(6,cadence*2)*(touchDevice&&r43Budget.active?2:1);metrics.previewCadence=period;
     layoutPreview(frame);
+    // Keep the last rear image on a B construction frame rather than
+    // compiling/rendering a second full scene during the allocation spike.
+    if(touchDevice&&r43Budget.active&&r43Budget.stats.frameJobs&&r43Budget.kind!=='exterior mirror'){preview.hidden=!previewCache;return;}
     if(!previewCache||frame%period===0){
-      const prevTarget=renderer.getRenderTarget(),v=root.visible,skyBefore=sky.position.clone(),shadow=renderer.shadowMap?.autoUpdate;
+      const prevTarget=renderer.getRenderTarget(),v=root.visible,skyBefore=sky.position.clone(),shadow=renderer.shadowMap?.autoUpdate,shadowPending=renderer.shadowMap?.needsUpdate;
       try{
         root.visible=false;
         centerMirrorCam.position.set(0,1.39,.26).applyAxisAngle(V(0,1,0),p.a).add(root.position);
         centerMirrorCam.rotation.set(-.045-incline(-p.x)*sin(p.a),p.a+PI,0,'YXZ');
         sky.position.copy(centerMirrorCam.position);
         // Reuse main-pass shadows; do not pay for a second shadow pass.
-        if(renderer.shadowMap)renderer.shadowMap.autoUpdate=false;
+        if(renderer.shadowMap){renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;}
         renderer.setRenderTarget(centerMirrorTarget);renderer.render(scene,centerMirrorCam);
         previewCache=true;metrics.previewRefreshes++;
       }catch(e){previewDisabled=true;previewCache=false;preview.hidden=true;console.warn('rear preview disabled',e);}
-      finally{renderer.setRenderTarget(prevTarget);root.visible=v;sky.position.copy(skyBefore);if(renderer.shadowMap)renderer.shadowMap.autoUpdate=shadow;}
+      finally{renderer.setRenderTarget(prevTarget);root.visible=v;sky.position.copy(skyBefore);if(renderer.shadowMap){renderer.shadowMap.autoUpdate=shadow;renderer.shadowMap.needsUpdate=shadowPending;}}
     }
     preview.hidden=!previewCache;
   }
@@ -282,5 +285,5 @@ const r40PoliceVisual=(()=>{
   // the right-wing mirror still receives one. No additional render pass.
   const preferCenter=(frame,cadence)=>Math.floor(frame/Math.max(1,cadence))%4!==3;
   const stats=()=>({...metrics,sources:metrics.sources.map(o=>({...o}))});
-  return {update,ownsBeacons,rearMirrorActive,preferCenter,refreshExterior,drawExterior,roadHeight:height,stats};
+  return {update,ownsBeacons,rearMirrorActive,exteriorPreviewActive:()=>metrics.exteriorPreview,preferCenter,refreshExterior,drawExterior,roadHeight:height,stats};
 })();

@@ -14,6 +14,21 @@ try {
 } catch {}
 // traffic.js uses high to decide whether to refresh sunlight shadows.
 let appliedQuality;
+let r43BRenderZone=false,r43BeforeRatio=null,r43ZoneRatio=null;
+const r43RatioCap=()=>qualityMode==='high'?1.45:qualityMode==='standard'?1.15:.85;
+function r43ApproachBudget(p){
+  if(!context||!touchDevice)return;
+  const distance=Math.hypot(p.x+700,p.s-270);
+  if(!r43BRenderZone&&distance<235){
+    r43BRenderZone=true;r43BeforeRatio=renderer.getPixelRatio();
+    r43ZoneRatio=min(r43BeforeRatio,r43RatioCap());
+    if(r43ZoneRatio!==r43BeforeRatio)renderer.setPixelRatio(r43ZoneRatio);
+  }else if(r43BRenderZone&&distance>265){
+    const current=renderer.getPixelRatio();r43BRenderZone=false;
+    if(current===r43ZoneRatio&&r43BeforeRatio!==null&&current!==r43BeforeRatio)renderer.setPixelRatio(min(r43BeforeRatio,qualityModes[qualityMode].ratio,devicePixelRatio));
+    r43BeforeRatio=r43ZoneRatio=null;
+  }
+}
 let high = qualityMode !== 'eco';
 let assisted = true,
   external = true,
@@ -58,7 +73,9 @@ function resize() {
     }
     appliedQuality = qualityMode;
   }
-  renderer.setPixelRatio(min(devicePixelRatio, mode.ratio));
+  const requestedRatio=min(devicePixelRatio,mode.ratio);
+  if(r43BRenderZone){r43BeforeRatio=requestedRatio;r43ZoneRatio=min(requestedRatio,r43RatioCap());}
+  renderer.setPixelRatio(r43BRenderZone?r43ZoneRatio:requestedRatio);
   renderer.setSize(sz.w, sz.h, false);
   for (const id of Object.keys(qualityModes)) {
     $(id).classList.toggle('active', id === qualityMode);
@@ -734,8 +751,16 @@ function r37ViewFov(p, outside){
  return baseFov+basic+extra;
 }
 function render(audioTime) {
+  if(r43Recovering||context?.isContextLost())return;
   let p = state;
+  r43ApproachBudget(p);r43Budget.begin(p);
   const reversing=reverseR25.prepare(p);
+  // Reserve scheduled mirror frames before lazy scene allocation.
+  // Otherwise a prolonged construction queue could starve rear visibility.
+  const mirrorCadence=qualityModes[qualityMode].mirror;
+  const r43CabinPass=touchDevice&&r43Budget.active&&!external&&(frames===0||frames%(reversing?24:mirrorCadence)===0);
+  if(r43CabinPass)r43Budget.claim('cabin mirror');
+  else if(touchDevice&&r43Budget.active&&external&&r40PoliceVisual.exteriorPreviewActive()&&frames%(Math.max(6,mirrorCadence*2)*2)===0)r43Budget.claim('exterior mirror');
   streetAtmosR15.tick(p.time,driverCam);
   waterUniforms.clock.value = p.time;
   if (typeof foliageWind !== 'undefined') foliageWind.value = p.time;
@@ -769,6 +794,7 @@ function render(audioTime) {
   occupant.visible = external;
   if (
     !external &&
+    !(touchDevice&&r43Budget.active&&r43Budget.stats.frameJobs&&r43Budget.kind!=='cabin mirror'&&!reversing) &&
     (frames === 0 || (reversing ? frames % 24 === 0 : ((abs(p.v) > 0.03 || r40RearView || frames % 23 === 0) && frames % qualityModes[qualityMode].mirror === 0)))
   ) {
     player.root.visible = false;
@@ -781,9 +807,12 @@ function render(audioTime) {
       mc.position.set(centre?0:1.062,centre?1.39:1.031,centre?.26:-.51)
         .applyAxisAngle(V(0,1,0),p.a).add(root.position);
       mc.rotation.set((centre?-.045:-.079)-incline(-p.x)*sin(p.a),p.a+PI+(centre?0:.093),0,'YXZ');
-      sky.position.copy(mc.position);renderer.setRenderTarget(rt);renderer.render(scene,mc);
+      sky.position.copy(mc.position);renderer.setRenderTarget(rt);
+      const pendingShadow=renderer.shadowMap?.needsUpdate;
+      if(renderer.shadowMap)renderer.shadowMap.needsUpdate=false;
+      try{renderer.render(scene,mc);}finally{if(renderer.shadowMap)renderer.shadowMap.needsUpdate=pendingShadow;}
     };
-    drawMirror(useCenter);if(frames===0&&mirrorAndCenter)drawMirror(!useCenter);
+    drawMirror(useCenter);if(frames===0&&mirrorAndCenter&&!(touchDevice&&r43Budget.active))drawMirror(!useCenter);
     renderer.setRenderTarget(null);
     player.root.visible = true;
   }
@@ -1253,6 +1282,34 @@ function advance(duration) {
 $('assist').onchange = () => { const on=$('assist').checked; if(r31Autopilot.enabled)r31Autopilot.takeover();setAssist(on, true); };
 $('autoDriveR31').onchange=()=>r31Autopilot.setEnabled($('autoDriveR31').checked);
 $('r31OutboundRoute').onchange=()=>r31Autopilot.setRoute($('r31OutboundRoute').value);
+// Safari may restore a lost WebGL context without reloading the page.
+// Pause physics and sounds while it is unavailable, don't open the menu or
+// drop journey records. A whole-tab OS kill cannot be recovered here.
+let r43Recovering=false,r43RecoveryNotice=null,r43AudioWasRunning=false;
+if(context){
+ screenEl.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();r43Recovering=true;
+  r43AudioWasRunning=typeof ac!=='undefined'&&ac?.state==='running';
+  if(typeof stopAllAudioNow==='function')stopAllAudioNow();
+  if(!r43RecoveryNotice){
+   r43RecoveryNotice=document.createElement('div');r43RecoveryNotice.setAttribute('role','status');
+   Object.assign(r43RecoveryNotice.style,{position:'fixed',left:'50%',top:'42%',transform:'translate(-50%,-50%)',zIndex:'1000',background:'rgba(20,30,28,.87)',color:'white',padding:'12px 18px',borderRadius:'8px',fontSize:'14px',textAlign:'center',pointerEvents:'none'});
+   document.body.appendChild(r43RecoveryNotice);
+  }
+  r43RecoveryNotice.textContent='画面暂时中断，车辆已暂停，正在恢复…';
+ });
+ screenEl.addEventListener('webglcontextrestored',()=>{
+  if(!r43Recovering)return;
+  // Recover with a smaller GPU budget for the remainder of this session.
+  // The saved preference is not overwritten, and menu remains available.
+  qualityMode=qualityMode==='high'?'standard':'eco';high=qualityMode!=='eco';
+  appliedQuality=undefined;r43Recovering=false;resize();
+  r43RecoveryNotice?.remove();r43RecoveryNotice=null;
+  if(r43AudioWasRunning&&!paused&&typeof ac!=='undefined'&&ac)ac.resume().catch(()=>{});
+  r43AudioWasRunning=false;
+  if(state){flash('画面已恢复',2);render();}
+ });
+}
 let prev = performance.now(),
   lastFrameDt = 0.016,
   slowFrames = 0;
@@ -1260,7 +1317,7 @@ function tick(t) {
   let dt = sat((t - prev) / 1000, 0, context ? 0.124 : 0.22);
   lastFrameDt = dt;
   prev = t;
-  if (document.hidden) { requestAnimationFrame(tick); return; }
+  if (document.hidden || r43Recovering || context?.isContextLost()) { requestAnimationFrame(tick); return; }
   // 手机/低配掉帧时优先降低阴影贴图分辨率与像素比，不删场景内容
   if (context && high && !paused && state?.go) {
     if (dt > 0.048) slowFrames++;

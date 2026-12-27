@@ -11,7 +11,7 @@ with sync_playwright() as pw:
  p=b.new_page(viewport={'width':852,'height':393},device_scale_factor=1,is_mobile=True,has_touch=True)
  errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(os.getenv('KYOTO_TEST_URL','http://127.0.0.1:8645/#capture'),wait_until='domcontentloaded',timeout=120000);p.wait_for_function('window.kyotoBoot?.ready&&startupR20.allowed',timeout=120000)
- p.evaluate("""()=>{reset(false);start();setAssist(false,true);Object.assign(state,{x:-700,s:270,a:PI/2,go:true,turn:true,v:0,gear:1,engine:true,hand:false,time:1,clock:1});syncModels(0);document.getElementById('standard').click();for(let i=0;i<3;i++)render()}""")
+ p.evaluate("""()=>{reset(false);start();setAssist(false,true);Object.assign(state,{x:-700,s:270,a:PI/2,go:true,turn:true,v:0,gear:1,engine:true,hand:false,time:1,clock:1});syncModels(0);document.getElementById('standard').click();for(let i=0;i<12;i++)render()}""")
  result=p.evaluate("""()=>{const j=r37BJunction.stats,sh=r37BShops.stats;let roadHits=0,samples=0,shopHits=0,overlap=(a,b)=>a.x0<b.x1&&a.x1>b.x0&&a.s0<b.s1&&a.s1>b.s0;
    for(const rect of [...j.waitAreas,...j.cornerFurniture]){for(let u=0;u<=1.00001;u+=.05)for(let v=0;v<=1.00001;v+=.05){
      const l=(u-.5)*rect.w,f=(v-.5)*rect.d,x=rect.x+l*cos(rect.a)-f*sin(rect.a),s=rect.s+l*sin(rect.a)+f*cos(rect.a);samples++;roadHits+=+roadPointClear(x,s);

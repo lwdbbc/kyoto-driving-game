@@ -47,6 +47,21 @@ if (context) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
 }
+// R43: B is the first place several independent lazy builders overlap.
+// Permit only one heavy scene-construction job per painted frame when
+// approaching this intersection. Physical signals, paths and AI never wait.
+const r43Budget=(()=>{
+ let active=false,used=false,kind=null;
+ const stats={frames:0,claimed:0,deferred:0,byKind:{},maxInFrame:0,frameJobs:0};
+ function begin(p){active=Math.hypot(p.x+700,p.s-270)<225;used=false;kind=null;stats.frameJobs=0;if(active)stats.frames++;}
+ function claim(job){
+  if(!active)return true;
+  if(used){stats.deferred++;return false;}
+  used=true;kind=job;stats.claimed++;stats.frameJobs++;stats.maxInFrame=Math.max(stats.maxInFrame,stats.frameJobs);
+  stats.byKind[job]=(stats.byKind[job]||0)+1;return true;
+ }
+ return {begin,claim,stats,get active(){return active;},get kind(){return kind;}};
+})();
 const hemi = new T.HemisphereLight(0xd9efff, 0x767a68, 1.08),
   sun = new T.DirectionalLight(0xfff1d6, 2.55),
   rimLight = new T.DirectionalLight(0x9bc8e8, 0.52);

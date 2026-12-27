@@ -351,7 +351,7 @@ const routeLife=(()=>{
     const nearby=[...zones.values()].filter(z=>active&&Math.hypot(z.x-cam.position.x,z.z-cam.position.z)<71)
       .sort((a,b)=>relevance(a.x,a.z,cam)-relevance(b.x,b.z,cam)).slice(0,pilot?2:3);
     let made=false;stats.activeShops=stats.scenic=stats.zones=0;
-    for(const z of nearby)if(mats&&(typeof routeShopR13==='undefined'||routeShopR13.state.settled)&&!z.built&&!z.failed&&!made){made=true;try{buildZone(z);}catch(e){z.failed=true;stats.errors++;console.warn('route art optional',e);}}
+    for(const z of nearby)if(mats&&(typeof routeShopR13==='undefined'||routeShopR13.state.settled)&&!z.built&&!z.failed&&!made&&r43Budget.claim('route facade')){made=true;try{buildZone(z);}catch(e){z.failed=true;stats.errors++;console.warn('route art optional',e);}}
     for(const z of zones.values())if(z.built){z.built.visible=nearby.includes(z);if(z.built.visible){stats.zones++;stats.activeShops+=z.shops.length;stats.scenic+=z.markers.length;}}
     if(typeof routeShopR13!=='undefined'){const sum=routeShopR13.summarize(nearby.filter(z=>z.built?.visible).flatMap(z=>z.shops));if(sum&&typeof sum==='object')Object.assign(stats,sum);}
     stats.stage=p.x>-15?(p.s<153?'鸭川桥':'祇园周边'):sectionName(-p.x);

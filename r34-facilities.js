@@ -302,7 +302,7 @@ const r34Facilities=(()=>{
   stats.active=0;
   for(const id of ['ninen','sannen']){
    const b=spotBy(id),dist=Math.hypot(p.x-b.x,p.s-b.s);let g=nodes.get(id);
-   if(dist<100&&!g&&!failed.has(id)){
+   if(dist<100&&!g&&!failed.has(id)&&r43Budget.claim('site facilities')){
     try{build(b);g=nodes.get(id);}catch(e){
      // Never retry partial geometry every frame. Preserve a minimal road-
      // visible P sign outside the driving apron if the plaza cannot build.

@@ -484,17 +484,22 @@ const loopR26=(()=>{
   if(typeof r31Stops!=='undefined')r31Stops.tick(p,dt,cars);
  }
  function update(p){
-  if(typeof r37BShops!=='undefined')r37BShops.update(p);
-  let near=zones.filter(z=>Math.hypot(p.x-z.mid.x,p.s-z.mid.s)<105);
-  if(startupR20.allowed){if(near.length&&!base)createBase();if(base)base.visible=near.length>0;
-   if(Math.abs(p.x+B)<115&&!base)createBase();
-   if(base&&Math.abs(p.x+B)<65&&p.s>195&&p.s<292)base.visible=true;
-   if(Math.abs(p.x+B)<115&&!hardware)createHardware();
+  let near=zones.filter(z=>Math.hypot(p.x-z.mid.x,p.s-z.mid.s)<105),bd=Math.hypot(p.x+B,p.s-270);
+  if(startupR20.allowed){
+   // Prepare road and signals before the vehicle reaches the visual range,
+   // without constructing every expensive storefront on the same frame.
+   if((near.length||bd<215)&&!base&&r43Budget.claim('loop road'))createBase();
+   if(base)base.visible=near.length>0||Math.abs(p.x+B)<65&&p.s>195&&p.s<292;
+   if(bd<190&&!hardware&&r43Budget.claim('B signals')){
+    if(typeof r37BShops!=='undefined')r37BShops.survey();
+    createHardware();
+   }
    if(hardware)hardware.visible=Math.abs(p.x+B)<145||p.x<-640;
    for(const a of lamps)for(let i=0;i<3;i++)a.list[i].color.set(i===aspect(p,a.dir)?[0x26e78c,0xffbd38,0xff3433][i]:0x29332e);
    if(hardware&&typeof r37BJunction!=='undefined'&&r37BJunction.updateCrossings)r37BJunction.updateCrossings(p,pedestrianAspect(p));
-   const pending=near.filter(z=>!nodes.has(z)).sort((a,b)=>Math.hypot(p.x-a.mid.x,p.s-a.mid.s)-Math.hypot(p.x-b.mid.x,p.s-b.mid.s))[0];if(pending)createZone(pending);
-   for(let id of ids){let b=spotBy(id);if(!lots.has(id)&&Math.hypot(p.x-b.x,p.s-b.s)<102)makeLot(b);}
+   if(typeof r37BShops!=='undefined')r37BShops.update(p);
+   const pending=near.filter(z=>!nodes.has(z)).sort((a,b)=>Math.hypot(p.x-a.mid.x,p.s-a.mid.s)-Math.hypot(p.x-b.mid.x,p.s-b.mid.s))[0];if(pending&&r43Budget.claim('loop scenery'))createZone(pending);
+   for(let id of ids){let b=spotBy(id);if(!lots.has(id)&&Math.hypot(p.x-b.x,p.s-b.s)<102&&r43Budget.claim('loop parking'))makeLot(b);}
   }
   for(let [z,g] of nodes)g.visible=near.includes(z);
   for(let [id,g] of lots){let b=spotBy(id);g.visible=Math.hypot(p.x-b.x,p.s-b.s)<107;}

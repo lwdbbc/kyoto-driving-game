@@ -1,9 +1,45 @@
 'use strict';
 // R20: single version key for direct static hosting. The release packer
 // additionally nests all static paths under an immutable release directory.
-const KYOTO_ASSET_VERSION='20261226r40';
+const KYOTO_ASSET_VERSION='20261227r43';
 const startupR20=(()=>{
-  let allowed=false,active=0,seq=0,started=false,firstReady=0;
+  const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform||navigator.userAgent));
+  const personAsset=input=>/assets\/people\/(?:policeman-in-light-blue-uniform|east-asian-(?:man|woman)-head|southeast-asian-(?:man|woman)-head)\.glb(?:[?#]|$)/.test(String(input));
+  let allowed=false,active=0,activePeople=0,seq=0,started=false,firstReady=0;
+  const textureBudget={sets:0,images:0,originalPixels:0,budgetPixels:0,errors:0,peakPeopleDecodes:0};
+  // Scale decoded textures before GPU upload: game people occupy a small
+  // fraction of the iPhone view. Keep source files, vertices, UVs, skin,
+  // material parameters and desktop texture resolution exactly unchanged.
+  function fitPerson(gltf){
+    const sources=new Map();
+    for(const scene of gltf.scenes||[gltf.scene])scene?.traverse(o=>{
+      for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){
+        for(const [prop,limit] of [['map',1024],['normalMap',768],['roughnessMap',512],['metalnessMap',512],['aoMap',512]]){
+          const tex=m[prop],src=tex?.source;if(!src?.data)continue;
+          let a=sources.get(src);if(!a){a={limit,textures:new Set()};sources.set(src,a);}
+          a.limit=Math.max(a.limit,limit);a.textures.add(tex);
+        }
+      }
+    });
+    const resized=new WeakMap();let changed=0;
+    for(const [src,a] of sources){
+      const img=src.data,w=img.width||img.naturalWidth,h=img.height||img.naturalHeight;
+      if(!w||!h||Math.max(w,h)<=a.limit)continue;
+      try{
+        const scale=a.limit/Math.max(w,h),W=Math.max(1,Math.round(w*scale)),H=Math.max(1,Math.round(h*scale));
+        let variants=resized.get(img);if(!variants){variants=new Map();resized.set(img,variants);}
+        let cv=variants.get(a.limit);if(!cv){
+          cv=document.createElement('canvas');cv.width=W;cv.height=H;
+          const ctx=cv.getContext('2d');if(!ctx)throw Error('texture canvas unavailable');
+          ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,W,H);variants.set(a.limit,cv);
+          textureBudget.images++;textureBudget.originalPixels+=w*h;textureBudget.budgetPixels+=W*H;
+        }
+        src.data=cv;for(const tex of a.textures)tex.needsUpdate=true;changed++;
+      }catch(e){textureBudget.errors++;console.warn('mobile texture budget fallback',e);}
+    }
+    if(changed)textureBudget.sets++;
+    return gltf;
+  }
   const pending=[],stats={queued:0,started:0,finished:0,active:0,peak:0,firstReadyMs:0};
   function url(input){
     if(!input||/^(blob:|data:)/i.test(input))return input;
@@ -23,16 +59,19 @@ const startupR20=(()=>{
     const max=2;
     while(active<max&&pending.length){
       pending.sort((a,b)=>a.priority-b.priority||a.seq-b.seq);
-      const j=pending.shift();active++;stats.active=active;stats.started++;stats.peak=Math.max(stats.peak,active);stats.queued=pending.length;
+      const index=pending.findIndex(j=>!j.heavy||!activePeople);
+      if(index<0)break;
+      const j=pending.splice(index,1)[0];active++;if(j.heavy){activePeople++;textureBudget.peakPeopleDecodes=Math.max(textureBudget.peakPeopleDecodes,activePeople);}
+      stats.active=active;stats.started++;stats.peak=Math.max(stats.peak,active);stats.queued=pending.length;
       Promise.resolve().then(j.load).then(j.resolve,j.reject).finally(()=>{
-        active--;stats.active=active;stats.finished++;
+        active--;if(j.heavy)activePeople--;stats.active=active;stats.finished++;
         // Give the render loop a turn between decodes, especially on iPhone.
         setTimeout(pump,25);
       });
     }
   }
   function enqueue(input,load){
-    return new Promise((resolve,reject)=>{pending.push({priority:priority(input),seq:seq++,load,resolve,reject});stats.queued=pending.length;pump();});
+    return new Promise((resolve,reject)=>{pending.push({priority:priority(input),seq:seq++,heavy:apple&&personAsset(input),load,resolve,reject});stats.queued=pending.length;pump();});
   }
   function install(){
     THREE.DefaultLoadingManager.setURLModifier(url);
@@ -41,7 +80,7 @@ const startupR20=(()=>{
     for(const klass of [THREE.GLTFLoader,THREE.TextureLoader]){
       if(!klass?.prototype?.loadAsync)continue;
       const original=klass.prototype.loadAsync;
-      klass.prototype.loadAsync=function(input,...args){return enqueue(input,()=>original.call(this,input,...args));};
+      klass.prototype.loadAsync=function(input,...args){return enqueue(input,()=>original.call(this,input,...args).then(result=>apple&&klass===THREE.GLTFLoader&&personAsset(input)?fitPerson(result):result));};
     }
   }
   function ready(){
@@ -54,5 +93,5 @@ const startupR20=(()=>{
   }
   document.addEventListener('visibilitychange',pump);
   install();
-  return {url,ready,get allowed(){return allowed;},stats};
+  return {url,ready,get allowed(){return allowed;},stats,textureBudget};
 })();

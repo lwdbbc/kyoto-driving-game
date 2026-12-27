@@ -239,7 +239,7 @@ const r28Nature=(()=>{
     if(Array.from({length:7},(_,i)=>lo+(hi-lo)*i/6).some(r28OpenHill))candidates.push(k);
    }
    const next=candidates.filter(k=>!oldNodes.has(k)).sort((a,b)=>Math.abs(d-a*36-18)-Math.abs(d-b*36-18))[0];
-   if(allow&&next!=null){
+   if(allow&&next!=null&&r43Budget.claim('countryside')){
     const g=group();g.name='r28-open-highland-'+next;
     try{sceneStrip(g,'old',next*36,Math.min(920,next*36+36));bake(g);oldNodes.set(next,g);stats.oldZones++;}
     catch(e){scene.remove(g);oldNodes.set(next,null);stats.errors++;console.warn('R28 optional highland',e);}

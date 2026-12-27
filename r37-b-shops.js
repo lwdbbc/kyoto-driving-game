@@ -16,17 +16,22 @@ const r37BShops=(()=>{
  ];
  const stats={built:0,visible:0,near:0,rejected:[],footprints:[],types:[],triangles:0,detailTriangles:0,drawMeshes:0,detailMeshes:0,bufferSamples:0,roadHits:0,pagodaHits:0,walkwayPatches:0,walkwayRejected:0};
  const groups=[],detailGroups=[];
+ let cursor=0,plazasReady=false,surveyed=false;
  let root=null,signMat=null,bannerMat=null,windowMat=null,lampMat=null,groundMat=null,lastPower=-1;
  const wood=0x624a36,dark=0x342b25,cream=0xe9d9b7,stone=0x988d7e;
  const hex=c=>'#'+c.toString(16).padStart(6,'0');
  function world(b,u,z){return {x:b.x+u*cos(b.a)+z*sin(b.a),s:b.s+u*sin(b.a)-z*cos(b.a)};}
- function safe(b){
+ function footprint(b){
   // Bounding rectangle includes every roof eave, display prop and porch,
   // plus 0.65m extra horizontal clearance from drivable road geometry.
   const r={id:b.id,u0:-b.w*.5-.95,u1:b.w*.5+.95,z0:-b.d-.95,z1:1.35};
   let corners=[world(b,r.u0,r.z0),world(b,r.u0,r.z1),world(b,r.u1,r.z0),world(b,r.u1,r.z1)];
   let x0=min(...corners.map(p=>p.x)),x1=max(...corners.map(p=>p.x)),s0=min(...corners.map(p=>p.s)),s1=max(...corners.map(p=>p.s));
-  stats.footprints.push({...r,x0,x1,s0,s1});
+  return {...r,x0,x1,s0,s1};
+ }
+ function survey(){if(surveyed)return;surveyed=true;for(const b of specs)stats.footprints.push(footprint(b));}
+ function safe(b){
+  const r=stats.footprints.find(o=>o.id===b.id),{x0,x1,s0,s1}=r;
   // Original scenic five-storey pagoda at hill d=689 has first eave
   // radius 7*.87 =6.09m. It is NOT included in the drive mask. Preserve
   // this whole historic scenery silhouette and a small extra setback.
@@ -252,28 +257,32 @@ const r37BShops=(()=>{
    [-693.7,-686.0,224.9,232.9],[-679.4,-669.9,244.6,247.65]])walkway(g,...a);
   bake(g);for(const m of g.children){m.castShadow=false;m.receiveShadow=true;stats.triangles+=(m.geometry.index?.count||0)/3;stats.drawMeshes++;}
  }
- function build(){
-  if(root||!context)return;
-  init();root=group(scene);root.name='R37 distinct B intersection shops';
-  // Pair batches by quadrant/arm; a shared atlas prevents per-store draw call
-  // explosion. The near goods layer is grouped separately, never in road.
-  for(let k=0;k<specs.length;k+=2){
-   const g=group(root),d=group(root);let count=0;
-   for(let i=k;i<k+2;i++){
-    const b=specs[i];if(!safe(b)){stats.rejected.push(b.id);continue;}
-    pavement(g,b);const p=group(g,b.x,gradeY(-b.x)+.12,-b.s,b.a),q=group(d,b.x,gradeY(-b.x)+.12,-b.s,b.a);
-    shell(p,b,i);prop(q,b,i);count++;stats.built++;stats.types.push({id:b.id,name:b.name,kind:b.kind,roof:b.roof,width:b.w,height:b.h});
-   }
-   if(!count){root.remove(g);root.remove(d);continue;}
-   bake(g);bake(d);let x=(specs[k].x+specs[k+1].x)*.5,s=(specs[k].s+specs[k+1].s)*.5;
-   for(const m of g.children){m.castShadow=false;m.receiveShadow=true;stats.triangles+=(m.geometry.index?.count||0)/3;stats.drawMeshes++;}
-   for(const m of d.children){m.castShadow=false;m.receiveShadow=true;stats.detailTriangles+=(m.geometry.index?.count||0)/3;stats.detailMeshes++;}
-   groups.push({g,x,s,count});detailGroups.push({g:d,x,s,count});
+ function buildNext(){
+  if(!context)return;
+  survey();
+  if(!root){
+   init();root=group(scene);root.name='R37 distinct B intersection shops';root.visible=false;
+   return;
   }
-  plazas();
+  if(cursor>=specs.length){if(!plazasReady){plazas();plazasReady=true;}return;}
+  // One pair per frame, with all surveyed footprints available before the
+  // signal/waiting pads are placed. Build alpha/lighting atlases separately.
+  const k=cursor;cursor+=2;
+  const g=group(root),d=group(root);let count=0;
+  for(let i=k;i<k+2;i++){
+   const b=specs[i];if(!safe(b)){stats.rejected.push(b.id);continue;}
+   pavement(g,b);const p=group(g,b.x,gradeY(-b.x)+.12,-b.s,b.a),q=group(d,b.x,gradeY(-b.x)+.12,-b.s,b.a);
+   shell(p,b,i);prop(q,b,i);count++;stats.built++;stats.types.push({id:b.id,name:b.name,kind:b.kind,roof:b.roof,width:b.w,height:b.h});
+  }
+  if(!count){root.remove(g);root.remove(d);return;}
+  bake(g);bake(d);
+  let x=(specs[k].x+specs[k+1].x)*.5,s=(specs[k].s+specs[k+1].s)*.5;
+  for(const m of g.children){m.castShadow=false;m.receiveShadow=true;stats.triangles+=(m.geometry.index?.count||0)/3;stats.drawMeshes++;}
+  for(const m of d.children){m.castShadow=false;m.receiveShadow=true;stats.detailTriangles+=(m.geometry.index?.count||0)/3;stats.detailMeshes++;}
+  groups.push({g,x,s,count});detailGroups.push({g:d,x,s,count});g.visible=d.visible=false;
  }
  function update(p){
-  if(!root){if(Math.hypot(p.x+700,p.s-270)<110)build();else return;}
+  if(Math.hypot(p.x+700,p.s-270)<210&&!plazasReady&&r43Budget.claim('B shops'))buildNext();
   if(!root)return;
   root.visible=Math.hypot(p.x+700,p.s-270)<130;stats.visible=0;stats.near=0;
   if(!root.visible)return;
@@ -283,5 +292,5 @@ const r37BShops=(()=>{
   const power=typeof streetAtmosR15!=='undefined'?streetAtmosR15.brightness():(currentAtmos==='dusk'?1:0);
   if(abs(power-lastPower)>.008){lastPower=power;signMat.emissiveIntensity=.10+.24*power;windowMat.emissiveIntensity=.11+.52*power;bannerMat.emissiveIntensity=.14+.30*power;lampMat.emissiveIntensity=.20+.85*power;}
  }
- return {update,stats,specs:()=>specs.map(b=>({...b}))};
+ return {survey,update,stats,get ready(){return plazasReady;},specs:()=>specs.map(b=>({...b}))};
 })();

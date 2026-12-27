@@ -78,11 +78,24 @@ const r35Enforcement=(()=>{
  // Progressive braking only when the real patrol is in the player's
  // immediate forward game lane. No distant lock / velocity teleport.
  function brakeDirective(p,control){
-  const c=trip.flags.r35Case;if(!c||c.done||c.stage!=='checkpoint'||!impoundScene.active||p.gear<1)return;
+  const c=trip.flags.r35Case;if(!c||c.done||!impoundScene.active||p.gear<1)return;
   const z=relative(p,impoundScene,p.a),v=abs(p.v);
-  if(z.f<=0||abs(z.l)>2.0||z.f>max(15,v*v/9+v*.50+10))return;
-  const target=sqrt(9.2*max(0,z.f-7.2));
-  if(v>target||z.f<10){control.gas=0;control.brake=max(control.brake,sat(.32+(v-target)*.30));}
+  // A visible, close game cruiser issues a local stop command even when
+  // the original front checkpoint cannot be reached on a narrow curve.
+  // Apply to the actual pedal inputs, not velocity; hold under full throttle.
+  if(c.stage==='escort'){
+   if(Math.hypot(z.f,z.l)<19){control.gas=0;p.gas=0;control.brake=1;}
+   return;
+  }
+  // During an active pass/block, a genuinely adjacent patrol can begin the
+  // game stop while it moves ahead. This prevents full throttle outrunning
+  // the block before it can occupy the forward lane.
+  if((c.stage==='pass'||c.stage==='block')&&z.f>-5&&z.f<18&&abs(z.l)>2.05&&abs(z.l)<5.4){
+   control.gas=0;p.gas=0;control.brake=max(control.brake,.62);
+  }
+  if(c.stage!=='checkpoint'||z.f<=0||abs(z.l)>2.8||z.f>max(22,v*v/9+v*.65+12))return;
+  const target=sqrt(7.3*max(0,z.f-8.0));
+  if(v>target||z.f<12){control.gas=0;p.gas=0;control.brake=max(control.brake,sat(.42+(v-target)*.42));}
  }
 
  function resetTransient(p){if(owner!==p){owner=p;candidate=null;pass=null;trail=[];lastTrail=null;clearSupport();}}
@@ -461,7 +474,7 @@ const r35Enforcement=(()=>{
    // former first-wave speed handicap. Map-aware speed / safe clearances.
    const bend=g.passable?abs(angleDiff(pose(g,c.policeM+15).a,pose(g,c.policeM-15).a)):1;
    const agile=g.passable&&bend<.20;
-   const cap=agile?(c.round>1?28:23.6):15.3;
+   const cap=agile?(c.round>1?31:29):max(17,min(27,speed+5));
    const boost=agile?max(0,cap-15.3):0;
    const stopGap=speed>9?speed*speed/13+speed*.38+7:10;
    const blockGap=max(20,stopGap+6);
@@ -479,10 +492,17 @@ const r35Enforcement=(()=>{
    }
    if(c.stage==='tail'){const slight=agile&&gap>7.2&&gap<17&&opposingClear(p,list,g.a,28)?(g.wrong?.12:.13+.09*sin(c.roundAge*1.7)):0;c.lane=toward(c.lane,slight,dt*.42);}
    if(c.stage==='checkpoint'){desired=0;/* parked cruiser never slides sideways with the player */}
+   if(c.stage==='escort'){
+    // The in-game escort travels alongside the player at a matching pace;
+    // if adjacent space is occupied, the actual cruiser retains its gap.
+    const side=c.escortLane??(c.escortLane=closestLane(g,p).lane>=.5?0:1);
+    if(g.passable&&opposingClear(p,list,g.a,25))c.lane=toward(c.lane,side,dt*.45);
+    desired=min(cap,max(0,speed+(gap-6.5)*.8));
+   }
    // A player who already stopped should not be left stranded for a front
    // blocking manoeuvre. Bring the cruiser slowly into actual review range.
    // Never warp it or apply a remote capture.
-   if(stopped&&c.stop>.65){
+   if(stopped&&c.stop>.65&&c.stage!=='escort'){
     if(gap>0){c.stage='tail';c.lane=toward(c.lane,0,dt*.4);desired=max(0,min(5,(gap-7)*.7));}
     else{c.stage='checkpoint';desired=max(-3,min(0,(gap+7)*.55));}
    }
@@ -518,7 +538,7 @@ const r35Enforcement=(()=>{
     const z=relative(p,impoundScene,g.a);
     // Only a nearby actual stopped car can be held for review. The game
     // never captures a vehicle at speed from a distant front position.
-    if(z.f>0&&z.f<12&&abs(z.l)<2.1&&speed<.8){c.stage='intercept';fSafeHold(p);}
+    if(z.f>0&&z.f<15&&abs(z.l)<2.8&&speed<.8){c.stage='intercept';fSafeHold(p);}
     else if(z.f<-7){
      // The game car has physically passed the fixed checkpoint: log this
      // distinct event and let the same visible patrol re-enter pursuit.
@@ -536,12 +556,23 @@ const r35Enforcement=(()=>{
   }
   supportStep(p,c,g,dt,cars(p));
   const dist=Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s),x=pursuitStats();
+  // Prefer the original physical forward block, but do not allow an
+  // endless tail chase when traffic, bends or short roads prevent it.
+  // This stop request needs an actual close cruiser, never a distant timer.
+  if(c.severe&&c.stage!=='checkpoint'&&c.stage!=='intercept'&&c.stage!=='escort'&&c.roundAge>=20&&dist<12&&speed>2){
+   c.stage='escort';c.escortAge=0;delete c.escortLane;flash('🚨 警车已靠近 · 请停车',2.6);
+  }
+  if(c.stage==='escort'){
+   c.escortAge=(c.escortAge||0)+dt;
+   if(dist>19){c.stage='tail';c.escortAge=0;}
+   else if(speed<.8&&dist<13){c.stage='intercept';fSafeHold(p);}
+  }
   if(c.stage==='intercept'){fSafeHold(p);show('🚨 请停稳','请等待交警');if(stopped)beginReview(p,c);}
   else if(c.stop>=1.3&&dist<9.5)beginReview(p,c);
   else{
    c.lost=dist>62&&speed>3.0?(c.lost||0)+dt:0;
    if(c.lost>=2.0){loseContact(p,c);return true;}
-   const title=c.stage==='checkpoint'?'🚨 前方警车拦截':c.stage==='pass'||c.stage==='block'?'🚨 警车正在拦截':c.round>1?'🚨 再次交通检查':'🚨 警车追踪';
+   const title=c.stage==='checkpoint'?'🚨 前方警车拦截':c.stage==='pass'||c.stage==='block'||c.stage==='escort'?'🚨 警车正在拦截':c.round>1?'🚨 再次交通检查':'🚨 警车追踪';
    show(title,'警戒 '+x.level+'/5 · 第 '+c.round+' 轮 · '+(support?'增援已到 · ':'')+'请停车配合');
   }
   return true;

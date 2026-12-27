@@ -235,7 +235,7 @@ const r28Landmarks=(()=>{
     const ids=['hachiman','peak'];
     const dist=id=>{const b=spotBy(id);return Math.hypot(p.x-b.x,p.s-b.s);};
     const next=ids.filter(id=>!nodes.has(id)&&dist(id)<(id==='peak'?155:130)).sort((a,b)=>dist(a)-dist(b))[0];
-    if(next)build(next);
+    if(next&&r43Budget.claim('landmark'))build(next);
     stats.visible=0;
     for(const [id,g] of nodes)if(g){
       const show=dist(id)<(id==='peak'?155:130)&&!(typeof loopR26!=='undefined'&&loopR26.branch(p)&&abs(p.s-centerS(-p.x))>18);

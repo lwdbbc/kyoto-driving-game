@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     info=p.evaluate("""([pt,mood])=>{
       applyAtmosphere(mood,false);let [x,s,a]=pt;if(s==null){s=lineS(-x);a=bearing(-x)}
       Object.assign(state,{x,s,a,v:0,time:25,go:true,turn:true,r26Active:false,r27NorthTurn:false,r27Return:false,r26Complete:false});
-      positionCar(player,x,s,a);for(let i=0;i<6;i++)render();
+      positionCar(player,x,s,a);for(let i=0;i<12;i++)render();
       return {x,s,a,road:roadPointClear(x,s),gl:!!context,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,mode:currentAtmos,shops:typeof r37BShops==='undefined'?null:r37BShops.stats}
     }""",[pt,mood])
     p.screenshot(path=str(out/f'{build}-{name}-{mood}.png'),timeout=120000)

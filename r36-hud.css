@@ -281,3 +281,9 @@ html.force-landscape #meter[data-r39-telemetry=yes] .r39-revs{grid-column:2;grid
 #meter .r44-pedals i{flex:1;border-radius:1px;min-width:0;background:linear-gradient(90deg,var(--pedal) var(--p),#c5d8d42b var(--p))}
 #meter .r44-pedals .gas{--pedal:#63e1b5}
 #meter .r44-pedals .brake{--pedal:#ff7865}
+
+/* R48: shared compact telemetry, measured game load. No new driving input. */
+#meter .r39-revs .r48-load{font-size:9px;line-height:1.05;white-space:nowrap;color:#b8ded4}
+#meter .r39-revs .r48-load.mid{color:#ffcf83}
+#meter .r39-revs .r48-load.hot{color:#ff9b88}
+#meter .r39-revs{gap:2px}

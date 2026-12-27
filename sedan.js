@@ -443,7 +443,8 @@ function playerVisualPoseR37(car,p,dt){
     q.lastV=speed;
     const direction=abs(speed)>.16?Math.sign(speed):(p.gear<0?-1:1);
     const pedal=(sat(p.gas||0)-1.16*sat(p.brake||0)*min(1,abs(speed)/.9))*direction;
-    const lateral=speed*speed*curvature;
+    const predicted=speed*speed*curvature,manual=typeof r48Grip!=='undefined'&&r48Grip.stats.active&&abs(speed)>7;
+    const lateral=manual?mix(predicted,r48Grip.stats.lat,.60):predicted;
     // Less displacement in the cockpit preserves the fixed interior view
     // while the exterior makes acceleration/braking/turn load readable.
     const view=(typeof external!=='undefined'&&!external) ? .52 : 1;
@@ -454,7 +455,7 @@ function playerVisualPoseR37(car,p,dt){
     // full pitch + roll to pull a fitted fender into a grounded tire.
     const amount=1.52*abs(targetPitch)+.87*abs(targetRoll)+abs(targetHeave);
     if(amount>.043){const k=.043/amount;targetPitch*=k;targetRoll*=k;targetHeave*=k;}
-    const damp=1-Math.exp(-step/.18);
+    const damp=1-Math.exp(-step/(manual?.125:.18));
     q.pitch=mix(q.pitch,targetPitch,damp);
     q.roll=mix(q.roll,targetRoll,damp);
     q.heave=mix(q.heave,targetHeave,damp);
@@ -809,7 +810,9 @@ function paintInstruments(v, gear, signal, meters, left) {
   // paintTravelDash. Gear and speed no longer overlap the numeric readout.
   a.fillStyle='#111d29';a.fillRect(382,34,260,304);
   a.strokeStyle='#446379';a.lineWidth=2;a.strokeRect(382,34,260,304);
-  txt(sport?'#74e9c5':'#b0c3ce',21,sport?'SPORT':'KYOTO DRIVE',512,58,700);
+  const grip=typeof r48Grip!=='undefined'&&p?r48Grip.hud(p):null;
+  txt(sport?'#74e9c5':'#b0c3ce',21,sport?(grip?.wet?'SPORT · WET':'SPORT · DRY'):'KYOTO DRIVE',512,58,700);
+  if(sport&&grip){const c=grip.load>=80?'#ff7463':grip.load>=50?'#ffbd63':'#74e9c5';a.fillStyle='#263747';a.fillRect(411,78,202,6);a.fillStyle=c;a.fillRect(411,78,202*grip.load/100,6);}
   txt('#f6fbff',106,speed,512,130,700);
   txt('#9ab7c9',23,'km/h',512,197);
   txt(shift?'#ffbd63':'#e1f2fc',43,label,512,230,700);

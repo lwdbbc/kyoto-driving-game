@@ -155,6 +155,7 @@ function reset(run = false, begin = 0) {
   $('finish').hidden = true;
   if (typeof resetImpoundScene === 'function') resetImpoundScene();
   r35Enforcement.clearSupport();
+  r48Grip.reset(state);
   if (typeof hideImpoundUI === 'function') hideImpoundUI();
   $('start').style.opacity = state.go ? 0 : 1;
   $('start').inert = state.go;
@@ -547,8 +548,8 @@ function sportManual(p,full){
   return !full&&!auto&&!assisted&&!p.entry&&!p.home&&!p.parkAssist&&!p.guided&&
     p.gear>0&&p.engine&&!p.hand&&!trip.flags?.trapped&&!inLot(p);
 }
-function sportRackLimit(v,old){
-  const speed=abs(v),sportGrip= Math.atan(2.97*6.1/max(1,speed*speed));
+function sportRackLimit(v,old,p){
+  const speed=abs(v),sportGrip= Math.atan(2.97*6.1*r48Grip.factor(p,v)/max(1,speed*speed));
   return mix(old,min(old,sportGrip),ease(sat((speed-7.5)/4.5)));
 }
 function sportAcceleration(v,gas,brake,old,p){
@@ -556,7 +557,8 @@ function sportAcceleration(v,gas,brake,old,p){
   // The more responsive automatic transmission settles near 90 km/h.
   // There is no posted-limit or hard top clamp.
   // Preserve the original parking-speed response, including touch ramp.
-  const power=gas*5.65*(1-v/32)*r39Sport.torque(p)-(.25+.002*v*v)-brake*(2.7+6.4*brake);
+  const grip=r48Grip.factor(p,v);
+  const power=gas*5.65*(1-v/32)*r39Sport.torque(p)*(1-(1-grip)*.48)-(.25+.002*v*v)-brake*(2.7+6.4*brake)*grip;
   return mix(old,power,ease(sat((v-1.6)/4.4)));
 }
 function movePlayerStep(p,prev,dt){
@@ -593,7 +595,7 @@ function step(dt) {
   loopR26.updateTraffic(p,dt);
   const full = r31Autopilot.enabled,sport=sportManual(p,full);
   const touringLimit=0.619 / (1 + 0.0132 * p.v * p.v);
-  let limit = sport?sportRackLimit(p.v,touringLimit):touringLimit,
+  let limit = sport?sportRackLimit(p.v,touringLimit,p):touringLimit,
     analog = mobileAxis(touchDrive.axis,p.v),
     manual = analog || (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),
     control = full ? r31Autopilot.control(p, dt) : auto ? pilot(dt) : { gas: +!!keys.KeyW, brake: +!!keys.KeyS, steer: manual * limit };
@@ -706,6 +708,7 @@ function step(dt) {
   }else p.steer = toward(p.steer, sat(dest, -limit, limit), rackDt * (manual ? 1.3 : 1.72));
   if(sport)p.steer=sat(p.steer,-limit,limit);
   movePlayerStep(p,prev,dt);
+  r48Grip.step(p,dt,sport);
   checkBlocked(p,prev,dt);
   checkParking(p, dt);
   journeyStep(p, dt, prev);
@@ -758,7 +761,7 @@ function updateHUD() {
     trip.visited.length,
     speedLimit(p),
     Math.round(r39Sport.rpm(p)/100), r39Sport.label(p),
-    Math.round(p.gas*10), Math.round(p.brake*10),
+    Math.round(p.gas*10), Math.round(p.brake*10), r48Grip.hud(p).load, r48Grip.hud(p).grip,
   ].join(',');
   // R44: limit CPU canvas redraw and texture upload when the dashboard is
   // not the main view and near B. Important gear/signal/parking/route changes
@@ -830,7 +833,7 @@ function render(audioTime) {
   loopR26.update(p);
   updatePatrol(p);
   r35Enforcement.renderSupport(p);
-  r40PoliceVisual.update(p,external,reversing);r41RoadFeedback.render(p);const r40RearView=r40PoliceVisual.rearMirrorActive();
+  r40PoliceVisual.update(p,external,reversing);r41RoadFeedback.render(p);r48Grip.render(p);const r40RearView=r40PoliceVisual.rearMirrorActive();
 
   player.cloak.visible = external;
   cockpit.visible = true;

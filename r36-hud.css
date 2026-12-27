@@ -274,3 +274,10 @@ html.force-landscape #meter[data-r39-telemetry=yes]{grid-template-columns:auto a
 html.force-landscape #meter[data-r39-telemetry=yes] .speed{grid-column:1;grid-row:1}
 html.force-landscape #meter[data-r39-telemetry=yes] .wallet{grid-column:1;grid-row:2}
 html.force-landscape #meter[data-r39-telemetry=yes] .r39-revs{grid-column:2;grid-row:1 / span 2;align-self:center}
+
+/* R44: the two actual pedal-pressure rails share the original compact RPM
+   cell. They never cover the road or intercept touch. */
+#meter .r44-pedals{display:flex;gap:3px;height:4px;pointer-events:none}
+#meter .r44-pedals i{flex:1;border-radius:1px;min-width:0;background:linear-gradient(90deg,var(--pedal) var(--p),#c5d8d42b var(--p))}
+#meter .r44-pedals .gas{--pedal:#63e1b5}
+#meter .r44-pedals .brake{--pedal:#ff7865}

@@ -44,6 +44,8 @@ let assisted = true,
   ai,
   lastHUD = '',
   lastDash = '';
+let r44DashTime=-Infinity,r44DashCritical='',r44DashOwner=null;
+const r44DashStats={updates:0,skipped:0};
 const trafficDriverState=()=>state;
 const trafficClock=()=>state?.time||0;
 const recording = location.hash === '#capture';
@@ -726,14 +728,23 @@ function updateHUD() {
     Math.round(r39Sport.rpm(p)/100), r39Sport.label(p),
     Math.round(p.gas*10), Math.round(p.brake*10),
   ].join(',');
-  if (sig !== lastDash) {
+  // R44: limit CPU canvas redraw and texture upload when the dashboard is
+  // not the main view and near B. Important gear/signal/parking/route changes
+  // still update in the same render; screen HUD remains fully responsive.
+  const pedalEdge=v=>v>=.995?'full':v<=.005?'off':'moving';
+  const critical=[external,p.gear,r39Sport.label(p),tick,p.hand,p.engine,p.entry,p.leaving,p.home,p.finish,nav.head,nav.key,speedLimit(p),trip.amount,trip.depositDeducted,trip.visited.length,external?'':pedalEdge(p.gas),external?'':pedalEdge(p.brake)].join('|');
+  const urgent=r44DashOwner!==p||critical!==r44DashCritical||p.time<r44DashTime;
+  const nearB=touchDevice&&r43Budget.active;
+  const interval=external?.50:nearB?.12:.068;
+  if (urgent || (sig!==lastDash&&p.time-r44DashTime>=interval-1e-6)) {
     paintInstruments(p.v, p.gear, tick, s, p.turn);
     routeDisplay(p, nav);
     paintTravelDash(p);
-    lastDash = sig;
-    $('digit').textContent = Math.round(abs(p.v) * 3.6);
-    $('gear').textContent = r39Sport.label(p);
-  }
+    lastDash = sig;r44DashTime=p.time;r44DashCritical=critical;r44DashOwner=p;r44DashStats.updates++;
+  }else if(sig!==lastDash)r44DashStats.skipped++;
+  const speedText=String(Math.round(abs(p.v)*3.6)),gearText=r39Sport.label(p);
+  if($('digit').textContent!==speedText)$('digit').textContent=speedText;
+  if($('gear').textContent!==gearText)$('gear').textContent=gearText;
   travelHUD(p, nav);
   arrivalBar(p);
   $('outside').style.display = external && p.go && trip.mode === 'demo' ? 'block' : 'none';

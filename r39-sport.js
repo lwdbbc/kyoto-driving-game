@@ -30,7 +30,8 @@ const r39Sport = (() => {
   function panel(p){
     if(!active(p)||!p.go)return '';
     let rev=rpm(p),segments=Math.max(0,Math.min(10,Math.round(rev/620)));
-    return '<div class="r39-revs" aria-label="发动机转速"><div class="r39-bars">'+Array.from({length:10},(_,i)=>'<i'+(i<segments?' class="lit"':'')+'></i>').join('')+'</div><span>'+Math.round(rev/100)*100+' RPM</span></div>';
+    const pedal=(v)=>Math.round(sat(v)*10)*10;
+    return '<div class="r39-revs" aria-label="发动机转速及踏板压力"><div class="r39-bars">'+Array.from({length:10},(_,i)=>'<i'+(i<segments?' class="lit"':'')+'></i>').join('')+'</div><span>'+Math.round(rev/100)*100+' RPM</span><div class="r44-pedals" aria-label="油门与刹车"><i class="gas" style="--p:'+pedal(p.gas)+'%"></i><i class="brake" style="--p:'+pedal(p.brake)+'%"></i></div></div>';
   }
   let prior=-1;
   function view(p){

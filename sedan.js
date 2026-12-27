@@ -742,79 +742,59 @@ buildCabin();
 function paintInstruments(v, gear, signal, meters, left) {
   const a = dashScreen.getContext('2d');
   let speed = Math.round(abs(v) * 3.6);
-  let grad = a.createLinearGradient(0, 0, 0, 384);
-  grad.addColorStop(0, '#0a1016');
-  grad.addColorStop(0.48, '#162733');
-  grad.addColorStop(1, '#080b10');
-  a.fillStyle = grad;
-  a.fillRect(0, 0, 1024, 384);
-  a.textAlign = 'center';
-  a.textBaseline = 'middle';
-  a.fillStyle='#1e323d';a.fillRect(381,43,262,294);
-  a.strokeStyle='#6f919e';a.lineWidth=2;a.strokeRect(381,43,262,294);
-  function txt(c, s, t, x, y) {
-    a.fillStyle = c;
-    a.font = s + 'px Arial,sans-serif';
-    a.fillText(t, x, y);
+  // R44: two high-contrast, real instrument scales. Draw into the existing
+  // texture only; no additional WebGL layers, shader or downloadable asset.
+  const grad=a.createLinearGradient(0,0,0,384);
+  grad.addColorStop(0,'#101923');grad.addColorStop(.5,'#080f19');grad.addColorStop(1,'#111d26');
+  a.fillStyle=grad;a.fillRect(0,0,1024,384);
+  a.textAlign='center';a.textBaseline='middle';
+  function txt(c,size,t,x,y,weight=600){
+    a.fillStyle=c;a.font=weight+' '+size+'px Arial,sans-serif';a.fillText(t,x,y);
   }
-  for (let d of [-1, 1]) {
-    let cx = 512 + d * 300,
-      cy = 195;
-    let angle = (f) => PI * (0.76 + 1.48 * f);
-    for (let r of [153, 146, 115]) {
-      a.beginPath();
-      a.arc(cx, cy, r, 0.76 * PI, 2.24 * PI);
-      a.strokeStyle = r > 146 ? '#becac8' : '#7e6649';
-      a.lineWidth = r > 146 ? 4 : 2;
-      a.stroke();
+  const p=typeof state!=='undefined'?state:null,
+    sport=p&&typeof r39Sport!=='undefined'&&r39Sport.active(p),
+    rpm=p&&typeof r39Sport!=='undefined'?r39Sport.rpm(p):800+speed*32,
+    shift=sport&&p.r39Drive.shift>0,
+    label=p&&typeof r39Sport!=='undefined'?r39Sport.label(p):gear===0?'P':gear>0?'D':'R';
+  const angle=f=>PI*(.75+1.50*f);
+  for(const side of [-1,1]){
+    const cx=512+side*300,cy=188,frac=side<0?sat(speed/160):sat(rpm/8000),
+      accent=side<0?'#58d9fb':rpm>=5600?'#ff725b':rpm>=4200?'#ffbd63':'#75e6bc';
+    a.beginPath();a.arc(cx,cy,154,0,tau);a.fillStyle='#101b27';a.fill();
+    a.strokeStyle='#536d7e';a.lineWidth=2;a.stroke();
+    a.beginPath();a.arc(cx,cy,143,angle(0),angle(1));a.strokeStyle='#253847';a.lineWidth=12;a.stroke();
+    a.beginPath();a.arc(cx,cy,143,angle(0),angle(frac));a.strokeStyle=accent;a.lineWidth=12;a.stroke();
+    if(side>0){a.beginPath();a.arc(cx,cy,155,angle(.72),angle(1));a.strokeStyle='#dc594a';a.lineWidth=5;a.stroke();}
+    for(let n=0;n<=40;n++){
+      const t=angle(n/40),major=n%5===0;
+      a.strokeStyle=major?'#edf4f8':'#7791a0';a.lineWidth=major?3:1.5;
+      a.beginPath();a.moveTo(cx+129*cos(t),cy+129*sin(t));
+      a.lineTo(cx+(major?116:122)*cos(t),cy+(major?116:122)*sin(t));a.stroke();
+      if(major)txt('#cbdce7',21,side<0?n*4:n/5,cx+101*cos(t),cy+101*sin(t));
     }
-    for (let n = 0; n <= 40; n++) {
-      let t = angle(n / 40);
-      a.strokeStyle = n % 5 ? '#7a8b8f' : '#eff5f1';
-      a.lineWidth = n % 5 ? 2 : 5;
-      a.beginPath();
-      a.moveTo(cx + 142 * cos(t), cy + 142 * sin(t));
-      a.lineTo(cx + (n % 5 ? 134 : 121) * cos(t), cy + (n % 5 ? 134 : 121) * sin(t));
-      a.stroke();
-      if (n % 5 === 0) txt('#f5f4ed', 24, d < 0 ? n * 4 : n / 5, cx + 94 * cos(t), cy + 94 * sin(t));
-    }
-    let t = angle(d < 0 ? sat(speed / 160) : typeof r39Sport!=='undefined'&&typeof state!=='undefined'&&state ? sat(r39Sport.rpm(state)/8000) : 0.089 + speed / 260);
-    // Real rev redline; retain the existing speed and gear displays.
-    if(d>0){a.beginPath();a.arc(cx,cy,149,angle(.79),angle(1));a.strokeStyle='#e86b56';a.lineWidth=9;a.stroke();}
-    // 柔光氛围弧线 + 发光指针
-    a.beginPath();
-    a.arc(cx, cy, 149, 0.76 * PI, t);
-    a.strokeStyle = d < 0 ? 'rgba(98,236,198,0.52)' : 'rgba(255,198,116,0.45)';
-    a.lineWidth = 6;
-    a.stroke();
-    a.save();
-    a.shadowColor = '#ff775a';
-    a.shadowBlur = 12;
-    a.strokeStyle = '#ff7d5e';
-    a.lineWidth = 5;
-    a.beginPath();
-    a.moveTo(cx, cy);
-    a.lineTo(cx + 130 * cos(t), cy + 130 * sin(t));
-    a.stroke();
-    a.restore();
-    a.fillStyle = '#d8dfdc';
-    a.beginPath();
-    a.arc(cx, cy, 11, 0, tau);
-    a.fill();
-    txt('#dae7e3', 19, d < 0 ? 'km/h' : '×1000', cx, cy + 70);
+    const t=angle(frac);
+    a.strokeStyle='#f8fbff';a.lineWidth=4;a.beginPath();a.moveTo(cx-17*cos(t),cy-17*sin(t));
+    a.lineTo(cx+115*cos(t),cy+115*sin(t));a.stroke();
+    a.beginPath();a.arc(cx,cy,9,0,tau);a.fillStyle=accent;a.fill();
+    txt(accent,21,side<0?'km/h':'×1000 RPM',cx,cy+75);
   }
-  txt('#fcfffc', 116, speed, 512, 130);
-  txt('#acc9d5', 28, 'km/h', 512, 207);
-  txt('#91b6bc', 24, '京都  DRIVE', 512, 265);
-  if(typeof state!=='undefined'&&state){
-    // Actual analog pedal pressure, not a scripted racing animation. Keep
-    // the original navigator, trip fuel, and speed/gear readings legible.
-    for(const [x,value,title,color] of [[142,state.gas,'THROTTLE','#5ee5ba'],[650,state.brake,'BRAKE','#fa765c']]){
-      a.fillStyle='#15242a';a.fillRect(x,351,232,10);a.fillStyle=color;a.fillRect(x,351,232*sat(value),10);
-      txt('#c6d7d6',15,title,x+116,335);
+  // Preserve the central fuel / distance / parking warning overlay from
+  // paintTravelDash. Gear and speed no longer overlap the numeric readout.
+  a.fillStyle='#111d29';a.fillRect(382,34,260,304);
+  a.strokeStyle='#446379';a.lineWidth=2;a.strokeRect(382,34,260,304);
+  txt(sport?'#74e9c5':'#b0c3ce',21,sport?'SPORT':'KYOTO DRIVE',512,58,700);
+  txt('#f6fbff',106,speed,512,130,700);
+  txt('#9ab7c9',23,'km/h',512,197);
+  txt(shift?'#ffbd63':'#e1f2fc',43,label,512,230,700);
+  if(shift)txt('#ffbd63',16,'SHIFT',610,230,700);
+  if(p){
+    // Actual pedal pressure, including police-controlled braking.
+    for(const [x,value,title,color] of [[103,p.gas,'油门 / GAS','#58dfb2'],[689,p.brake,'制动 / BRAKE','#ff7463']]){
+      a.fillStyle='#263747';a.fillRect(x,352,232,13);
+      a.fillStyle=color;a.fillRect(x,352,232*sat(value),13);
+      txt('#d4e4ed',16,title,x+116,336);
     }
   }
-  txt('#f9d79d', 40, typeof r39Sport!=='undefined'&&typeof state!=='undefined'&&state?r39Sport.label(state):gear === 0 ? 'P' : gear > 0 ? 'D' : 'R', 615, 157);
   if (signal) {
     a.save();
     a.translate(512 - signal * 80, 93);

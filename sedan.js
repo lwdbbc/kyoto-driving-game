@@ -120,15 +120,42 @@ function wheelHub(p, x, z, full) {
   ring(m, 0x151619, sign * 0.094, 0, 0, 0.293, 0.063, 0, PI / 2, 36);
   rod(m, silver, [sign * 0.105, 0, 0], [sign * 0.122, 0, 0], 0.269, 0.269, 32);
   rod(m, 0x282b30, [sign * 0.124, 0, 0], [sign * 0.127, 0, 0], 0.249, 0.249, 32);
-  // 轮毂内通风金属刹车盘与刹车卡钳细节
-  rod(m, 0x9aa0a4, [sign * 0.112, 0, 0], [sign * 0.125, 0, 0], 0.195, 0.195, 24);
-  box(m, full ? 0x8f2822 : 0x3f454a, sign * 0.121, 0.04, z < 0 ? 0.15 : -0.15, 0.03, 0.11, 0.06);
-  for (let i = 0; i < 10; i++) {
-    let b = group(m, 0);
-    b.rotation.x = (i * PI) / 5;
-    box(b, i % 2 ? 0x808585 : silver, sign * 0.131, 0.146, 0.013, 0.023, 0.21, 0.038, 0, 0.19);
+  // The player wheel gets machined paired spokes and a separate fixed
+  // caliper on the steering carrier; only rim, tyre and rotor revolve.
+  // Ordinary traffic keeps its original lightweight wheel.
+  if(full){
+    const fineRing=(c,x,r,t,n=28)=>{const g=mesh(m,new T.TorusGeometry(r,t,4,n),c,x,0,0);g.rotation.y=PI/2;return g;};
+    rod(m,0x41474b,[sign*.111,0,0],[sign*.126,0,0],.219,.219,32);
+    fineRing(silver,sign*.129,.234,.012);
+    rod(m,0xa1a7ab,[sign*.126,0,0],[sign*.132,0,0],.193,.193,32);
+    fineRing(0x5c6265,sign*.136,.162,.005);
+    fineRing(0x5c6265,sign*.136,.181,.005);
+    const caliper=group(joint);
+    caliper.name='R46 fixed brake caliper';
+    box(caliper,0x9b251c,sign*.143,.044,z<0?.164:-.164,.037,.118,.094);
+    box(caliper,0x353a3c,sign*.15,.044,z<0?.177:-.177,.017,.075,.034);
+    bake(caliper);
+    for(let i=0;i<5;i++)for(const k of [-1,1]){
+      const spoke=group(m);spoke.rotation.x=i*tau/5+k*.105;
+      // Tapered paired spoke face. Slight sweep and edge/recess give
+      // the silhouette a genuine alloy appearance without extra textures.
+      const sx=sign*.140;
+      quad(spoke,silver,[sx,.065,-.026],[sx,.247,-.019+k*.012],[sx,.247,.016+k*.012],[sx,.065,.026]);
+      rod(spoke,0x333b3d,[sx-sign*.015,.071,-.022],[sx-sign*.015,.246,-.023+k*.012],.009,.008,6);
+    }
+    fineRing(silver,sign*.146,.252,.010);
+    rod(m,0x202729,[0,0,0],[sign*.161,0,0],.076,.076,20);
+    rod(m,silver,[sign*.158,0,0],[sign*.165,0,0],.052,.052,18);
+    for(let i=0;i<5;i++){const t=i*tau/5;rod(m,silver,[sign*.155,.049*cos(t),.049*sin(t)],[sign*.165,.049*cos(t),.049*sin(t)],.0065,.0065,8);}
+  }else{
+    rod(m, 0x9aa0a4, [sign * 0.112, 0, 0], [sign * 0.125, 0, 0], 0.195, 0.195, 24);
+    box(m, 0x3f454a, sign * 0.121, 0.04, z < 0 ? 0.15 : -0.15, 0.03, 0.11, 0.06);
+    for (let i = 0; i < 10; i++) {
+      let b = group(m, 0);b.rotation.x = (i * PI) / 5;
+      box(b, i % 2 ? 0x808585 : silver, sign * 0.131, 0.146, 0.013, 0.023, 0.21, 0.038, 0, 0.19);
+    }
+    rod(m, silver, [0, 0, 0], [sign * 0.159, 0, 0], 0.081, 0.081, 18);
   }
-  rod(m, silver, [0, 0, 0], [sign * 0.159, 0, 0], 0.081, 0.081, 18);
   bake(m);
   return { joint, m, front: z < 0 };
 }

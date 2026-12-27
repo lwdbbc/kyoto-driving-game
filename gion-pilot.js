@@ -25,7 +25,7 @@ const gionPilot = (() => {
   function registerBusStop(old,x,z,ry,name){pilotBusStop={old,x,z,ry,name};}
   function buildCoach(){
     const asset=loaded.get('green-coachwork');if(!asset||coach)return;
-    const node=asset.scene.clone(true);coach=new T.Group();coach.add(node);
+    const node=asset.scene.clone(true);coach=new T.Group();coach.name='R46 fitted green coachwork';coach.add(node);const bodyMaterials=[];
     // GLB geometry was converted to original 4.94 m body length, matched
     // wheelbase, ground and orientation. The baked-in tyres have been
     // removed; real existing steering hubs stay attached to the player.
@@ -34,33 +34,21 @@ const gionPilot = (() => {
       const m=o.material;
       o.castShadow=!m.transparent;o.receiveShadow=true;
       if(m.name==='green_coachwork'){
-        m.envMapIntensity=1.18;m.envMap=environment;if('clearcoat' in m){m.clearcoat=.90;m.clearcoatRoughness=.15;}m.roughness=.70;registerEnvMat(m);
+        m.envMapIntensity=1.18;m.envMap=environment;registerEnvMat(m);bodyMaterials.push(m);
       }else if(m.name==='rear_and_side_glazing'){
         m.envMapIntensity=1.0;m.envMap=environment;m.color.setHex(0x142a31);m.opacity=1;m.transparent=false;m.depthWrite=true;m.roughness=.13;registerEnvMat(m);
       }
     });
     coachGlassR9.add(coach);
-    const lens=new T.MeshPhysicalMaterial({color:0x481017,metalness:.15,roughness:.19,clearcoat:.95,clearcoatRoughness:.08,envMapIntensity:.7});
-    const lights=[],turns=[];
-    // Distinctive original paired horizontal tail-light signature + fictional
-    // plate. New optical elements are controlled by the original brake and
-    // turn-signal materials every frame, not baked static lights.
-    for(const d of [-1,1]){
-      // Fit directly over the existing baked red lens patches, measured
-      // from the actual transformed shell UV positions. Do not duplicate
-      // rear lights lower on the bumper or add free-floating trim.
-      const k=group(coach,d*.760,.965,2.250,d*.64);
-      box(k,lens,0,0,.007,.198,.090,.014);
-      for(const y of [-.019,.019])lights.push(box(k,redLens,0,y,.020,.167,.016,.010));
-      turns.push(box(k,lampLow,d*.049,-.002,.019,.065,.017,.010));
-    }
+    // The rear and front trim are fitted to the original shell. Existing
+    // light and fog projection controllers remain authoritative.
+    const finish=r46Coach.build(coach,bodyMaterials);
     box(coach,0x171f1c,0,.58,2.474,.52,.19,.016);
     plane(coach,label('京  み  08·16','#f7f5dc','#184839',320,110,57,'sans-serif'),0,.58,2.485,.464,.154);
     box(coach,unlit(0xfff3cf),0,.672,2.486,.13,.012,.012);
     disk(coach,silver,0,.981,2.482,.038,.009,24);
     disk(coach,0x173d31,0,.981,2.488,.027,.008,20);
-    const highCentre=box(coach,redLens,0,1.035,2.296,.25,.015,.010);
-    coachLights={lights,turns,highCentre,originalParents:[...new Set(player.brake.slice(0,4).map(m=>m.parent))]};
+    coachLights={finish,originalParents:[...new Set(player.brake.slice(0,4).map(m=>m.parent))]};
     player.shell.add(coach);coach.visible=false;coach.updateWorldMatrix(true,true);
   }
   function updateCoach(enabled){
@@ -75,13 +63,11 @@ const gionPilot = (() => {
       for(const g of coachLights.originalParents)g.visible=!show;
       if(player.brake[4])player.brake[4].visible=!show;
       if(show){
-        coachLights.lights.forEach((m,i)=>m.material=player.brake[i].material);
-        coachLights.turns.forEach((m,i)=>m.material=player.blink[i][0].material);
-        coachLights.highCentre.material=player.brake[4].material;
+        r46Coach.update(coachLights.finish,trafficDriverState());
       }
     }
     if(show!==coachVisible){renderer.shadowMap.needsUpdate=true;coachVisible=show;}
-    state.coachwork=show;
+    state.coachwork=show;state.coach46=show?r46Coach.stats:null;
   }
   function makeVisitor(rec){
     const map=visitorMaps.get(rec.kind);if(!map)return;

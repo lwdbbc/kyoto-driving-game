@@ -17,7 +17,7 @@ const r37BShops=(()=>{
  const stats={built:0,visible:0,near:0,rejected:[],footprints:[],types:[],triangles:0,detailTriangles:0,drawMeshes:0,detailMeshes:0,bufferSamples:0,roadHits:0,pagodaHits:0,walkwayPatches:0,walkwayRejected:0};
  const groups=[],detailGroups=[];
  let cursor=0,plazasReady=false,surveyed=false;
- let root=null,signMat=null,bannerMat=null,windowMat=null,lampMat=null,groundMat=null,lastPower=-1;
+ let root=null,signMat=null,bannerMat=null,windowMat=null,lampMat=null,facadeMat=null,groundMat=null,lastPower=-1;
  const wood=0x624a36,dark=0x342b25,cream=0xe9d9b7,stone=0x988d7e;
  const hex=c=>'#'+c.toString(16).padStart(6,'0');
  function world(b,u,z){return {x:b.x+u*cos(b.a)+z*sin(b.a),s:b.s+u*sin(b.a)-z*cos(b.a)};}
@@ -116,6 +116,31 @@ const r37BShops=(()=>{
     c.restore();
    });
   }),0xffe0bd);
+  // Shared 1024×512 architectural finish atlas. Each shop has its own
+  // genuine facade character: timber, plaster, glazed tile, brick or stone.
+  // No new downloadable assets; one texture and one baked material per pair.
+  facadeMat=make(canvas(1024,512,c=>{
+   for(let i=0;i<8;i++){
+    const b=specs[i],x=i%4*256,y=Math.floor(i/4)*256;
+    c.save();c.translate(x,y);c.beginPath();c.rect(0,0,256,256);c.clip();
+    c.fillStyle=hex(b.wall);c.fillRect(0,0,256,256);
+    const wall=c.createLinearGradient(0,0,0,256);wall.addColorStop(0,'rgba(255,246,219,.16)');wall.addColorStop(.65,'rgba(255,246,219,0)');wall.addColorStop(1,'rgba(42,33,25,.20)');c.fillStyle=wall;c.fillRect(0,0,256,256);
+    if(i===0||i===4){ // fine traditional vertical grain
+     for(let j=0;j<16;j++){let xx=j*16;c.fillStyle=j%2?'rgba(73,47,32,.16)':'rgba(255,245,220,.14)';c.fillRect(xx,0,1.5,256);c.fillRect(xx+3,0,.8,256);}
+    }else if(i===2||i===6){ // reddish brick and handmade white stone
+     const h=i===2?17:32,w=i===2?34:64;c.strokeStyle=i===2?'rgba(248,208,167,.47)':'rgba(93,82,69,.22)';c.lineWidth=1.65;
+     for(let r=0;r<=256/h;r++){let yy=r*h;c.beginPath();c.moveTo(0,yy);c.lineTo(256,yy);c.stroke();
+      for(let xx=(r%2)*w/2;xx<256;xx+=w){c.beginPath();c.moveTo(xx,yy);c.lineTo(xx,yy+h);c.stroke();}}
+    }else if(i===5||i===3){ // warm timber courses
+     for(let j=0;j<256;j+=32){c.fillStyle='rgba(44,32,21,.28)';c.fillRect(0,j,256,2);c.fillStyle='rgba(252,238,208,.13)';c.fillRect(0,j+2,256,2);}
+    }else{ // salon fine porcelain and pharmacy glazed lower tile
+     c.strokeStyle=i===1?'rgba(135,96,105,.20)':'rgba(56,91,75,.18)';c.lineWidth=1;
+     for(let k=0;k<256;k+=32){c.beginPath();c.moveTo(k,0);c.lineTo(k,256);c.moveTo(0,k);c.lineTo(256,k);c.stroke();}
+    }
+    for(let j=0;j<1100;j++){let xx=(j*67+i*31)%256,yy=(j*131+i*17)%256;c.fillStyle=j%3?'rgba(50,40,29,.045)':'rgba(255,250,237,.075)';c.fillRect(xx,yy,1+(j%3),1);}
+    c.restore();
+   }
+  }),0x4b3b28);facadeMat.emissiveIntensity=.025;
   groundMat=material(0xb5ab95);
  }
  function panel(g,mat,i,x,y,z,w,h,vertical=false){
@@ -151,6 +176,18 @@ const r37BShops=(()=>{
   const w=b.w,h=b.h,d=b.d,f=b.frame;
   box(g,stone,0,-.10,-d/2,w+.12,.29,d+.12);
   box(g,b.wall,0,h*.5,-d/2,w,h,d);roof(g,b);
+  panel(g,facadeMat,i,0,h*.50,.012,w-.035,h-.035);
+  for(const side of [-1,1]){
+   const q=group(g,side*(w*.5+.013),0,-d*.50,side*PI/2);
+   panel(q,facadeMat,i,0,h*.5,.003,d-.035,h-.035);
+  }
+  // A substantial base plinth, cornice, and entry lintel give each
+  // storefront depth; all of it remains within the surveyed building.
+  box(g,f,0,.22,.085,w,.26,.18);
+  box(g,b.id==='nail'?0xa77b88:f,0,h-.22,.09,w+.09,.15,.24);
+  for(const x of [-w*.44,w*.44]){
+   box(g,f,x,2.74,.155,.15,.17,.15);box(g,lampMat,x,2.62,.19,.095,.16,.09);
+  }
   for(let s of [-1,1])box(g,f,s*(w*.5-.09),h*.49,.06,.13,h*.98,.13);
   // Entirely different storefront masses: corner door/display, tall shop,
   // low noren eatery, wide glass salon/pharmacy, florist lean-to.
@@ -194,6 +231,18 @@ const r37BShops=(()=>{
    box(q,f,0,.70,.093,sw2+.17,.10,.16);
    if(b.id==='gofuku'||b.id==='books')for(let k=-2;k<=2;k++)box(q,f,k*sw2*.16,1.52,.11,.042,wh,.06);
    else box(q,f,0,1.52,.11,.06,wh,.06);
+   if(h>4.15){
+    const upper=h-.94;
+    for(const ox of [-d*.21,d*.21]){
+     box(q,f,ox,upper,.046,d*.29,1.04,.08);
+     box(q,lampMat,ox,upper,.093,d*.255,.86,.025);
+     box(q,f,ox,upper,.125,.063,.91,.06);
+     box(q,f,ox,upper-.53,.14,d*.31,.10,.17);
+    }
+   }else if(b.id==='nail'||b.id==='pharmacy'){
+    // distinctive canopy strips, lit glass, no obstructing sidewalk props.
+    box(q,b.tone,0,2.67,.16,d*.84,.16,.28);
+   }
    const y=min(h-.27,2.71),height=i<2?.68:.48;
    box(q,f,0,y,.045,sw2+.15,height+.10,.08);panel(q,signMat,i,0,y,.105,sw2,height);
   }

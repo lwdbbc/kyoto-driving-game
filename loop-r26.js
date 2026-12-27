@@ -69,16 +69,14 @@ const loopR26=(()=>{
    else r29Tour.complete(p,trip);
   }
  }
- // Four original exclusive vehicle greens are retained verbatim; the
- // final 12 seconds reserve a dedicated all-vehicle-red crossing window.
- const signalPeriod=60,phase=p=>((p.time%signalPeriod)+signalPeriod)%signalPeriod;
+ // R52: 44-second compact four-arm cycle. Keep each movement exclusive
+ // and retain the full 12-second protected pedestrian interval.
+ const signalSlot=8,signalGreen=6,walkStart=32,signalPeriod=44,phase=p=>((p.time%signalPeriod)+signalPeriod)%signalPeriod;
  const movement=v=>v===true?1:v===false?0:Number(v);
- // R51: a stopped vehicle cannot freeze the signal clock. The four
- // displayed greens always run their exclusive 60s cycle. Collision
- // clearance is an independent yield decision, not a sticky red lamp.
- function aspect(p,dir){const t=phase(p),k=movement(dir),dt=t-[0,12,24,36][k];return dt>=0&&dt<9?0:dt>=9&&dt<10?1:2;}
+ function aspect(p,dir){const dt=phase(p)-signalSlot*movement(dir);return dt>=0&&dt<signalGreen?0:dt>=signalGreen&&dt<signalGreen+1?1:2;}
  const green=(p,dir)=>aspect(p,dir)===0;
- function greenInB(p,dir){if(green(p,dir))return 0;return Math.ceil(([0,12,24,36][movement(dir)]-phase(p)+signalPeriod)%signalPeriod);}
+ function greenInB(p,dir){if(green(p,dir))return 0;return Math.ceil((signalSlot*movement(dir)-phase(p)+signalPeriod)%signalPeriod);}
+ function signalRemainingB(p,dir){const dt=phase(p)-signalSlot*movement(dir),a=aspect(p,dir);return a===0?Math.ceil(signalGreen-dt):a===1?Math.ceil(signalGreen+1-dt):greenInB(p,dir);}
  function inConflictB(v){return !!v&&Number.isFinite(v.x+v.s)&&abs(v.x+700)<13&&abs(v.s-270)<13;}
  function protectedBWait(p){
   // Covers all four actual approaches, including queue/blocked movement
@@ -103,7 +101,7 @@ const loopR26=(()=>{
   const t=phase(p),cycle=Math.floor(p.time/signalPeriod);
   let grant=walkGrants.get(p);
   if(!grant||grant.cycle!==cycle){grant={cycle,allowed:false,revoked:false};walkGrants.set(p,grant);}
-  if(t<48||t>=58)return 2;
+  if(t<walkStart||t>=signalPeriod-2)return 2;
   // A vehicle already committed to the intersection may clear it, but
   // pedestrians do not receive WALK while any crossing is occupied.
   const inside=(v,half=1.05)=>{
@@ -119,7 +117,7 @@ const loopR26=(()=>{
    (typeof r31Stops!=='undefined'&&inside(r31Stops.current()))||
    (typeof impoundScene!=='undefined'&&impoundScene.active&&inside(impoundScene));
   if(occupied){if(grant.allowed)grant.revoked=true;grant.allowed=false;return 2;}
-  if(t<50&&!grant.revoked)grant.allowed=true;
+  if(t<walkStart+2&&!grant.revoked)grant.allowed=true;
   return grant.allowed&&!grant.revoked?0:2;
  }
  const northStop=289.1, northLine=286;
@@ -555,5 +553,5 @@ const loopR26=(()=>{
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
+ return {signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
 })();

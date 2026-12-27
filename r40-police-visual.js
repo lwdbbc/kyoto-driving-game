@@ -4,11 +4,12 @@
 // render target, light source, route, collision geometry or pursuit decision.
 const r40PoliceVisual=(()=>{
   const pools=new Map(),screen=document.getElementById('r40-pursuit-edge');
-  const preview=document.createElement('div');preview.id='r40-rear-preview';preview.hidden=true;preview.setAttribute('aria-hidden','true');preview.innerHTML='<span>后方镜头</span>';document.body.appendChild(preview);
+  const preview=document.createElement('div');preview.id='r40-rear-preview';preview.hidden=true;preview.setAttribute('aria-hidden','true');preview.innerHTML='<span>追捕 · 后方实景</span>';document.body.appendChild(preview);
   const reducedPref=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const metrics={active:false,reduced:false,sources:[],rearMirror:false,centerFov:31,edge:'',red:0,blue:0,groundTriangles:0,groundMeshes:0,geometryUpdates:0,maskChecks:0,exteriorPreview:false,previewRefreshes:0,previewComposites:0,previewCadence:0,previewBox:null,rearSubject:''};
+  const metrics={active:false,reduced:false,sources:[],rearMirror:false,centerFov:31,edge:'',red:0,blue:0,groundTriangles:0,groundMeshes:0,geometryUpdates:0,maskChecks:0,exteriorPreview:false,previewRefreshes:0,previewComposites:0,previewCadence:0,previewBox:null,rearSubject:'',interceptionShot:false,impactVisible:false};
   let capMats=null,haloMats=null,oldCaps=null,oldHalos=null,priorLabel='',priorEdge='',lastMirrorFov=31;
   let previewCache=false,previewOwner=null,previewStage=null,previewCam=null,previewDisabled=false,layoutKey='',priorSubject='';
+  let shotOwner=null,shotWeight=0,shotTime=-1,sparkMesh=null,sparkPositions=null;const shotPos=V(),shotLook=V(),originalLook=V();
   const sizeV=new T.Vector2(),savedViewport=new T.Vector4(),savedScissor=new T.Vector4();
   const primary=()=>typeof impoundScene!=='undefined'&&impoundScene.active&&impoundCar?.root?.visible
     ?{id:'primary',x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v,root:impoundCar.root}:null;
@@ -170,6 +171,7 @@ const r40PoliceVisual=(()=>{
   }
   function update(p,outside,reversing=false){
     const units=activeUnits(p),reduced=reducedPref.matches,[r,b]=pulses(p.time,reduced);
+    impactVisual(p,reduced);
     metrics.active=!!movingCase()&&!!p.go;metrics.reduced=reduced;metrics.red=r;metrics.blue=b;
     const own=ownsBeacons();updateCaps(own,r,b);
     const cue=directionLabel(p,units),show=metrics.active&&!paused&&!document.body.classList.contains('album-open')&&units.length>0;
@@ -214,6 +216,58 @@ const r40PoliceVisual=(()=>{
     }
     for(const [id,pool] of pools)if(!visible.has(id)){pool.m.visible=false;pool.last=null;}
   }
+  // R52: a short local spark burst and actual vehicle hazard lamps are
+  // triggered by the contact record only, never by a ticket or fake crash.
+  function impactVisual(p,reduced){
+    const a=trip.flags.r52Crash,age=a?trip.time-a.at:Infinity;
+    const active=!!(a&&a.kind==='hit'&&age>=0&&age<.48&&!reduced&&context);
+    metrics.impactVisible=active;
+    if(a&&age>=0&&age<3&&a.phase!=='resolved'&&abs(p.v)<2&&player.blink){
+      for(const list of player.blink)for(const lamp of list)lamp.material=(Math.floor(age*3)%2)?turnOn:lampLow;
+    }
+    if(active){
+      if(!sparkMesh){
+        sparkPositions=new Float32Array(30);const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.BufferAttribute(sparkPositions,3).setUsage(T.DynamicDrawUsage));
+        const mat=new T.PointsMaterial({color:0xffcf84,size:.095,transparent:true,opacity:1,depthWrite:false,blending:T.AdditiveBlending});
+        sparkMesh=new T.Points(geo,mat);sparkMesh.frustumCulled=false;sparkMesh.name='R52 actual impact sparks';scene.add(sparkMesh);
+      }
+      const x=(a.x+(Number.isFinite(a.impactX)?a.impactX:a.x))*.5,s=(a.s+(Number.isFinite(a.impactS)?a.impactS:a.s))*.5;
+      sparkMesh.position.set(x,gradeY(-x)+garageDepth(-x,s)+.45,-s);
+      for(let i=0;i<10;i++){const ang=i*2.39996,r=(.4+(i%3)*.29)*age*2.8;
+        sparkPositions[3*i]=cos(ang)*r;sparkPositions[3*i+1]=.15+age*(.5+i%4*.28)-age*age*2.2;sparkPositions[3*i+2]=sin(ang)*r;}
+      sparkMesh.geometry.attributes.position.needsUpdate=true;sparkMesh.material.opacity=max(0,1-age/.48);sparkMesh.visible=true;
+    }else if(sparkMesh)sparkMesh.visible=false;
+  }
+  // Gameplay remains fixed-follow while moving. Once an actual patrol
+  // and player have physically stopped, compose a single main-pass
+  // wider scene showing the two bodies and approaching officer. No new
+  // render target, no scripted vehicle, and no temporary loss of steering.
+  function interceptionShot(p,cam,root,dt){
+    const c=trip.flags.r35Case;
+    if(shotOwner!==p){shotOwner=p;shotWeight=0;shotTime=p.time;}
+    const ready=!!(c&&!c.done&&['front-lock','intercept','review'].includes(c.stage)&&abs(p.v)<.8&&!reducedPref.matches&&!paused);
+    const units=ready?activeUnits(p):[],q=units.sort((a,b)=>Math.hypot(a.x-p.x,a.s-p.s)-Math.hypot(b.x-p.x,b.s-p.s))[0];
+    let chosen=null;
+    if(q&&Math.hypot(q.x-p.x,q.s-p.s)<20){
+      const z=relative(p,q),front=z.f>=-2,side=z.l>=0?-1:1;
+      for(const lat of [side*2.7,-side*2.7,0]){
+        const back=front?8.7:4.5,ax=p.x+back*sin(p.a)+lat*cos(p.a),as=p.s-back*cos(p.a)+lat*sin(p.a);
+        let clear=true;for(const u of [.45,.75,1])if(!roadPointClear(mix(p.x,ax,u),mix(p.s,as,u))){clear=false;break;}
+        if(clear&&r45Solid.near(ax,as,gradeY(-ax),1.3,true).some(o=>r45Solid.pointDepth(ax,as,o,.65)>0))clear=false;
+        if(clear){chosen={ax,as,y:max(root.y+4.8,gradeY(-ax)+4.6),targetX:mix(p.x,q.x,.48),targetS:mix(p.s,q.s,.48)};break;}
+      }
+    }
+    const target=chosen?1:0;
+    if(!ready){shotTime=p.time;shotWeight=0;metrics.interceptionShot=false;return;}
+    const delta=Math.max(sat(dt||.016,.008,.10),sat(p.time-shotTime,0,.6));shotTime=p.time;
+    shotWeight=mix(shotWeight,target,1-Math.exp(-delta*4.5));
+    if(!chosen||shotWeight<.005){metrics.interceptionShot=false;return;}
+    metrics.interceptionShot=true;
+    shotPos.set(chosen.ax,chosen.y,-chosen.as);shotLook.set(chosen.targetX,root.y+.85,-chosen.targetS);
+    cam.getWorldDirection(originalLook);originalLook.multiplyScalar(cam.position.distanceTo(shotLook)).add(cam.position);
+    cam.position.lerp(shotPos,shotWeight);originalLook.lerp(shotLook,shotWeight);cam.lookAt(originalLook);
+  }
   function rearMirrorActive(){return metrics.rearMirror;}
   function layoutPreview(frame){
     if(previewCache&&frame%12!==0&&metrics.previewBox)return;
@@ -223,11 +277,11 @@ const r40PoliceVisual=(()=>{
     // logical landscape even when the body is rotated for portrait hold.
     let left=header?header.offsetLeft+guide.offsetLeft+guide.offsetWidth+8:W*.24;
     let right=header?header.offsetLeft+tools.offsetLeft-8:W*.49;
-    let w=Math.min(172,Math.round(W*.23),Math.floor(right-left)),top=header?Math.max(5,header.offsetTop):6;
+    let w=Math.min(226,Math.round(W*.26),Math.floor(right-left)),top=header?Math.max(5,header.offsetTop):6;
     if(w<112){
       // Compact devices: below the first tool row, still in the upper
       // quarter (well clear of center and lower steering/pedal regions).
-      w=Math.min(152,Math.round(W*.25));left=Math.round((W-w)/2);
+      w=Math.min(184,Math.round(W*.28));left=Math.round((W-w)/2);
       top=Math.min(Math.round(H*.18),Math.max(50,top+40));right=left+w;
     }else left=Math.round(left+(right-left-w)/2);
     w=Math.max(100,Math.floor(w));let h=Math.round(w*112/384)+4;
@@ -285,5 +339,5 @@ const r40PoliceVisual=(()=>{
   // the right-wing mirror still receives one. No additional render pass.
   const preferCenter=(frame,cadence)=>Math.floor(frame/Math.max(1,cadence))%4!==3;
   const stats=()=>({...metrics,sources:metrics.sources.map(o=>({...o}))});
-  return {update,ownsBeacons,rearMirrorActive,exteriorPreviewActive:()=>metrics.exteriorPreview,preferCenter,refreshExterior,drawExterior,roadHeight:height,stats};
+  return {update,interceptionShot,ownsBeacons,rearMirrorActive,exteriorPreviewActive:()=>metrics.exteriorPreview,preferCenter,refreshExterior,drawExterior,roadHeight:height,stats};
 })();

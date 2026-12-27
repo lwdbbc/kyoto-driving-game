@@ -114,11 +114,11 @@ function r38OffenseMeta(code,amount,detail={}){
  const speed=detail.speed??abs(state?.v||0)*3.6;
  const repeat=code==='red'&&trip.infractions.some(r=>r.code==='red');
  const major=detail.severity?detail.severity==='major':
-  ['wrong','pedestrianHit','cyclistHit','refusal','escape','impound','unresolved'].includes(code)||
+  ['wrong','pedestrianHit','cyclistHit','refusal','escape','hitAndRun','impound','unresolved'].includes(code)||
   code==='red'&&(speed>=35||repeat)||
   code==='fast'&&amount>=PRICES.penalties.veryFast||
   code==='hit'&&detail.cause==='vehicle'&&speed>=30;
- const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,hit:major?18:8,pedestrianHit:25,cyclistHit:22,horn:5,refusal:16,escape:22,impound:35,unresolved:20})[code]||0;
+ const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,hit:major?18:8,pedestrianHit:25,cyclistHit:22,horn:5,refusal:16,escape:22,hitAndRun:24,impound:35,unresolved:20})[code]||0;
  return {severity:major?'major':'minor',points};
 }
 function offense(code, what, amount, detail={}) {
@@ -143,6 +143,7 @@ function offense(code, what, amount, detail={}) {
     nominal: scaled,
     ...meta,
     speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
+    ...(detail.actualImpact?{actualImpact:true,impactX:detail.impactX,impactS:detail.impactS,cause:detail.cause}:{}),
   };
   trip.infractions.push(item);
   charge(what, scaled, item.where, 'event/' + trip.infractions.length);
@@ -171,7 +172,7 @@ function incident(code, speed = 0, detail={}) {
       offense('red', '闯红灯', PRICES.penalties.red,{speed:abs(state.v)*3.6});
     }
   } else if (code === 'hit') {
-    if (!f.hitLock) offense('hit', '碰撞维修', PRICES.repair[speed >= 8 ? 2 : speed >= 4 ? 1 : 0],{...detail,speed:abs(speed)*3.6});
+    if (!f.hitLock) offense('hit',detail.actualImpact&&detail.cause==='vehicle'&&speed>=30/3.6?'交通事故 · 车辆碰撞':'碰撞维修',PRICES.repair[speed >= 8 ? 2 : speed >= 4 ? 1 : 0],{...detail,speed:abs(speed)*3.6});
     f.hitLock = true;
     f.touch = trip.time;
     f.clear = 0;
@@ -180,10 +181,10 @@ function incident(code, speed = 0, detail={}) {
     offense('priority', '未礼让行人', PRICES.penalties.priority);
   } else if (code === 'pedestrianHit' && trip.time > (f.pedHitAgain ?? -1)) {
     f.pedHitAgain = trip.time + 5;
-    offense('pedestrianHit', '碰擦行人赔付', PRICES.penalties.pedestrianHit);
+    offense('pedestrianHit', '碰擦行人赔付', PRICES.penalties.pedestrianHit,{...detail,speed:abs(speed)*3.6});
   } else if (code === 'cyclistHit' && trip.time > (f.bikeHitAgain ?? -1)) {
     f.bikeHitAgain = trip.time + 5;
-    offense('cyclistHit', '碰擦自行车赔付', PRICES.penalties.cyclistHit);
+    offense('cyclistHit', '碰擦自行车赔付', PRICES.penalties.cyclistHit,{...detail,speed:abs(speed)*3.6});
   } else if (code === 'horn' && trip.time > (f.hornAgain ?? -1)) {
     f.hornAgain = trip.time + 2.5;
     offense('horn', '无故鸣笛', PRICES.penalties.horn);

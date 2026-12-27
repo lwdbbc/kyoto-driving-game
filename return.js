@@ -193,7 +193,7 @@ function logStep(p, dt) {
 const R38_TRAFFIC_TYPES={
  red:['闯红灯',20,true], wrong:['逆向行驶',15,true],
  fast:['超速',8,false], refusal:['拒绝停车检查',16,true],
- escape:['摆脱追逐',22,true], impound:['严重违规停驶',35,true], unresolved:['未完成交通检查',20,true],
+ escape:['摆脱追逐',22,true], hitAndRun:['肇事后离开现场',24,true], impound:['严重违规停驶',35,true], unresolved:['未完成交通检查',20,true],
  hit:['碰撞维修',12,false], priority:['未礼让行人',20,false],
  pedestrianHit:['碰擦行人',25,true], cyclistHit:['碰擦自行车',22,true],
  parking:['违规停车',10,false], crosswalk:['占压斑马线',18,false], horn:['无故鸣笛',10,false]
@@ -218,7 +218,7 @@ function r38ReportStats(t){
   major+=r.major?1:0;cash+=r.cash;deposit+=r.deposit;points+=r.points;nominal+=r.nominal;
  }
  const f=t?.flags||{},u=f.r38Pursuit||{},pursuit={};
- for(const k of ['interceptions','escapes','reacquisitions','refusals','level','clears','activeSeconds','peakPressure','duels','rallies','frontLocks'])pursuit[k]=r38Number(u[k]);
+ for(const k of ['interceptions','escapes','reacquisitions','refusals','level','clears','activeSeconds','peakPressure','duels','rallies','frontLocks','accidents','accidentFled','accidentCooperated'])pursuit[k]=r38Number(u[k]);
  // Older saved journeys already stored escape counts independent of fines.
  pursuit.escapes=Math.max(pursuit.escapes,r38Number(f.escapeCount),counts.escape||0);
  pursuit.refusals=Math.max(pursuit.refusals,counts.refusal||0);

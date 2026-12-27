@@ -42,7 +42,7 @@ const r36Hud=(()=>{
  // Generic navigation, parking payment, and tour notices remain at the edge.
  // Only specific traffic warnings or police cues pulse in the middle.
  function notice(str,sec){
-  begin(state);const e=byId('notice'),center=/^[⚠🚨🚔]|闯红灯|逆向行驶|严重违规|超速|请减速|请回左侧|请靠左|红灯[，,·： ]?请停车|警车.{0,8}(拦截|追逐|追踪|靠近)|请配合.{0,4}检查|请立即停车|请停车配合检查/.test(str);
+  begin(state);const e=byId('notice'),center=/^[⚠🚨🚔]|闯红灯|逆向行驶|严重违规|超速|请减速|请回左侧|请靠左|红灯[，,·： ]?请停车|警车.{0,8}(拦截|追逐|追踪|靠近)|请配合.{0,4}检查|请立即停车|请停车配合检查|交通事故|肇事后/.test(str);
   if(e)e.dataset.r38Tone=/🚨|🚔|警车|严重违规|闯红灯|逆向行驶/.test(str)?'red':'amber';
   pulse('notice',str,sec,'off',true,center);
  }
@@ -59,15 +59,15 @@ const r36Hud=(()=>{
   begin(state);
   const e=byId('impoundBanner'),status=trip?.flags?.r38Pursuit||{},c=trip?.flags?.r35Case;
   if(e){
-   const stage=c?.stage||'';
+   const stage=c?.stage||'',accident=trip?.flags?.r52Crash;
    const k=String(key);
    e.dataset.r38Tone=/released|检查完毕/.test(k)?'ok':'police';
    const searching=/evad|search|lost|cooldown|reacquire/.test(stage+' '+k);
    const checking=/review|intercept|trapped/.test(stage+' '+k),checkpoint=/checkpoint|block|pass/.test(stage+' '+k);
    const bounded=Math.max(0,Math.min(5,Number(status.level)||0));
-   e.dataset.r38Status=checking?'检查中':searching?'巡逻搜索':checkpoint?'前方拦截':('追逐中'+(bounded?' '+bounded+'级':''));
+   e.dataset.r38Status=checking?'检查中':searching?'巡逻搜索':checkpoint?'前方拦截':accident&&accident.phase!=='fled'&&accident.phase!=='resolved'?'事故现场检查':c?.severe||c?.refusalMarked?('追逐中'+(bounded?' '+bounded+'级':'')):'交通检查';
   }
-  pulse('impoundBanner',key,2.8,active?'icon':'off',false,true);
+  pulse('impoundBanner',key,c?.accident&&['front-lock','review'].includes(c.stage)?1.15:2.8,active?'icon':'off',false,true);
  }
  function auto(q){begin(state);pulse('autoTourR33',q.kind+':'+q.action,2.8,'compact');}
  function tick(p){

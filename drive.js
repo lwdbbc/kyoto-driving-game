@@ -501,13 +501,13 @@ function constraints(p, prev) {
     if(person){
       const spd=abs(p.v);resolveScrape(p,prev,near);p.v=p.gas=0;
       if(spd>.22){
-        incident(hit.kind==='bike'?'cyclistHit':'pedestrianHit',spd);
+        incident(hit.kind==='bike'?'cyclistHit':'pedestrianHit',spd,{actualImpact:true,cause:hit.kind,impactX:hit.x,impactS:hit.s});
         error(hit.kind==='bike'?'注意避让自行车 · 已记录':'注意避让行人 · 已记录');
       }
     }else{
       if(trip.flags.hitLock)trip.flags.touch=trip.time;
       if(abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
-        incident('hit',abs(p.v),{cause:roadHit?'road':hit?.r?'fixture':'vehicle'});
+        incident('hit',abs(p.v),{cause:roadHit?'road':hit?.r?'fixture':'vehicle',actualImpact:!roadHit&&!hit?.r&&!hit?.isPolice,impactX:hit?.x,impactS:hit?.s});
         error(roadHit?'轻擦路沿，请缓行':hit?.r?'碰擦路边设施，请缓行':'碰擦车辆，请留车距');
       }
       resolveScrape(p,prev,near);
@@ -880,6 +880,7 @@ function render(audioTime) {
     } else if (garageDepth(-p.x, p.s) < -0.25) cam.position.y = min(cam.position.y, 1.41);
     cam.lookAt(root.position.clone().add(V(-2.4 * sin(p.a), backing ? 0 : 1.08, -2.4 * cos(p.a))));
     r50Camera.apply(p,cam,root.position,backing,lastFrameDt);
+    r40PoliceVisual.interceptionShot(p,cam,root.position,lastFrameDt);
   } else {
     r50Camera.reset();
     cam.position

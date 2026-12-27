@@ -4,15 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>京都兜风｜鸭川到东山</title>
-    <link rel="stylesheet" href="./style.css?v=20261227r46" />
-    <link rel="stylesheet" href="./travel.css?v=20261227r46" />
+    <link rel="stylesheet" href="./style.css?v=20261227r47" />
+    <link rel="stylesheet" href="./travel.css?v=20261227r47" />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./r29-tour.css?v=20261227r46" />
-    <link rel="stylesheet" href="./r33-tour-ui.css?v=20261227r46" />
-      <link rel="stylesheet" href="./tour-r17.css?v=20261227r46">
-      <link rel="stylesheet" href="./tour-r18.css?v=20261227r46">
-      <link rel="stylesheet" href="./r36-hud.css?v=20261227r46">
-      <link rel="stylesheet" href="./r40-police-visual.css?v=20261227r46">
+    <link rel="stylesheet" href="./r29-tour.css?v=20261227r47" />
+    <link rel="stylesheet" href="./r33-tour-ui.css?v=20261227r47" />
+      <link rel="stylesheet" href="./tour-r17.css?v=20261227r47">
+      <link rel="stylesheet" href="./tour-r18.css?v=20261227r47">
+      <link rel="stylesheet" href="./r36-hud.css?v=20261227r47">
+      <link rel="stylesheet" href="./r40-police-visual.css?v=20261227r47">
 </head>
   <body>
     <canvas id="view" aria-label="右舵驾驶，按 W 起步"></canvas>
@@ -137,6 +137,7 @@
       </div>
       <div class="ib-track"><div class="ib-fill" id="impoundBanFill"></div></div>
     </div>
+    <div id="r47Contest" hidden><b id="r47ContestLabel"></b><span id="r47ContestDetail"></span><div class="r47-meter"><i id="r47ContestFill"></i></div><button type="button" hidden disabled id="r47ContestAction" aria-label="游戏对抗时机">对抗时机 · 等待</button></div>
     <div id="impoundModal" hidden role="dialog" aria-label="交通检查 · 行程结算">
       <div class="im-card">
         <div class="im-lightbar" aria-hidden="true"><span></span><span></span></div>
@@ -298,6 +299,7 @@
         <select id="r31OutboundRoute" aria-label="自动驾驶去程"><option value="old">原路（推荐）</option><option value="new">新路（A 路口直行）</option></select>
       </label>
       <p class="assist" style="font-size:13px;line-height:1.45;margin-top:-8px">手动驾驶：不限车速，超速会提醒。超过限速20%并持续行驶将扣旅费。安全超车后请靠左行驶。G 停车，T 返程。</p>
+      <p class="assist" style="font-size:12px;line-height:1.45;margin-top:-5px">追逃对抗：严重违规后才启动。压力由实际靠近的警车累积；金色「对抗时机」出现时可点击一次，进入下一轮追逐，拒停及脱离仍会累计扣款。轻松观光不会启动追逐，随时可以停车配合检查。</p>
       <label class="assist">驾驶声效
         <select id="r42DriveSound" aria-describedby="r42DriveSoundHint"><option value="off">关闭</option><option value="soft">轻柔</option><option value="normal" selected>自然</option><option value="sport">运动</option></select>
         <span id="r42DriveSoundHint">发动机、换挡、轮胎与制动；背景音乐及警笛独立。</span>
@@ -439,77 +441,77 @@
         },45000);
       })();
     </script>
-    <script src="./lib/three.min.js?v=20261227r46"></script>
-    <script src="./lib/gltf-loader.js?v=20261227r46"></script>
-    <script src="./startup-r20.js?v=20261227r46"></script>
-    <script src="./software.js?v=20261227r46"></script>
-    <script src="./core.js?v=20261227r46"></script>
-    <script src="./cinematic-art.js?v=20261227r46"></script>
-    <script src="./people-art.js?v=20261227r46"></script>
-    <script src="./crowd-motion-r10.js?v=20261227r46"></script>
-    <script src="./crowd-appearance-r12.js?v=20261227r46"></script>
-    <script src="./gion-crowd.js?v=20261227r46"></script>
-    <script src="./coach-glass-r9.js?v=20261227r46"></script>
-    <script src="./r46-coach-fit.js?v=20261227r46"></script>
-    <script src="./r46-coach.js?v=20261227r46"></script>
-    <script src="./gion-pilot.js?v=20261227r46"></script>
-    <script src="./street-atmos-r15.js?v=20261227r46"></script>
-    <script src="./gion-shop-life.js?v=20261227r46"></script>
-    <script src="./route-shop-r13.js?v=20261227r46"></script>
-    <script src="./route-life.js?v=20261227r46"></script>
-    <script src="./scene-details.js?v=20261227r46"></script>
-    <script src="./landscape.js?v=20261227r46"></script>
-    <script src="./season-r21.js?v=20261227r46"></script>
-    <script src="./night-r19.js?v=20261227r46"></script>
-    <script src="./street.js?v=20261227r46"></script>
-    <script src="./sedan.js?v=20261227r46"></script>
-    <script src="./traffic.js?v=20261227r46"></script>
-    <script src="./traffic-r14.js?v=20261227r46"></script>
-    <script src="./traffic-art.js?v=20261227r46"></script>
-    <script src="./street-sound-r16.js?v=20261227r46"></script>
-    <script src="./audio.js?v=20261227r46"></script>
-    <script src="./r42-driving-audio.js?v=20261227r46"></script>
-    <script src="./route.js?v=20261227r46"></script>
-    <script src="./r28-speed.js?v=20261227r46"></script>
-    <script src="./loop-r26.js?v=20261227r46"></script>
-    <script src="./prices.js?v=20261227r46"></script>
-    <script src="./places.js?v=20261227r46"></script>
-    <script src="./costs.js?v=20261227r46"></script>
-    <script src="./r35-enforcement.js?v=20261227r46"></script>
-    <script src="./rules.js?v=20261227r46"></script>
-    <script src="./return.js?v=20261227r46"></script>
-    <script src="./photo-catalog-r20.js?v=20261227r46"></script>
-    <script src="./higashiyama.js?v=20261227r46"></script>
-    <script src="./guide.js?v=20261227r46"></script>
-    <script src="./forecourts.js?v=20261227r46"></script>
-    <script src="./landmarks-r22.js?v=20261227r46"></script>
-    <script src="./album.js?v=20261227r46"></script>
-    <script src="./journey.js?v=20261227r46"></script>
-    <script src="./journal.js?v=20261227r46"></script>
-    <script src="./tour-r17.js?v=20261227r46"></script>
-    <script src="./hill-meet-r24.js?v=20261227r46"></script>
-    <script src="./navigation.js?v=20261227r46"></script>
-    <script src="./force-landscape.js?v=20261227r46"></script>
-    <script src="./tour-r18.js?v=20261227r46"></script>
-    <script src="./controls.js?v=20261227r46"></script>
-    <script src="./cinema.js?v=20261227r46"></script>
-    <script src="./art-status.js?v=20261227r46"></script>
-    <script src="./reverse-r25.js?v=20261227r46"></script>
-    <script src="./r28-commerce.js?v=20261227r46"></script>
-    <script src="./r34-facilities.js?v=20261227r46"></script>
-    <script src="./r28-nature.js?v=20261227r46"></script>
-    <script src="./r28-landmarks.js?v=20261227r46"></script>
-    <script src="./r29-tour.js?v=20261227r46"></script>
-    <script src="./r31-stops.js?v=20261227r46"></script>
-    <script src="./r31-autopilot.js?v=20261227r46"></script>
-    <script src="./r36-hud.js?v=20261227r46"></script>
-    <script src="./r37-b-junction.js?v=20261227r46"></script>
-    <script src="./r37-b-shops.js?v=20261227r46"></script>
-    <script src="./r39-sport.js?v=20261227r46"></script>
-    <script src="./r40-police-visual.js?v=20261227r46"></script>
-    <script src="./r41-road-feedback.js?v=20261227r46"></script>
-    <script src="./drive.js?v=20261227r46"></script>
-    <script src="./getout.js?v=20261227r46"></script>
+    <script src="./lib/three.min.js?v=20261227r47"></script>
+    <script src="./lib/gltf-loader.js?v=20261227r47"></script>
+    <script src="./startup-r20.js?v=20261227r47"></script>
+    <script src="./software.js?v=20261227r47"></script>
+    <script src="./core.js?v=20261227r47"></script>
+    <script src="./cinematic-art.js?v=20261227r47"></script>
+    <script src="./people-art.js?v=20261227r47"></script>
+    <script src="./crowd-motion-r10.js?v=20261227r47"></script>
+    <script src="./crowd-appearance-r12.js?v=20261227r47"></script>
+    <script src="./gion-crowd.js?v=20261227r47"></script>
+    <script src="./coach-glass-r9.js?v=20261227r47"></script>
+    <script src="./r46-coach-fit.js?v=20261227r47"></script>
+    <script src="./r46-coach.js?v=20261227r47"></script>
+    <script src="./gion-pilot.js?v=20261227r47"></script>
+    <script src="./street-atmos-r15.js?v=20261227r47"></script>
+    <script src="./gion-shop-life.js?v=20261227r47"></script>
+    <script src="./route-shop-r13.js?v=20261227r47"></script>
+    <script src="./route-life.js?v=20261227r47"></script>
+    <script src="./scene-details.js?v=20261227r47"></script>
+    <script src="./landscape.js?v=20261227r47"></script>
+    <script src="./season-r21.js?v=20261227r47"></script>
+    <script src="./night-r19.js?v=20261227r47"></script>
+    <script src="./street.js?v=20261227r47"></script>
+    <script src="./sedan.js?v=20261227r47"></script>
+    <script src="./traffic.js?v=20261227r47"></script>
+    <script src="./traffic-r14.js?v=20261227r47"></script>
+    <script src="./traffic-art.js?v=20261227r47"></script>
+    <script src="./street-sound-r16.js?v=20261227r47"></script>
+    <script src="./audio.js?v=20261227r47"></script>
+    <script src="./r42-driving-audio.js?v=20261227r47"></script>
+    <script src="./route.js?v=20261227r47"></script>
+    <script src="./r28-speed.js?v=20261227r47"></script>
+    <script src="./loop-r26.js?v=20261227r47"></script>
+    <script src="./prices.js?v=20261227r47"></script>
+    <script src="./places.js?v=20261227r47"></script>
+    <script src="./costs.js?v=20261227r47"></script>
+    <script src="./r35-enforcement.js?v=20261227r47"></script>
+    <script src="./rules.js?v=20261227r47"></script>
+    <script src="./return.js?v=20261227r47"></script>
+    <script src="./photo-catalog-r20.js?v=20261227r47"></script>
+    <script src="./higashiyama.js?v=20261227r47"></script>
+    <script src="./guide.js?v=20261227r47"></script>
+    <script src="./forecourts.js?v=20261227r47"></script>
+    <script src="./landmarks-r22.js?v=20261227r47"></script>
+    <script src="./album.js?v=20261227r47"></script>
+    <script src="./journey.js?v=20261227r47"></script>
+    <script src="./journal.js?v=20261227r47"></script>
+    <script src="./tour-r17.js?v=20261227r47"></script>
+    <script src="./hill-meet-r24.js?v=20261227r47"></script>
+    <script src="./navigation.js?v=20261227r47"></script>
+    <script src="./force-landscape.js?v=20261227r47"></script>
+    <script src="./tour-r18.js?v=20261227r47"></script>
+    <script src="./controls.js?v=20261227r47"></script>
+    <script src="./cinema.js?v=20261227r47"></script>
+    <script src="./art-status.js?v=20261227r47"></script>
+    <script src="./reverse-r25.js?v=20261227r47"></script>
+    <script src="./r28-commerce.js?v=20261227r47"></script>
+    <script src="./r34-facilities.js?v=20261227r47"></script>
+    <script src="./r28-nature.js?v=20261227r47"></script>
+    <script src="./r28-landmarks.js?v=20261227r47"></script>
+    <script src="./r29-tour.js?v=20261227r47"></script>
+    <script src="./r31-stops.js?v=20261227r47"></script>
+    <script src="./r31-autopilot.js?v=20261227r47"></script>
+    <script src="./r36-hud.js?v=20261227r47"></script>
+    <script src="./r37-b-junction.js?v=20261227r47"></script>
+    <script src="./r37-b-shops.js?v=20261227r47"></script>
+    <script src="./r39-sport.js?v=20261227r47"></script>
+    <script src="./r40-police-visual.js?v=20261227r47"></script>
+    <script src="./r41-road-feedback.js?v=20261227r47"></script>
+    <script src="./drive.js?v=20261227r47"></script>
+    <script src="./getout.js?v=20261227r47"></script>
     <script>
       (function () {
         if(window.kyotoBoot)window.kyotoBoot.finish();

@@ -53,3 +53,30 @@ body[data-r36-alert=fine] #impoundBanner[data-r36-pulse=live][data-r40-direction
   background:#142b38bd;pointer-events:none;
 }
 body.album-open #r40-rear-preview,body:has(dialog[open]) #r40-rear-preview{display:none!important}
+
+
+/* R47: edge panel remains visible during the original short central cue.
+   The steering and pedals remain unchanged; only the explicit action receives
+   pointer events. */
+#impoundBanner[data-r47=yes][data-r36-pulse=icon]{visibility:hidden!important}
+#r47Contest[hidden]{display:none!important}
+#r47Contest{
+ position:absolute;right:max(7px,env(safe-area-inset-right));top:96px;
+ z-index:21;display:grid;gap:3px;padding:5px 8px;border-radius:7px;
+ background:#20334bcb;border:1px solid #ffb98b9c;color:#fff9ed;
+ box-shadow:none;pointer-events:none;width:max-content;max-width:min(240px,34%)
+}
+#r47ContestLabel{font-size:12px;line-height:1.2;color:#ffeece;white-space:nowrap}
+#r47ContestDetail{font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r47-meter{height:5px;background:#0c172795;border-radius:3px;overflow:hidden;width:100%}
+.r47-meter i{display:block;width:0%;height:100%;background:linear-gradient(90deg,#72d2ed,#e5bf5c,#ef725f)}
+body.album-open #r47Contest,body:has(dialog[open]) #r47Contest{display:none!important}
+#r47ContestAction{pointer-events:auto;touch-action:none;min-height:44px;border-radius:5px;
+ background:#253956d9;color:#b4c7d5;border:1px solid #9db9ca75;font-size:11px;font-weight:700}
+#r47ContestAction[hidden]{display:none!important}
+#r47ContestAction[data-ready=yes]{color:#171c25;background:#f6ce67;border-color:#fff3b9}
+#r47ContestAction:disabled{pointer-events:none;opacity:.72}
+@media(max-width:740px) and (orientation:landscape){
+ #r47Contest{max-width:34%;padding:4px 5px}
+ #r47ContestLabel{font-size:11px} #r47ContestDetail{font-size:9px}
+}

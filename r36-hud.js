@@ -38,7 +38,7 @@ const r36Hud=(()=>{
   const alert=fine&&!fine.hidden&&fine.dataset.r36Pulse==='live'?'fine':police&&!police.hidden&&police.dataset.r36Pulse==='live'?'police':'normal';
   if(document.body.dataset.r36Alert!==alert)document.body.dataset.r36Alert=alert;
  }
- function begin(p){if(owner===p)return;owner=p;for(const id of [...rows.keys()])clear(id);const n=byId('notice');if(n)n.style.opacity='0';syncPriority();}
+ function begin(p){if(owner===p)return;owner=p;const contest=byId('r47Contest');if(contest)contest.hidden=true;for(const id of [...rows.keys()])clear(id);const n=byId('notice');if(n)n.style.opacity='0';syncPriority();}
  // Generic navigation, parking payment, and tour notices remain at the edge.
  // Only specific traffic warnings or police cues pulse in the middle.
  function notice(str,sec){

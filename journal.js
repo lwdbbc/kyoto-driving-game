@@ -207,7 +207,7 @@ function r38EndingSummary(t,heading='交通记录与结算'){
  const kpis=[['累计违规',v.total+' 次'],['严重违规',v.major+' 次'],['本程交通扣款',r38Yen(v.totalPenalty)],['驾驶扣分累计',v.points+' 分']];
  const score='驾驶评分 '+v.baseScore+' 分'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 挑战得分 '+v.drivingScore+' 分':'');
  const money=free?'当前自由观光免扣旅费'+(v.nominal?' · 记录应扣 '+r38Yen(v.nominal):''):'余额扣除 '+r38Yen(v.cash)+' · 保证金扣除 '+r38Yen(v.deposit);
- const detail='拒停 '+p.refusals+' · 摆脱 '+p.escapes+' · 再拦截 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合结束 '+p.clears+' · 执法等级 '+p.level;
+ const detail=(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · 对抗阶段 '+p.duels+' · 对抗成功 '+p.rallies+' · 最高压力 '+Math.round(p.peakPressure)+'% · ':'')+'拒停 '+p.refusals+' · 摆脱 '+p.escapes+' · 再拦截 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合结束 '+p.clears+' · 执法等级 '+p.level;
  const groups=v.groups.length?v.groups.map(g=>'<span class="r38-type'+(g.major?' major':'')+'">'+htmlText(g.label)+' '+g.count+' 次'+(g.major&&g.major!==g.count?'（严重 '+g.major+'）':'')+' · '+g.points+' 分'+(g.cash+g.deposit?' · '+r38Yen(g.cash+g.deposit):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>').join(''):'<span class="r38-type clean">无违规记录</span>';
  return '<section class="r38-summary"><div class="r38-summary-head"><b>'+htmlText(heading)+'</b><span>'+htmlText(score)+'</span></div>'+
  '<div class="r38-metrics">'+kpis.map(([k,val],i)=>'<div'+(i===1&&v.major?' class="major"':'')+'><small>'+k+'</small><strong>'+val+'</strong></div>').join('')+'</div>'+
@@ -253,7 +253,7 @@ function reportCard() {
   print('累计违规 '+traffic.total+' 次   ·   严重 '+traffic.major+' 次   ·   扣分 '+traffic.points+' 分',85,992,29,traffic.major?'#9a381f':'#285b49');
   print('交通扣款合计 '+r38Yen(traffic.totalPenalty)+'   ·   余额扣除 '+r38Yen(traffic.cash)+'   ·   保证金扣除 '+r38Yen(traffic.deposit),85,1038,26);
   print(unlimited()?'自由观光免扣 · 记录应扣 '+r38Yen(traffic.nominal):'本程交通扣款已结算；不会在行程结束时重复扣除',85,1075,23,'#69786d');
-  print('拒停 '+pp.refusals+' · 摆脱 '+pp.escapes+' · 再拦截 '+pp.reacquisitions+' · 拦截 '+pp.interceptions+' · 配合结束 '+pp.clears+' · 执法等级 '+pp.level,85,1121,26);
+  print((pp.activeSeconds?'追逐 '+Math.round(pp.activeSeconds)+'秒 · 反制 '+pp.rallies+' · ':'')+'拒停 '+pp.refusals+' · 摆脱 '+pp.escapes+' · 再拦截 '+pp.reacquisitions+' · 拦截 '+pp.interceptions+' · 配合结束 '+pp.clears+' · 执法等级 '+pp.level,85,1121,26);
   print('驾驶评分 '+traffic.baseScore+' 分'+(traffic.cleanBonus?'   ·   净程奖励 +'+traffic.cleanBonus+' 分   ·   挑战得分 '+traffic.drivingScore+' 分':''),85,1161,26,'#7d4e24');
   if(!traffic.groups.length)print('无违规记录',85,1207,25,'#37724a');
   traffic.groups.forEach((g,i)=>{

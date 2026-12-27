@@ -8,6 +8,61 @@ const r35Enforcement=(()=>{
  // R40 support is a real scene vehicle with collision envelope. It is
  // allocated only on a serious/repeated moving case, never during sightseeing.
  let support=null,supportCar=null,supportLights=null;
+ // R47: a visible game contest meter. Pressure is accumulated only by
+ // actual nearby opponents, never a countdown that disables steering.
+ function contest(c){return c.contest||(c.contest={pressure:0,peak:0,moving:0,near:0,duels:0,phase:'tail',lastPhase:'',attempts:0});}
+ function accountContest(c,unit,speed,dt){
+  const k=contest(c),stats=pursuitStats();
+  if(speed>2){k.moving+=dt;stats.activeSeconds=(stats.activeSeconds||0)+dt;}
+  const phase=c.stage;
+  if(phase!==k.lastPhase){
+   if(['pass','block','checkpoint','escort'].includes(phase)){k.duels++;stats.duels=(stats.duels||0)+1;}
+   k.lastPhase=phase;
+  }
+  if(c.stopOrder){k.pressure=100;return k;}
+  if(unit&&unit.dist<22&&speed>2){
+   k.near+=dt;
+   const boost=phase==='block'||phase==='checkpoint'?1.42:phase==='pass'?1.3:1;
+   const strength=unit.dist<10?9.5:unit.dist<16?7.5:3.8;
+   k.pressure=min(100,k.pressure+dt*strength*boost*(support?1.18:1));
+  }else{k.near=max(0,k.near-dt);k.pressure=max(0,k.pressure-dt*(unit?1.8:6));}
+  k.peak=max(k.peak,k.pressure);stats.peakPressure=max(stats.peakPressure||0,k.peak);
+  return k;
+ }
+ function contestReady(c){const k=contest(c);return c.refusalMarked&&c.roundAge>=15&&k.pressure>=99.5&&k.near>=2;}
+ function resetContest(c){const k=contest(c);k.pressure=0;k.near=0;k.lastPhase='';k.attempts++;c.sideDuel=0;}
+ function rallyAvailable(c){
+  return c&&!c.done&&!c.stopOrder&&c.stage!=='search'&&c.stage!=='review'&&c.stage!=='intercept'&&
+   c.age>=5&&abs(state.v)>2&&(c.r47Rallies||0)<1&&contest(c).pressure>=52&&contest(c).pressure<=91;
+ }
+ function rally(){
+  const c=trip.flags.r35Case;
+  if(paused||showingTour||trip.ended||trip.mode==='free'||!rallyAvailable(c))return false;
+  c.r47Rallies=(c.r47Rallies||0)+1;const x=pursuitStats();x.rallies=(x.rallies||0)+1;
+  if(!c.refusalMarked){c.refusalMarked=true;c.refusal=10;c.severe=true;x.refusals=(x.refusals||0)+1;pursuitEvent('refusal',1500,'未配合停车检查');}
+  // Abstract arcade timing bonus. No change to player speed, position or
+  // steering and no relocation of an opponent. A short contest intermission
+  // is followed by physical reacquisition using the existing cars.
+  loseContact(state,c);c.arcadeBreak=4.5;
+  flash('🚨 对抗成功 · 下一轮追逐即将开始',2.6);
+  contestPresentation(c);return true;
+ }
+ function contestPresentation(c){
+  const b=document.getElementById('impoundBanner'),panel=document.getElementById('r47Contest');if(!b||!panel)return;
+  if(!c||c.done||trip.ended||trip.mode==='free'){delete b.dataset.r47;panel.hidden=true;document.getElementById('r47ContestAction').hidden=true;return;}
+  panel.hidden=false;
+  const k=contest(c),units=[impoundScene.active?impoundScene:null,support].filter(Boolean),d=units.length?Math.min(...units.map(q=>Math.hypot(q.x-state.x,q.s-state.s))):Infinity;
+  const title=c.stage==='search'?'巡逻搜索':c.stage==='review'?'交通检查':c.stopOrder?'拦停制动':c.stage==='checkpoint'?'前方封堵':c.stage==='pass'?'并行较量':c.stage==='block'?'拦截对抗':c.stage==='escort'?'近距离拦截':'警车追赶';
+  b.dataset.r47='yes';const label=document.getElementById('r47ContestLabel'),detail=document.getElementById('r47ContestDetail'),fill=document.getElementById('r47ContestFill');
+  const a=title+' · 第'+c.round+'轮 / '+pursuitStats().level+'级',v='压力 '+Math.round(k.pressure)+'% · '+Math.round(k.moving)+'秒 · '+units.length+'辆'+(Number.isFinite(d)?' / '+Math.round(d)+'m':'');
+  if(label.textContent!==a)label.textContent=a;if(detail.textContent!==v)detail.textContent=v;
+  const w=Math.round(k.pressure)+'%';if(fill.style.width!==w)fill.style.width=w;
+  const btn=document.getElementById('r47ContestAction'),ready=rallyAvailable(c);
+  btn.hidden=!!(c.r47Rallies||c.stage==='search'||c.stage==='review'||c.stopOrder||c.age<4);
+  btn.disabled=!ready;btn.dataset.ready=ready?'yes':'no';
+  const text=ready?'对抗时机 · 点击':'对抗时机 · 等待';
+  if(btn.textContent!==text)btn.textContent=text;
+ }
  function clearSupport(){if(supportCar)supportCar.root.visible=false;support=null;}
  function supportPose(){return support&&support.active?{...support,root:supportCar.root}:null;}
  window.r40SupportPolicePose=supportPose;
@@ -71,6 +126,7 @@ const r35Enforcement=(()=>{
   const gap=(g.m-support.m)*g.dir,leadGap=(g.m-c.policeM)*g.dir;
   const target=leadGap>0&&leadGap<35?max(12,leadGap+8):12;
   let desired=min(g.passable?28:24,max(0,abs(p.v)+(gap-target)*.85));
+  if(c.stage==='search'&&c.arcadeBreak&&c.searchAge<c.arcadeBreak)desired=min(desired,7);
   if(abs(p.v)<.8)desired=min(6,max(0,(gap-target)*.7));
   if(support.role==='gate'){
    // Fixed in-game blocker; do not slide it after the player's steering.
@@ -103,6 +159,7 @@ const r35Enforcement=(()=>{
  }
  function orderStop(p,c,unit){
   if(c.stopOrder)return;
+  contest(c).pressure=100;contest(c).peak=100;pursuitStats().peakPressure=100;
   c.stopOrder=true;c.orderAge=0;c.orderLost=0;c.orderUnit=unit.id;
   flash('🚨 警车拦停 · 请松开油门',3);
  }
@@ -117,19 +174,9 @@ const r35Enforcement=(()=>{
    control.gas=0;p.gas=0;control.brake=1;return;
   }
   if(p.gear<1)return;
-  // A visible, close game cruiser issues a local stop command even when
-  // the original front checkpoint cannot be reached on a narrow curve.
-  // Apply to the actual pedal inputs, not velocity; hold under full throttle.
-  if(c.stage==='escort'){
-   if(Math.hypot(z.f,z.l)<19){control.gas=0;p.gas=0;control.brake=1;}
-   return;
-  }
-  // During an active pass/block, a genuinely adjacent patrol can begin the
-  // game stop while it moves ahead. This prevents full throttle outrunning
-  // the block before it can occupy the forward lane.
-  if((c.stage==='pass'||c.stage==='block')&&z.f>-5&&z.f<18&&abs(z.l)>2.05&&abs(z.l)<5.4){
-   control.gas=0;p.gas=0;control.brake=max(control.brake,.62);
-  }
+  // During the contest the player's pedal remains under their control.
+  // Only a stationary forward obstacle may cause local braking before the
+  // pressure bar fills. A side-by-side opponent must not steal the throttle.
   if(c.stage!=='checkpoint'||z.f<=0||abs(z.l)>2.8||z.f>max(22,v*v/9+v*.65+12))return;
   const target=sqrt(7.3*max(0,z.f-8.0));
   if(v>target||z.f<12){control.gas=0;p.gas=0;control.brake=max(control.brake,sat(.42+(v-target)*.42));}
@@ -294,7 +341,7 @@ const r35Enforcement=(()=>{
   document.getElementById('impoundBanTitle').textContent=msg;
   document.getElementById('impoundBanSub').textContent=sub;
   document.getElementById('impoundBanFill').style.width='100%';
-  const c=trip.flags.r35Case;
+  const c=trip.flags.r35Case;contestPresentation(c);
   r36Hud.police('r38-'+(c?.stage||'pending')+':'+!!c?.severe+':'+!!c?.spawned+':'+(c?.round||1),c?.stage!=='released'&&c?.stage!=='detained');
  }
  function placePolice(q,v,dt=0){
@@ -347,26 +394,27 @@ const r35Enforcement=(()=>{
  }
  function loseContact(p,c){
   const x=pursuitStats();x.escapes=(x.escapes||0)+1;
-  c.stage='search';c.searchAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.severe=true;c.reason='未配合检查 · 追逐记录累计';
+  c.stage='search';resetContest(c);c.searchAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.severe=true;c.reason='未配合检查 · 追逐记录累计';
   trip.flags.trapped=false; // retain the actual patrol; no disappearance or respawn jump
   pursuitEvent('escape',Math.min(5500,2500+(x.escapes-1)*1000),'未配合检查 · 追逐脱离');
   show('⚠ 警戒未解除','已记录脱离 '+x.escapes+' 次 · 警戒 '+x.level+'/5');
  }
  function tryRecontact(p,c,g,dt){
-  c.searchAge=(c.searchAge||0)+dt;
+  c.searchAge=(c.searchAge||0)+dt;contestPresentation(c);
   const x=pursuitStats(),list=cars(p);
+  const arcade=c.arcadeBreak&&c.searchAge<c.arcadeBreak;
   if(!impoundScene.active||!c.spawned){if(g)spawnPatrol(p,g,c);}
   if(g&&g.key===c.policeKey&&g.dir===c.policeDir&&impoundScene.active){
-   const gap=(g.m-c.policeM)*g.dir,desired=min(g.passable?27:15,max(0,abs(p.v)+(gap-9)*.7));
+   const gap=(g.m-c.policeM)*g.dir,desired=arcade?min(impoundScene.v,7):min(g.passable?27:15,max(0,abs(p.v)+(gap-9)*.7));
    const v=toward(impoundScene.v,desired,dt*6),m=sat(c.policeM+g.dir*v*dt,g.lo,g.hi),q=pose(g,m,c.lane=toward(c.lane,0,dt*.5));
    if(safePose(q)&&trafficClearPose(q,list)&&(!support||carContactDepth(q,support)<=0)&&Math.hypot(q.x-p.x,q.s-p.s)>7){c.policeM=m;placePolice(q,v,dt);}
-  }else if(impoundScene.active){
+  }else if(impoundScene.active&&!arcade){
    moveTrail(p,c,dt);const h=frame(impoundScene);if(g&&h&&g.key===h.key&&g.dir===h.dir){const ll=closestLane(h,impoundScene);if(ll.d<.7){c.policeKey=h.key;c.policeDir=h.dir;c.policeM=h.m;c.lane=ll.lane;}}
   }
   supportStep(p,c,g,dt,list);
   const dist=impoundScene.active?Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s):Infinity;
-  if(c.searchAge>=2&&dist<38&&g&&!inLot(p)&&!p.entry&&!p.leaving){
-   c.stage='tail';c.round=(c.round||1)+1;c.roundAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;x.reacquisitions=(x.reacquisitions||0)+1;
+  if(c.searchAge>=max(4,c.arcadeBreak||0)&&dist<38&&g&&!inLot(p)&&!p.entry&&!p.leaving){
+   c.stage='tail';delete c.arcadeBreak;resetContest(c);c.round=(c.round||1)+1;c.roundAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;x.reacquisitions=(x.reacquisitions||0)+1;
    show('🚨 再次拦截','第 '+c.round+' 轮检查 · 警戒 '+x.level+'/5');flash('🚨 再次交通检查',2.8);
    if(typeof saveTrip==='function')saveTrip();
   }else show('⚠ 警戒未解除','待再次交通检查 · 警戒 '+x.level+'/5');
@@ -441,7 +489,7 @@ const r35Enforcement=(()=>{
  function fSafeHold(p){trip.flags.trapped=true;p.gas=0;keys={};}
  function clearFineBanner(){const b=document.getElementById('violationBanner');if(b){b.hidden=true;b.classList.remove('show');}if(typeof vbTimer!=='undefined'&&vbTimer){clearTimeout(vbTimer);vbTimer=0;}}
  function release(p,c){
-  c.done=true;c.stage='released';trip.flags.trapped=false;trip.flags.r35ReleasedAt=trip.time;
+  c.done=true;c.stage='released';contestPresentation(null);trip.flags.trapped=false;trip.flags.r35ReleasedAt=trip.time;
   const x=pursuitStats();x.clears=(x.clears||0)+1;
   trip.flags.r35Passing=false;trip.flags.warnWrong=false;trip.flags.wrongLock=true;
   trip.flags.anchor=null;trip.flags.parking=0;trip.flags.parkingLock=false;
@@ -452,7 +500,7 @@ const r35Enforcement=(()=>{
   trip.log.push({what:'交通执法 · 配合停车核查后放行',t:trip.time});if(typeof saveTrip==='function')saveTrip();
  }
  function severeEnd(p,c){
-  c.done=true;c.stage='detained';clearFineBanner();
+  c.done=true;c.stage='detained';contestPresentation(null);clearFineBanner();
   finalizeImpoundCase(p,namedPlace(p),'严重交通违规','重复逆向或拒停','行程中止',
    '因'+c.reason+'，本次行程结束，车辆暂停使用。可重新出发，收藏照片保留。',true);
   // Do not hand the new-route officer back to the old hill-only animation.
@@ -477,9 +525,9 @@ const r35Enforcement=(()=>{
  }
  function policeStep(p,dt){
   const f=trip.flags,c=f.r35Case;
-  if(!c){if(support)clearSupport();return false;}
-  if(trip.mode==='free'){c.done=true;f.trapped=false;resetImpoundScene();clearSupport();return false;}
-  if(c.done){
+  if(!c){contestPresentation(null);if(support)clearSupport();return false;}
+  if(trip.mode==='free'){c.done=true;contestPresentation(null);f.trapped=false;resetImpoundScene();clearSupport();return false;}
+  if(c.done){contestPresentation(null);
    if(c.stage==='released'&&trip.time-(f.r35ReleasedAt??-999)<4){show('✓ 检查完毕','可以继续驾驶');return true;}
    const b=document.getElementById('impoundBanner');if(b?.dataset.r35==='yes'){delete b.dataset.r35;b.hidden=true;}
    return false;
@@ -513,7 +561,7 @@ const r35Enforcement=(()=>{
    const x=pursuitStats();x.refusals=(x.refusals||0)+1;pursuitEvent('refusal',1500,'未配合停车检查');
    flash('🚨 请立即停车',2.8);
   }
-  if(c.severe&&c.stage==='tail'&&c.roundAge>=(c.round>1?2.5:10)&&g?.passable)c.stage='pass';
+  if(c.severe&&c.stage==='tail'&&c.roundAge>=(c.round>1?2.5:6.5)&&g?.passable)c.stage='pass';
   // On the same actual route use longitudinal coordinate + physical lane
   // blend. At route transitions follow the real breadcrumb geometry.
   if(g&&g.key===c.policeKey&&g.dir===c.policeDir){
@@ -532,11 +580,17 @@ const r35Enforcement=(()=>{
    if(c.stage==='pass'&&(!g.passable||!opposingClear(p,list,g.a,35))){c.stage='tail';delete c.passLane;}
    if(c.stage==='pass'){
     const side=c.passLane??(c.passLane=closestLane(g,p).lane>=.5?0:1);c.lane=toward(c.lane,side,dt*.48);desired=abs(c.lane-side)<.22?min(cap+2.5,speed+7):min(cap,speed+2);
-    if(gap<-blockGap){c.stage='block';c.blockLane=closestLane(g,p).lane>=.5?1:0;delete c.passLane;}
+    // A visible game rival paces alongside for a short contest window.
+    // It no longer rockets out of the camera immediately after passing.
+    if(abs(c.lane-side)<.18&&gap<3&&gap>-13&&!c.stopOrder){
+     c.sideDuel=(c.sideDuel||0)+dt;
+     if(c.sideDuel<5.2)desired=min(cap+2,max(0,speed+(gap+1.5)*.75));
+    }
+    if(gap<-blockGap||c.stopOrder&&gap<-14){c.stage='block';c.blockLane=closestLane(g,p).lane>=.5?1:0;delete c.passLane;c.sideDuel=0;}
    }
    if(c.stage==='block'){
     c.lane=toward(c.lane,c.blockLane??(g.wrong?1:0),dt*.52);
-    desired=max(0,min(cap,(gap+blockGap)*.75+speed));
+    desired=max(0,min(cap,(gap+(c.stopOrder?18:blockGap))*.75+speed));
    }
    if(c.stage==='tail'){const slight=agile&&gap>7.2&&gap<17&&opposingClear(p,list,g.a,28)?(g.wrong?.12:.13+.09*sin(c.roundAge*1.7)):0;c.lane=toward(c.lane,slight,dt*.42);}
    if(c.stage==='checkpoint'){desired=0;/* parked cruiser never slides sideways with the player */}
@@ -563,7 +617,7 @@ const r35Enforcement=(()=>{
      desired=min(desired,sqrt(ov*ov+8.4*max(0,z.f-7)));
     }
    }
-   let v=toward(impoundScene.v,desired,dt*(desired<impoundScene.v?7.4:6.0)),m=sat(c.policeM+g.dir*v*dt,g.lo,g.hi),q=pose(g,m,c.lane);
+   let v=toward(impoundScene.v,desired,dt*(desired<impoundScene.v?(c.stopOrder?10.5:7.4):6.0)),m=sat(c.policeM+g.dir*v*dt,g.lo,g.hi),q=pose(g,m,c.lane);
    if(c.stage==='checkpoint'&&abs(v)<2.5){const angled={...q,a:impoundScene.a+sat(angleDiff(q.a+.22,impoundScene.a),-dt*.5,dt*.5)};if(safePose(angled)&&carContactDepth(angled,p)<=0&&trafficClearPose(angled,list))q=angled;}
    // The moving cruiser cannot overlap real traffic or the player.
    const pp=relative(q,p,q.a),clearPlayer=abs(pp.f)>5.8||abs(pp.l)>2.05;
@@ -591,7 +645,7 @@ const r35Enforcement=(()=>{
      // The game car has physically passed the fixed checkpoint: log this
      // distinct event and let the same visible patrol re-enter pursuit.
      const st=pursuitStats();st.escapes=(st.escapes||0)+1;st.reacquisitions=(st.reacquisitions||0)+1;
-     c.stage='tail';c.roundAge=0;c.round++;c.severe=true;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.reason='未配合检查 · 追逐记录累计';delete c.blockLane;delete c.passLane;
+     c.stage='tail';resetContest(c);c.roundAge=0;c.round++;c.severe=true;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.reason='未配合检查 · 追逐记录累计';delete c.blockLane;delete c.passLane;
      pursuitEvent('escape',Math.min(5500,2500+(st.escapes-1)*1000),'未配合检查 · 追逐脱离');
      flash('🚨 再次交通检查',2.8);
     }
@@ -609,24 +663,36 @@ const r35Enforcement=(()=>{
   const unit=localPatrol(p,28,g),near=unit&&unit.dist<15.5?unit:null;
   c.closeAge=near?min(6,(c.closeAge||0)+dt):max(0,(c.closeAge||0)-2*dt);
   const front=unit&&unit.dist<22?unit:null;
-  if(front&&front.id==='support'&&support.role==='gate'&&front.z.f>0&&abs(front.z.l)<2.8&&c.refusalMarked)orderStop(p,c,front);
-  if(!c.stopOrder&&near&&c.severe&&c.refusalMarked&&c.closeAge>=1.5&&
-      (c.roundAge>=20.5||c.roundAge>=13&&!g?.passable)){
-   orderStop(p,c,near);
+  accountContest(c,unit,speed,dt);
+  // Contest pressure replaces automatic time-triggered loss of control.
+  // An actual close car is still required before the game can force a stop.
+  if(!c.stopOrder&&contestReady(c)&&front&&c.severe){
+   orderStop(p,c,front);
    if(c.stage==='tail')c.stage='escort';
   }
-  if(c.stage==='checkpoint'&&front&&front.z.f>0&&abs(front.z.l)<2.8)orderStop(p,c,front);
+  if(front&&front.z.f>0&&abs(front.z.l)<2.8&&c.refusalMarked&&
+     (contestReady(c)||c.roundAge>=10&&c.stage==='checkpoint'&&speed<5&&front.dist<13)&&
+     (c.stage==='checkpoint'||front.id==='support'&&support?.role==='gate'))orderStop(p,c,front);
   if(c.stopOrder){
    c.orderAge=(c.orderAge||0)+dt;c.orderLost=unit?0:(c.orderLost||0)+dt;
    if(c.orderLost>=2.2){loseContact(p,c);return true;}
    if(stopped&&unit&&unit.dist<17){
+    // Allow the already-visible forward opponent to finish its game
+    // alignment while the stopped player sees both units. Never wait
+    // indefinitely or move a cruiser discontinuously.
+    const fwd=relative(p,impoundScene,p.a);
+    if((c.stage==='block'||c.stage==='checkpoint')&&fwd.f>13&&fwd.f<45&&
+       (c.finishBlockAge||0)<2.2){
+     c.finishBlockAge=(c.finishBlockAge||0)+dt;
+     show('🚨 前方警车封堵','停车完成 · 等待交通检查');return true;
+    }
     c.stage='intercept';fSafeHold(p);beginReview(p,c);return true;
    }
   }
   // Prefer the original physical forward block, but do not allow an
   // endless tail chase when traffic, bends or short roads prevent it.
   // This stop request needs an actual close cruiser, never a distant timer.
-  if(c.severe&&c.stage!=='checkpoint'&&c.stage!=='intercept'&&c.stage!=='escort'&&c.roundAge>=20&&dist<12&&speed>2){
+  if(c.severe&&c.stage!=='checkpoint'&&c.stage!=='intercept'&&c.stage!=='escort'&&c.roundAge>=14&&dist<12&&speed>2&&!g?.passable){
    c.stage='escort';c.escortAge=0;delete c.escortLane;flash('🚨 警车已靠近 · 请停车',2.6);
   }
   if(c.stage==='escort'){
@@ -635,7 +701,7 @@ const r35Enforcement=(()=>{
    else if(speed<.8&&dist<13){c.stage='intercept';fSafeHold(p);}
   }
   if(c.stage==='intercept'){fSafeHold(p);show('🚨 请停稳','请等待交警');if(stopped)beginReview(p,c);}
-  else if(c.stop>=1.3&&dist<9.5)beginReview(p,c);
+  else if(c.stop>=1.3&&unit&&unit.dist<12)beginReview(p,c);
   else{
    c.lost=dist>62&&!unit&&speed>3.0?(c.lost||0)+dt:0;
    if(c.lost>=2.0){loseContact(p,c);return true;}
@@ -677,5 +743,11 @@ const r35Enforcement=(()=>{
  function hydrateAlbum(){
   if(typeof storage==='function')storage('r35/history').then(a=>mergeAlbum(a)).catch(()=>{});
  }
+ const action=document.getElementById('r47ContestAction');
+ // Tap origin is the dedicated game action, even if a steering touch
+ // is already held. Dragging across it never activates it.
+ action.addEventListener('touchstart',e=>{if(!action.disabled){e.preventDefault();e.stopPropagation();rally();}},{passive:false});
+ action.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')e.stopPropagation();});
+ action.addEventListener('click',e=>{e.stopPropagation();rally();});
  return {roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,settleOutstanding,supportPose,renderSupport,clearSupport,brakeDirective,parkingPursuit};
 })();

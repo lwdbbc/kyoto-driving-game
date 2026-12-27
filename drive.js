@@ -323,7 +323,7 @@ function checkBlocked(p,prev,dt){
  if(auto)return;
  const moved=Math.hypot(p.x-prev.x,p.s-prev.s);
  const trying=keys.KeyW&&!keys.KeyS&&p.gear&&p.engine&&!p.hand&&p.gas>.1;
- const wait=abs(p.x)<6&&p.s>163&&p.s<219&&signalState.phase!==0||
+ const wait=(!p.contact&&loopR26.waitB(p))||abs(p.x)<6&&p.s>163&&p.s<219&&signalState.phase!==0||
    p.x>-40&&p.x<-14&&p.s>227&&p.s<237&&(signalState.time<4||signalState.time>=18);
  if(!trying||wait||!p.contact||moved>dt*.1)p.blockTime=0;
  else p.blockTime=(p.blockTime||0)+dt;
@@ -507,7 +507,7 @@ function constraints(p, prev) {
     }else{
       if(trip.flags.hitLock)trip.flags.touch=trip.time;
       if(abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
-        incident('hit',abs(p.v));
+        incident('hit',abs(p.v),{cause:roadHit?'road':hit?.r?'fixture':'vehicle'});
         error(roadHit?'轻擦路沿，请缓行':hit?.r?'碰擦路边设施，请缓行':'碰擦车辆，请留车距');
       }
       resolveScrape(p,prev,near);

@@ -1,0 +1,13 @@
+# R51: intersection liveness and game offense tiers
+## Issue
+R49/R50 had two overlapping wait states: the B traffic signal consulted the player's crossing marker and an NPC's upstream north-turn reservation, which could suppress several greens indefinitely if either car stopped. The general forbidden-parking timer did not cover all four real B approaches or a blocked vehicle. It could end the trip while the player was trying to cross.
+
+## Changes
+- B's four exclusive green windows and protected pedestrian window remain on the 60s cycle; actual physical conflict-box occupancy determines entry/yield independently. No sticky upstream reservation holds all lamps red. The navigation shows seconds until the next green, or a green/yield message if a vehicle still occupies the box. NPC may enter from its approach only when the light and actual box are clear.
+- While on the B travel/recovery area, waiting for lights, queues, or an obstruction never counts as parking. Any stale parking countdown is cleared even when stopped. Actual stationary ordinary parking check completes with the original ticket instead of automatically ending the journey.
+- Game tiers: minor: 20% excess for 1.8s, first low-speed (<35km/h) red, light scrape, ordinary parking. Dangerous: 50% excess sustained 3s (same record upgraded, only charge the difference), red >=35km/h or repeated red, sustained wrong-way, high-speed actual vehicle collision, pedestrian/cyclist hit. A dangerous event triggers physical checking on a clear road. Refusal or repeated dangerous events may escalate pursuit/penalties. Normal green/red queue is never counted as refusal. No forced inspection/stop inside B; let the actual road clear.
+- Menu explicitly describes categories, central warnings and settlement mark them distinctly; existing compact chase meter highlights escalation without increasing overlay size. Keep R49 actual patrol, original Mandarin recordings, B mobile GPU budgets, vending collisions, and R50 optional sport camera.
+- Rule thresholds/amounts are fictional game balance, not real law. Historic saved rows preserve their old recorded severity/nominal amounts.
+
+## Tests
+Reproducible browser test deploy/tests/r51-b-enforcement.py. Actual mobile-size browser physics 125 seconds at B, exclusive lamp timing and no parking/fees. Controlled occupied box yields despite green. Minor vs dangerous speed escalation and ordinary parking cooperation. Two full existing complementary routes (642.6/634.9 game seconds) including summit parking and optional resumption, with zero collision, overspeed, violation or script error. Browser checks do not establish iPhone native memory stability.

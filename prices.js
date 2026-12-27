@@ -26,6 +26,7 @@ const PRICES = {
     crosswalk: 500,
     impound: 6000,
     red: 3000,
+    redMinor: 1000,
     fast: 1000,
     veryFast: 2000,
     wrong: 1200,

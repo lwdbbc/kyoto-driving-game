@@ -204,8 +204,8 @@ function routeSketch(c) {
 function r38Yen(n){return '¥'+r38Number(n).toLocaleString('zh-CN');}
 function r38EndingSummary(t,heading='交通记录与结算'){
  const v=r38ReportStats(t),p=v.pursuit,free=t?.mode==='free'||t?.mode==='demo';
- const kpis=[['累计违规',v.total+' 次'],['严重违规',v.major+' 次'],['本程交通扣款',r38Yen(v.totalPenalty)],['驾驶扣分累计',v.points+' 分']];
- const score='驾驶评分 '+v.baseScore+' 分'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 挑战得分 '+v.drivingScore+' 分':'');
+ const kpis=[['一般违规',v.minor+' 次'],['危险驾驶／严重',v.major+' 次'],['本程交通扣款',r38Yen(v.totalPenalty)],['驾驶扣分累计',v.points+' 分']];
+ const score='累计 '+v.total+' 次 · 驾驶评分 '+v.baseScore+' 分'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 挑战得分 '+v.drivingScore+' 分':'');
  const money=free?'当前自由观光免扣旅费'+(v.nominal?' · 记录应扣 '+r38Yen(v.nominal):''):'余额扣除 '+r38Yen(v.cash)+' · 保证金扣除 '+r38Yen(v.deposit);
  const detail=(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · 对抗阶段 '+p.duels+' · 对抗成功 '+p.rallies+' · 正面拦停 '+p.frontLocks+' · 最高压力 '+Math.round(p.peakPressure)+'% · ':'')+'拒停 '+p.refusals+' · 摆脱 '+p.escapes+' · 再拦截 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合结束 '+p.clears+' · 执法等级 '+p.level;
  const groups=v.groups.length?v.groups.map(g=>'<span class="r38-type'+(g.major?' major':'')+'">'+htmlText(g.label)+' '+g.count+' 次'+(g.major&&g.major!==g.count?'（严重 '+g.major+'）':'')+' · '+g.points+' 分'+(g.cash+g.deposit?' · '+r38Yen(g.cash+g.deposit):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>').join(''):'<span class="r38-type clean">无违规记录</span>';
@@ -342,7 +342,7 @@ function journalTab(tab = 'overview') {
   } else if (tab === 'traffic') {
     root.innerHTML = r38EndingSummary(trip,trip.ended?'最终交通结算':'累计交通违规')+gridRows(
       ['时间', '事项', '地点', '级别', '扣分', '余额扣除', '保证金'],
-      trip.infractions.map((x) => {const r=r38TrafficRow(x);return [stampTime(x.at),x.what,x.where,r.major?'严重':'一般',r.points+' 分',r38Yen(r.cash),r38Yen(r.deposit)];}),
+      trip.infractions.map((x) => {const r=r38TrafficRow(x);return [stampTime(x.at),x.what,x.where,r.major?'危险／严重':'一般违规',r.points+' 分',r38Yen(r.cash),r38Yen(r.deposit)];}),
     );
     el('jNote').textContent = '交通事件按发生顺序保留；已扣款不会在结束时重复计费。';
   } else {

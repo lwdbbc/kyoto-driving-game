@@ -4,7 +4,7 @@ function speedLimit(p) {
   return inLot(p)?z.lot:loopR26.limit(p)??(p.x<-140?z.hill:p.s<153?z.bridge:z.city);
 }
 let vbTimer = 0;
-function showViolationAlert(code, what, amount, where = '', depositPart = 0) {
+function showViolationAlert(code, what, amount, where = '', depositPart = 0, row=null) {
   const box = document.getElementById('violationBanner');
   if (!box) return;
   const isHit = ['hit', 'pedestrianHit', 'cyclistHit'].includes(code);
@@ -29,7 +29,7 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0) {
   const tally=typeof r38ReportStats==='function'?r38ReportStats(trip):null;
   document.getElementById('vbSub').textContent = feeText + (where ? ' · ' + where : '') + (tally?.major?' · 严重累计 '+tally.major+' 次':' · 已记录');
   box.dataset.kind = isHit || depositPart > 0 ? 'hit' : isHorn ? 'horn' : 'rule';
-  box.dataset.severity=trip.infractions.at(-1)?.severity||'minor';
+  box.dataset.severity=(row||trip.infractions.at(-1))?.severity||'minor';
   box.hidden = false;
   box.classList.remove('show');
   const bar = document.getElementById('vbBar');
@@ -41,6 +41,7 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0) {
   void box.offsetWidth;
   box.classList.add('show');
   r36Hud.fine(code);
+  const major=box.dataset.severity==='major';box.dataset.r38Severity=major?'major':'minor';document.getElementById('vbBadge').textContent=major?'危险驾驶':'一般违规';
   if (vbTimer) clearTimeout(vbTimer);
   vbTimer = setTimeout(() => {
     box.classList.remove('show');
@@ -106,13 +107,24 @@ function triggerHorn(p = state) {
   incident('horn');
 }
 // R38: values are game scoring/fictional currency, not real penalties.
-function r38OffenseMeta(code,amount){
- const major=['red','wrong','pedestrianHit','cyclistHit','refusal','escape','impound','unresolved'].includes(code)||code==='fast'&&amount>=PRICES.penalties.veryFast;
- const points=({red:20,wrong:15,fast:major?14:8,parking:10,crosswalk:18,priority:20,hit:12,pedestrianHit:25,cyclistHit:22,horn:10,refusal:16,escape:22,impound:35,unresolved:20})[code]||0;
+function r38OffenseMeta(code,amount,detail={}){
+ // R51 game categories, not real-world law. A single low-speed signal
+ // mistake is a ticket; dangerous speed, repeated signal offences and
+ // sustained wrong-way driving trigger the police system.
+ const speed=detail.speed??abs(state?.v||0)*3.6;
+ const repeat=code==='red'&&trip.infractions.some(r=>r.code==='red');
+ const major=detail.severity?detail.severity==='major':
+  ['wrong','pedestrianHit','cyclistHit','refusal','escape','impound','unresolved'].includes(code)||
+  code==='red'&&(speed>=35||repeat)||
+  code==='fast'&&amount>=PRICES.penalties.veryFast||
+  code==='hit'&&detail.cause==='vehicle'&&speed>=30;
+ const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,hit:major?18:8,pedestrianHit:25,cyclistHit:22,horn:5,refusal:16,escape:22,impound:35,unresolved:20})[code]||0;
  return {severity:major?'major':'minor',points};
 }
-function offense(code, what, amount) {
+function offense(code, what, amount, detail={}) {
   if (trip.mode === 'demo' || trip.ended) return;
+  const meta=r38OffenseMeta(code,amount,detail);
+  if(code==='red'&&meta.severity==='minor'&&amount===PRICES.penalties.red)amount=PRICES.penalties.redMinor;
   const scaled = trip.mode === 'master' ? Math.round(amount * 1.5) : amount;
   const paid = unlimited() ? 0 : min(scaled, trip.amount);
   const depositPart = unlimited() ? 0 : max(0, scaled - paid);
@@ -129,7 +141,8 @@ function offense(code, what, amount) {
     amount: paid,
     deposit: depositPart,
     nominal: scaled,
-    ...r38OffenseMeta(code,amount),
+    ...meta,
+    speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
   };
   trip.infractions.push(item);
   charge(what, scaled, item.where, 'event/' + trip.infractions.length);
@@ -138,18 +151,27 @@ function offense(code, what, amount) {
   if(item.severity==='major'&&typeof saveTrip==='function')saveTrip();
   if (ac && !recording)
     for (let k = 0; k < 2; k++) tone(650 + k * 175, 0.19, 0.19, ac.currentTime + 0.23 * k);
+  return item;
 }
-function incident(code, speed = 0) {
+function upgradeSpeedOffense(row,limit){
+ if(!row||row.code!=='fast'||row.severity==='major'||trip.ended)return;
+ const total=trip.mode==='master'?Math.round(PRICES.penalties.veryFast*1.5):PRICES.penalties.veryFast;
+ const diff=Math.max(0,total-(row.nominal||0)),paid=unlimited()?0:min(diff,trip.amount),dep=unlimited()?0:max(0,diff-paid);
+ row.severity='major';row.points=14;row.what='危险超速 · 限 '+limit;row.amount+=paid;row.deposit+=dep;row.nominal=total;row.speed=Math.round(abs(state.v)*36)/10;
+ charge(row.what+' · 补扣差额',diff,row.where,'upgrade/'+(trip.infractions.indexOf(row)+1));
+ showViolationAlert('fast',row.what,paid,row.where,dep,row);r35Enforcement.registerOffense(row);if(typeof saveTrip==='function')saveTrip();
+}
+function incident(code, speed = 0, detail={}) {
   if (trip.mode === 'demo' || trip.ended) return;
   const f = trip.flags;
   if (code === 'red') {
     let key = signalState.cycle + ':' + (state.turn ? 'cross' : 'bridge');
     if (key !== f.redKey) {
       f.redKey = key;
-      offense('red', '闯红灯', PRICES.penalties.red);
+      offense('red', '闯红灯', PRICES.penalties.red,{speed:abs(state.v)*3.6});
     }
   } else if (code === 'hit') {
-    if (!f.hitLock) offense('hit', '碰撞维修', PRICES.repair[speed >= 8 ? 2 : speed >= 4 ? 1 : 0]);
+    if (!f.hitLock) offense('hit', '碰撞维修', PRICES.repair[speed >= 8 ? 2 : speed >= 4 ? 1 : 0],{...detail,speed:abs(speed)*3.6});
     f.hitLock = true;
     f.touch = trip.time;
     f.clear = 0;
@@ -228,7 +250,7 @@ function updateImpoundBanner(sec, maxSec, reasonTitle, stageMode) {
         : '⚠ 禁停区 · 请驶离 · ' + left + ' 秒';
   }
   if (subEl) {
-    subEl.textContent = stageMode === 'police' ? '请立即驶离' : '此处严禁停放';
+    subEl.textContent = stageMode === 'police' ? '可驶离；检查开始后请配合' : '此处严禁停放';
   }
   if (fillEl) fillEl.style.width = sat((elapsed / span) * 100, 0, 100).toFixed(1) + '%';
 }
@@ -376,6 +398,8 @@ function lockInterceptedPlayer(p) {
 function illegalParkingInfo(p, lot) {
   if (lot || (typeof bayAt === 'function' && bayAt(p))) return null;
   if (p.s <= 27 && p.x >= -15) return null;
+  // B junction traffic waiting and collision recovery is never storage parking.
+  if(loopR26.protectedBWait(p))return null;
   const onCrosswalk = abs(p.x) < 6.4 && p.s > 219.6 && p.s < 227.6;
   const inIntersection = !onCrosswalk && abs(p.x) < 8.4 && abs(p.s - 232) < 6.2;
   const wrongLane =
@@ -438,6 +462,15 @@ function ruleStep(p, dt, prev) {
   const grace = PRICES.grace || 5;
   const enforceDur = 4.5;
   const parkInfo = kmh < 0.35 ? illegalParkingInfo(p, lot) : null;
+  // A queue can become legal while the vehicle is still stationary. Do
+  // not carry a stale parking countdown or legacy patrol into B.
+  if(kmh<.35&&!parkInfo&&!f.wanted&&!f.trapped&&!f.impounded&&!(f.r35Case&&!f.r35Case.done)){
+   if(f.parking||f.anchor||f.enforcingStarted||f.policeDispatched){
+    if(f.policeDispatched&&typeof clearImpoundPolice==='function')clearImpoundPolice();
+    Object.assign(f,{parking:0,parkingLock:false,parkingWarned:false,anchor:null,policeDispatched:false,officerWalking:false,enforcingStarted:false,enforceElapsed:0});
+    updateImpoundBanner(0,maxImpound,'','warn');
+   }
+  }
 
   // 状态 A：已被警车物理封堵在车前（锁车截停），等待车前执法动画与取证抓拍后展示罚款与拘留画面
   if(trip.mode==='free'){
@@ -549,7 +582,7 @@ function ruleStep(p, dt, prev) {
     // 状态 C：常规违停阶梯流程（先罚 ¥500 → 简短倒计时 → 倒计时前开走绝不追赶 → 倒计时结束后再逃触发追逐战）
     const distFromAnchor = f.anchor ? Math.hypot(p.x - f.anchor[0], p.s - f.anchor[1]) : 0;
     const escapedBeforeEnd = f.anchor && !f.enforcingStarted && distFromAnchor > 8;
-    const escapedAfterEnd = f.anchor && f.enforcingStarted && distFromAnchor > 10;
+    const escapedAfterEnd = f.anchor && f.enforcingStarted && distFromAnchor > 10 && f.officerWalking;
 
     if (escapedBeforeEnd && !f.impounded) {
       f.anchor = null;
@@ -579,7 +612,7 @@ function ruleStep(p, dt, prev) {
       f.wantedStopSec = 0;
       f.wantedLot = null;
       r35Enforcement.parkingPursuit(p);
-    } else if (parkInfo) {
+    } else if (parkInfo&&!f.parkingReviewed) {
       f.parking = (f.parking || 0) + dt;
       f.parkReason = parkInfo;
       if (f.parking >= 2.5 && !f.parkingWarned) {
@@ -615,12 +648,16 @@ function ruleStep(p, dt, prev) {
         f.enforceElapsed = (f.enforceElapsed || 0) + dt;
         updateImpoundBanner(maxImpound, maxImpound, parkInfo.title, 'enforcing');
         if (f.enforceElapsed >= enforceDur) {
-          finalizeImpoundCase(p, namedPlace(p), parkInfo.title, parkInfo.desc, '', '', false);
-          return;
+          // Cooperation completes a minor parking check. Only an actual
+          // subsequent refusal can enter the severe pursuit game.
+          f.enforcingStarted=false;f.enforceElapsed=0;f.policeDispatched=false;f.officerWalking=false;f.parkingReviewed=true;f.anchor=null;
+          if(typeof clearImpoundPolice==='function')clearImpoundPolice();
+          updateImpoundBanner(0,maxImpound,'','warn');
+          flash('一般违停检查完毕 · 请驶离',3);return;
         }
       }
     } else if (!f.anchor && kmh > 1.2) {
-      f.parking = 0;
+      f.parkingReviewed=false;f.parkingLock=false;f.parking = 0;
       f.parkingWarned = false;
       updateImpoundBanner(0, maxImpound, '', 'warn');
     } else if (f.anchor && !f.impounded) {

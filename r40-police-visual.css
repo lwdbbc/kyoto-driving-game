@@ -80,3 +80,8 @@ body.album-open #r47Contest,body:has(dialog[open]) #r47Contest{display:none!impo
  #r47Contest{max-width:34%;padding:4px 5px}
  #r47ContestLabel{font-size:11px} #r47ContestDetail{font-size:9px}
 }
+
+/* R51: distinguish the serious game pursuit from an ordinary inspection, without covering more road. */
+#r47Contest[data-r51-heat=severe]{border-color:#ff805f!important;background:#452928eb!important;}
+#r47Contest[data-r51-heat=severe] #r47ContestLabel{color:#ffbd96!important;}
+#r47Contest[data-r51-heat=check]{border-color:#edc87c!important;}

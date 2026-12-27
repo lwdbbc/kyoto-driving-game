@@ -321,7 +321,7 @@ function updateLots(p) {
           mvDist = Math.hypot(mvX, mvS);
         obj.lastX = nx;
         obj.lastS = ns;
-        const yy=gradeY(-nx)+garageDepth(-nx,ns)+.045,clear=r45Solid.safeWalker(nx,yy,-ns);
+        const yy=gradeY(-nx)+garageDepth(-nx,ns)+.045,clear=r45Solid.safeWalker(nx,yy,-ns,nx,-ns,.38,man.root.visible?{x:man.root.position.x,z:man.root.position.z}:null);
         man.root.visible=!!clear;if(clear)man.root.position.set(clear.x,gradeY(-clear.x)+garageDepth(-clear.x,-clear.z)+.045,clear.z);
         if (moving && mvDist > 0.0015) {
           obj.dodgePhase += (mvDist * tau) / 1.05;
@@ -370,7 +370,7 @@ function updateLots(p) {
       obj.lastX = x;
       obj.lastS = s;
       obj.ready = true;
-      const yy=gradeY(-x)+garageDepth(-x,s)+.045,clear=r45Solid.safeWalker(x,yy,-s);
+      const yy=gradeY(-x)+garageDepth(-x,s)+.045,clear=r45Solid.safeWalker(x,yy,-s,x,-s,.38,man.root.visible?{x:man.root.position.x,z:man.root.position.z}:null);
       man.root.visible=!!clear;if(clear)man.root.position.set(clear.x,gradeY(-clear.x)+garageDepth(-clear.x,-clear.z)+.045,clear.z);
       if (mvDist > 0.0012) {
         obj.walkPhase = (obj.walkPhase || 0) + (mvDist * tau) / 1.08;
@@ -475,7 +475,7 @@ function updatePatrol(p) {
     o.prevS = s;
     o.walkPhase = (o.walkPhase || 0) + (mvDist * tau) / 1.08;
     const spd = elapsed > 0.001 ? mvDist / elapsed : 0;
-    const y=gradeY(-x)+(main||d<130?.165:.119),clear=r45Solid.safeWalker(x,y,-s);
+    const y=gradeY(-x)+(main||d<130?.165:.119),clear=r45Solid.safeWalker(x,y,-s,x,-s,.38,m.root.visible?{x:m.root.position.x,z:m.root.position.z}:null);
     if(!clear){m.root.visible=false;continue;}
     m.root.position.set(clear.x,gradeY(-clear.x)+(main||d<130?.165:.119),clear.z);
     // 直接按真实位移向量决定面向，彻底根除「倒走」问题

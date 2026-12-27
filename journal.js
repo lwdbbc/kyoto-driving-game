@@ -39,7 +39,7 @@ function showResume(data) {
   el('restoreSave').hidden = false;
   el('restoreSave').textContent = data.trip.ended ? '上次成绩单' : '继续上次行程';
   el('saveStatus').textContent =
-    modeNames[data.trip.mode] + ' · ' + namedPlace(data.state) + ' · ' + stampTime(data.trip.time);
+    modeNames[data.trip.mode] + ' · ' + namedPlace(data.state) + ' · ' + stampTime(data.trip.time)+(r49Memory.recovery?' · 上次在B附近，继续最近保存':'');
 }
 // Historical saved text only: preserve all amounts, timestamps, IDs and event codes.
 function r36LegacyCopy(v){
@@ -207,7 +207,7 @@ function r38EndingSummary(t,heading='交通记录与结算'){
  const kpis=[['累计违规',v.total+' 次'],['严重违规',v.major+' 次'],['本程交通扣款',r38Yen(v.totalPenalty)],['驾驶扣分累计',v.points+' 分']];
  const score='驾驶评分 '+v.baseScore+' 分'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 挑战得分 '+v.drivingScore+' 分':'');
  const money=free?'当前自由观光免扣旅费'+(v.nominal?' · 记录应扣 '+r38Yen(v.nominal):''):'余额扣除 '+r38Yen(v.cash)+' · 保证金扣除 '+r38Yen(v.deposit);
- const detail=(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · 对抗阶段 '+p.duels+' · 对抗成功 '+p.rallies+' · 最高压力 '+Math.round(p.peakPressure)+'% · ':'')+'拒停 '+p.refusals+' · 摆脱 '+p.escapes+' · 再拦截 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合结束 '+p.clears+' · 执法等级 '+p.level;
+ const detail=(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · 对抗阶段 '+p.duels+' · 对抗成功 '+p.rallies+' · 正面拦停 '+p.frontLocks+' · 最高压力 '+Math.round(p.peakPressure)+'% · ':'')+'拒停 '+p.refusals+' · 摆脱 '+p.escapes+' · 再拦截 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合结束 '+p.clears+' · 执法等级 '+p.level;
  const groups=v.groups.length?v.groups.map(g=>'<span class="r38-type'+(g.major?' major':'')+'">'+htmlText(g.label)+' '+g.count+' 次'+(g.major&&g.major!==g.count?'（严重 '+g.major+'）':'')+' · '+g.points+' 分'+(g.cash+g.deposit?' · '+r38Yen(g.cash+g.deposit):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>').join(''):'<span class="r38-type clean">无违规记录</span>';
  return '<section class="r38-summary"><div class="r38-summary-head"><b>'+htmlText(heading)+'</b><span>'+htmlText(score)+'</span></div>'+
  '<div class="r38-metrics">'+kpis.map(([k,val],i)=>'<div'+(i===1&&v.major?' class="major"':'')+'><small>'+k+'</small><strong>'+val+'</strong></div>').join('')+'</div>'+

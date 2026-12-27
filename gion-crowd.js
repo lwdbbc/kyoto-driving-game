@@ -280,7 +280,8 @@ const gionCrowd=(()=>{
       // rather than teleporting sideways; use actual displacement for gait.
       let x=p.x,s=p.s;
       if(n.lastX!==null&&dt>0&&dt<.5){const maxStep=(Math.max(.35,p.speed)+.55)*dt,dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);if(d>maxStep){x=n.lastX+dx/d*maxStep;s=n.lastS+ds/d*maxStep;}}
-      if(!r45Solid.walkerClear(x,.163,-s)){if(n.lastX!==null&&r45Solid.walkerClear(n.lastX,.163,-n.lastS)){x=n.lastX;s=n.lastS;}else{n.g.visible=false;crowdMotionR10.hide(n);continue;}}
+      const prev=n.lastX!==null?{x:n.lastX,z:-n.lastS}:null,clear=r45Solid.safeWalker(x,.163,-s,x,-s,.38,prev);
+      if(!clear){n.g.visible=false;crowdMotionR10.hide(n);continue;}x=clear.x;s=-clear.z;
       let speed=p.speed,phase=p.travel/n.stride+rec.offset*.21;
       if(n.lastX!==null&&dt>.0001&&dt<.5){const dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);speed=d/dt;phase=n.phase+d/n.stride;if(d>.006&&p.moving)p.heading=Math.atan2(-dx,ds);}
       if(n.lastX===null)n.heading=p.heading;

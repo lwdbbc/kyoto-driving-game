@@ -83,6 +83,7 @@ const r31Stops=(()=>{
   const sign=groundAt(o,m+6.3,-8.20);busStop(g,sign[0],sign[2],sign[3],o.name).position.y=sign[1];
   // Vending machine and small traditional stores well behind the platform.
   const v=groundAt(o,m-4.35,-10.85),vm=group(g,...v);vm.rotation.y=v[3]+PI/2;
+  r45Solid.fixture(vm,0,0,0,.85,.62,'vending');
   box(vm,0x8d3833,0,1.00,0,.83,1.99,.57);box(vm,0x252f32,0,1.30,.295,.69,1.05,.035);
   for(let j=0;j<3;j++)for(let i=0;i<5;i++){const col=[0x5f985e,0xd4e6c3,0xf2c777,0x4386b0,0xcf5b4d][(i+j)%5];box(vm,col,(i-2)*.125,.97+j*.29,.32,.081,.19,.05);}
   box(vm,unlit(0xcfe7d9),0,1.90,.31,.69,.12,.035);box(vm,0x222b2b,0,.40,.31,.50,.18,.045);
@@ -227,7 +228,9 @@ const r31Stops=(()=>{
      if(!active&&refill<31){show=near&&refill>=24;const r=ease((refill-24)/7);m=mix(o.m+9.2-i*.7,o.m+1.8+i*.82,r);l=-8.15-i*.14;}
      else if(!active&&served){show=near&&refill>=31;}
     }
-    a.root.visible=show;if(!show)continue;const q=pos(m,l);a.root.position.set(q.x,gradeY(-q.x)+y,-q.s);
+    const prev=a.root.visible?{x:a.root.position.x,z:a.root.position.z}:null;
+    a.root.visible=show;if(!show)continue;const q=pos(m,l),yy=gradeY(-q.x)+y,clear=r45Solid.safeWalker(q.x,yy,-q.s,q.x,-q.s,.32,prev);
+    if(!clear){a.root.visible=false;continue;}a.root.position.set(clear.x,gradeY(-clear.x)+y,clear.z);
     a.root.rotation.y=q.a+(!active&&refill>=24&&refill<31?PI:i===0&&t>3.9?0:i===0?PI/2:-PI/2);
     const moving=active&&(i===0||t>=4.1+(i-1)*2.8)||!active&&i>0&&refill>=24&&refill<31;
     a.walk(p.time*5.2,moving?.76:0);

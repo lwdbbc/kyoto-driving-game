@@ -138,6 +138,7 @@ const streetAtmosR15=(()=>{
   }
   function machine(g,x,z,red){
     const b=group(g,x,.17,z),body=red?0x9c3e37:0xe3e3dc;
+    r45Solid.fixture(b,0,0,.025,.84,.43,'vending');
     box(b,body,0,.84,0,.83,1.68,.37);box(b,0x353b40,0,.95,.20,.70,.92,.015);
     box(b,0xcbd8dd,0,1.08,.218,.63,.63,.018);
     for(let r=0;r<3;r++)for(let c=0;c<5;c++){

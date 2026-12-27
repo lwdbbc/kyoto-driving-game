@@ -24,13 +24,13 @@ const r35Enforcement=(()=>{
    k.near+=dt;
    const boost=phase==='block'||phase==='checkpoint'?1.42:phase==='pass'?1.3:1;
    const strength=unit.dist<10?9.5:unit.dist<16?7.5:3.8;
-   k.pressure=min(100,k.pressure+dt*strength*boost*(support?1.18:1));
+   k.pressure=min(100,k.pressure+dt*strength*boost*(support?1.18:1)*(c.round>1?1.18:1));
   }else{k.near=max(0,k.near-dt);k.pressure=max(0,k.pressure-dt*(unit?1.8:6));}
   k.peak=max(k.peak,k.pressure);stats.peakPressure=max(stats.peakPressure||0,k.peak);
   return k;
  }
  function contestReady(c){const k=contest(c);return c.refusalMarked&&c.roundAge>=15&&k.pressure>=99.5&&k.near>=2;}
- function resetContest(c){const k=contest(c);k.pressure=0;k.near=0;k.lastPhase='';k.attempts++;c.sideDuel=0;}
+ function resetContest(c){delete c.r49Front;delete c.r49FrontTried;const k=contest(c);k.pressure=0;k.near=0;k.lastPhase='';k.attempts++;c.sideDuel=0;}
  function rallyAvailable(c){
   return c&&!c.done&&!c.stopOrder&&c.stage!=='search'&&c.stage!=='review'&&c.stage!=='intercept'&&
    c.age>=5&&abs(state.v)>2&&(c.r47Rallies||0)<1&&contest(c).pressure>=52&&contest(c).pressure<=91;
@@ -52,7 +52,7 @@ const r35Enforcement=(()=>{
   if(!c||c.done||trip.ended||trip.mode==='free'){delete b.dataset.r47;panel.hidden=true;document.getElementById('r47ContestAction').hidden=true;return;}
   panel.hidden=false;
   const k=contest(c),units=[impoundScene.active?impoundScene:null,support].filter(Boolean),d=units.length?Math.min(...units.map(q=>Math.hypot(q.x-state.x,q.s-state.s))):Infinity;
-  const title=c.stage==='search'?'巡逻搜索':c.stage==='review'?'交通检查':c.stopOrder?'拦停制动':c.stage==='checkpoint'?'前方封堵':c.stage==='pass'?'并行较量':c.stage==='block'?'拦截对抗':c.stage==='escort'?'近距离拦截':'警车追赶';
+  const title=c.stage==='search'?'巡逻搜索':c.stage==='review'?'交通检查':c.stage==='front-lock'?'正面拦停':c.stopOrder?'拦停制动':c.stage==='checkpoint'?'前方封堵':c.stage==='pass'?'并行较量':c.stage==='block'?'拦截对抗':c.stage==='escort'?'近距离拦截':'警车追赶';
   b.dataset.r47='yes';const label=document.getElementById('r47ContestLabel'),detail=document.getElementById('r47ContestDetail'),fill=document.getElementById('r47ContestFill');
   const a=title+' · 第'+c.round+'轮 / '+pursuitStats().level+'级',v='压力 '+Math.round(k.pressure)+'% · '+Math.round(k.moving)+'秒 · '+units.length+'辆'+(Number.isFinite(d)?' / '+Math.round(d)+'m':'');
   if(label.textContent!==a)label.textContent=a;if(detail.textContent!==v)detail.textContent=v;
@@ -93,7 +93,7 @@ const r35Enforcement=(()=>{
    Math.hypot(q.x-p.x,q.s-p.s)>5.7;
  }
  function supportStep(p,c,g,dt,list){
-  if(c.done||c.stage==='review'||c.stage==='intercept'){if(support)support.v=0;return;}
+  if(c.done||c.stage==='review'||c.stage==='intercept'||c.stage==='front-lock'){if(support)support.v=0;return;}
   if(!support){
    if(!(c.refusalMarked||c.round>1||c.severe&&c.roundAge>=7)||!g)return;
    // Allocate only one extra game car. A distant reinforcement can enter
@@ -486,6 +486,79 @@ const r35Enforcement=(()=>{
   const x=pursuitStats();if(!c.reviewCounted){c.reviewCounted=true;x.interceptions=(x.interceptions||0)+1;}
   fSafeHold(p);show('🚔 正在检查',c.severe?'请等待检查结果':'请等待交警检查');
  }
+ // R49 final fictional confrontation on a clear in-game surface. The
+ // already present forward car finishes its animation facing the stopped
+ // player. Physical swept poses maintain a tiny bumper clearance; no
+ // collision penetration, warp or remote forced steering is introduced.
+ function frontClear(q,p,list,other){
+  if(!safePose(q)||!trafficClearPose(q,list)||carContactDepth(q,p)>-.025||
+     other&&carContactDepth(q,other)>-.025)return false;
+  if(typeof r45Fixtures==='function'&&r45Fixtures(q,4).some(o=>fixtureContactDepth(q,o)>0))return false;
+  return true;
+ }
+ function frontPlan(p,c,g){
+  if(!c.stopOrder||!c.severe||!g||!impoundScene.active||c.r49FrontTried)return false;
+  c.r49FrontTried=true;
+  const units=[['primary',impoundScene],['support',support]].filter(x=>x[1]);
+  const list=cars(p),a=p.a+PI;
+  const goal={x:p.x-4.94*sin(p.a),s:p.s+4.94*cos(p.a),a};
+  for(const [id,q] of units){
+   const z=relative(p,q,p.a),other=id==='primary'?support:impoundScene;
+   if(z.f<5.2||z.f>34||abs(z.l)>3.6||!frontClear(goal,p,list,other))continue;
+   // Find a rotation point around the current visible cruiser. If the
+   // clearance cannot be established, normal close-car review remains.
+   const from={x:q.x,s:q.s,a:q.a};
+   let turn=null;
+   for(const offset of [0,-.55,.55,-1.05,1.05,-1.55,1.55]){
+    const q0={x:q.x+offset*cos(g.a),s:q.s+offset*sin(g.a),a:q.a};
+    let ok=true;
+    for(let j=0;j<=12&&ok;j++){
+      const b={...q0,a:q.a+angleDiff(a,q.a)*j/12};
+      if(!frontClear(b,p,list,other))ok=false;
+    }
+    if(ok){turn=q0;break;}
+   }
+   if(!turn)continue;
+   c.r49Front={id,goal,turn,phase:'align',age:0,hold:0,lastGap:null,finished:false};
+   c.stage='front-lock';fSafeHold(p);if(support)support.v=0;impoundScene.v=0;
+   show('🚨 正面拦停','车辆已受控 · 警车正在靠近');flash('🚨 正面拦停',2.6);
+   return true;
+  }
+  return false;
+ }
+ function frontStep(p,c,dt){
+  const f=c.r49Front;if(!f){beginReview(p,c);return true;}
+  f.age+=dt;fSafeHold(p);
+  const q=f.id==='primary'?impoundScene:support,other=f.id==='primary'?support:impoundScene,list=cars(p);
+  if(!q||f.age>11){beginReview(p,c);return true;}
+  const set=(v,speed)=>{
+   if(f.id==='primary')placePolice(v,speed,dt);
+   else{Object.assign(support,v,{v:speed});positionCar(supportCar,v.x,v.s,v.a);moveCar(supportCar,speed,0,speed<.1,0,dt);}
+  };
+  const target=f.phase==='align'?f.turn:f.goal,dx=target.x-q.x,ds=target.s-q.s,dist=Math.hypot(dx,ds);
+  if(f.phase==='align'&&dist<.06)f.phase='turn';
+  else if(f.phase==='turn'){
+   const da=angleDiff(f.goal.a,q.a);
+   if(abs(da)<.035)f.phase='close';
+   else{const candidate={x:q.x,s:q.s,a:q.a+sat(da,-dt*1.8,dt*1.8)};if(frontClear(candidate,p,list,other))set(candidate,0);else f.age+=dt*3;}
+  }else if(f.phase==='close'&&dist<.09){
+   if(!f.finished){f.finished=true;f.phase='locked';f.hold=0;
+    const z=relative(p,q,p.a);f.lastGap=Math.max(0,z.f-4.87);
+    const x=pursuitStats();x.frontLocks=(x.frontLocks||0)+1;
+    x.closestFrontGap=f.lastGap;flash('🚨 正面拦停 · 车辆已停稳',2.6);
+   }
+  }else if(f.phase==='locked'){
+   f.hold+=dt;
+   if(f.hold>=1.15){beginReview(p,c);return true;}
+  }else if(dist>.001){
+   const step=Math.min(dist,(f.phase==='align'?1.4:4.2)*dt),k=step/dist;
+   const candidate={x:q.x+dx*k,s:q.s+ds*k,a:f.phase==='align'?q.a:f.goal.a};
+   const mid={x:(candidate.x+q.x)*.5,s:(candidate.s+q.s)*.5,a:candidate.a};
+   if(frontClear(candidate,p,list,other)&&frontClear(mid,p,list,other))set(candidate,step/dt);else f.age+=dt*2;
+  }
+  show('🚨 正面拦停',f.finished?'车辆已停稳 · 等待交警':'车头正面封堵 · 请停车配合检查');
+  return true;
+ }
  function fSafeHold(p){trip.flags.trapped=true;p.gas=0;keys={};}
  function clearFineBanner(){const b=document.getElementById('violationBanner');if(b){b.hidden=true;b.classList.remove('show');}if(typeof vbTimer!=='undefined'&&vbTimer){clearTimeout(vbTimer);vbTimer=0;}}
  function release(p,c){
@@ -542,6 +615,7 @@ const r35Enforcement=(()=>{
    if(g)spawnPatrol(p,g,c);
    if(!c.spawned||!impoundScene.active){show('🚨 请安全停车','请在安全路段停稳');return true;}
   }
+  if(c.stage==='front-lock')return frontStep(p,c,dt);
   if(c.stage==='intercept'){
    fSafeHold(p);impoundScene.v=0;show('🚨 请停稳','请等待交警');
    if(stopped)beginReview(p,c);return true;
@@ -640,7 +714,7 @@ const r35Enforcement=(()=>{
     const z=relative(p,impoundScene,g.a);
     // Only a nearby actual stopped car can be held for review. The game
     // never captures a vehicle at speed from a distant front position.
-    if(z.f>0&&z.f<15&&abs(z.l)<2.8&&speed<.8){c.stage='intercept';fSafeHold(p);}
+    if(z.f>0&&z.f<15&&abs(z.l)<2.8&&speed<.8){if(!frontPlan(p,c,g)){c.stage='intercept';fSafeHold(p);}else return true;}
     else if(z.f<-7){
      // The game car has physically passed the fixed checkpoint: log this
      // distinct event and let the same visible patrol re-enter pursuit.
@@ -677,6 +751,7 @@ const r35Enforcement=(()=>{
    c.orderAge=(c.orderAge||0)+dt;c.orderLost=unit?0:(c.orderLost||0)+dt;
    if(c.orderLost>=2.2){loseContact(p,c);return true;}
    if(stopped&&unit&&unit.dist<17){
+    if(frontPlan(p,c,g))return true;
     // Allow the already-visible forward opponent to finish its game
     // alignment while the stopped player sees both units. Never wait
     // indefinitely or move a cruiser discontinuously.

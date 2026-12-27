@@ -800,8 +800,8 @@ function setTraffic(elapsed, clock) {
       if(m.limbs?.length){const arm=m.limbs[i%2];arm.shoulder.rotation.x+=.19*talk;arm.elbow.rotation.x+=.34*talk;}
       m.upper.rotation.z=.028*sin(elapsed*.9+i);
     }
-    const loc=m.root.position,clear=r45Solid.safeWalker(loc.x,loc.y,loc.z,pItem.x0,-pItem.s0);
-    if(clear){loc.x=clear.x;loc.z=clear.z;}else m.root.visible=false;
+    const loc=m.root.position,clear=r45Solid.safeWalker(loc.x,loc.y,loc.z,pItem.x0,-pItem.s0,.38,pItem.r49Previous||null);
+    if(clear){loc.x=clear.x;loc.z=clear.z;pItem.r49Previous={x:clear.x,z:clear.z};}else{m.root.visible=false;pItem.r49Previous=null;}
   });
   for (let bs of bridgeStrollers) {
     const phase = elapsed * 0.042 * bs.dir + bs.s0 * 0.05;
@@ -817,7 +817,7 @@ function setTraffic(elapsed, clock) {
     bs.m.root.visible = Math.abs(sNow - state.s) < 95 && Math.abs(xNow - state.x) < 42;
     if (!bs.m.root.visible) continue;
     bs.walkPhase += (abs(ds) * tau) / 0.68;
-    const clear=r45Solid.safeWalker(xNow,.162,-sNow,bs.x,-bs.s0);
+    const clear=r45Solid.safeWalker(xNow,.162,-sNow,bs.x,-bs.s0,.38,bs.m.root.visible?{x:bs.m.root.position.x,z:bs.m.root.position.z}:null);
     if(!clear){bs.m.root.visible=false;continue;}
     bs.m.root.position.set(clear.x,.162,clear.z);
     const velSign = cos(phase) * bs.dir;

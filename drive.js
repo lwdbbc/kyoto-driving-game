@@ -15,15 +15,15 @@ try {
 // traffic.js uses high to decide whether to refresh sunlight shadows.
 let appliedQuality;
 let r43BRenderZone=false,r43BeforeRatio=null,r43ZoneRatio=null;
-const r43RatioCap=()=>qualityMode==='high'?1.45:qualityMode==='standard'?1.15:.85;
+const r43RatioCap=()=>r49Memory.apple?(qualityMode==='high'?1.15:qualityMode==='standard'?.95:.85):(qualityMode==='high'?1.45:qualityMode==='standard'?1.15:.85);
 function r43ApproachBudget(p){
   if(!context||!touchDevice)return;
   const distance=Math.hypot(p.x+700,p.s-270);
-  if(!r43BRenderZone&&distance<235){
+  if(!r43BRenderZone&&distance<(r49Memory.apple?330:235)){
     r43BRenderZone=true;r43BeforeRatio=renderer.getPixelRatio();
     r43ZoneRatio=min(r43BeforeRatio,r43RatioCap());
     if(r43ZoneRatio!==r43BeforeRatio)renderer.setPixelRatio(r43ZoneRatio);
-  }else if(r43BRenderZone&&distance>265){
+  }else if(r43BRenderZone&&distance>(r49Memory.apple?370:265)){
     const current=renderer.getPixelRatio();r43BRenderZone=false;
     if(current===r43ZoneRatio&&r43BeforeRatio!==null&&current!==r43BeforeRatio)renderer.setPixelRatio(min(r43BeforeRatio,qualityModes[qualityMode].ratio,devicePixelRatio));
     r43BeforeRatio=r43ZoneRatio=null;
@@ -382,6 +382,7 @@ function carContactDepth(p,c){
 }
 // Circle vs oriented body; a pole does not become a phantom long box.
 function fixtureContactDepth(p,c){
+ if(c.w>0&&c.d>0)return carContactDepth(p,{...c,mesh:{halfL:c.d*.5,halfW:c.w*.5}});
  if(!c.r)return carContactDepth(p,c);
  const dx=c.x-p.x,ds=c.s-p.s,l=ds*cos(p.a)-dx*sin(p.a),w=dx*cos(p.a)+ds*sin(p.a);
  const qx=abs(w)-.92,qz=abs(l)-2.42;
@@ -799,7 +800,7 @@ function r37ViewFov(p, outside){
 function render(audioTime) {
   if(r43Recovering||context?.isContextLost())return;
   let p = state;
-  r43ApproachBudget(p);r43Budget.begin(p);
+  r49Memory.begin(p);r43ApproachBudget(p);r43Budget.begin(p);
   const reversing=reverseR25.prepare(p);
   // Reserve scheduled mirror frames before lazy scene allocation.
   // Otherwise a prolonged construction queue could starve rear visibility.
@@ -923,12 +924,13 @@ function render(audioTime) {
   if (window._captureArrestSnap) {
     window._captureArrestSnap = false;
     try {
-      window._arrestSnapshotUrl = renderer.domElement.toDataURL('image/jpeg', 0.85);
+      if(r49Memory.apple){const cv=document.createElement('canvas'),src=renderer.domElement,k=Math.min(1,640/src.width);cv.width=Math.max(1,Math.round(src.width*k));cv.height=Math.max(1,Math.round(src.height*k));cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height);window._arrestSnapshotUrl=cv.toDataURL('image/jpeg',.72);cv.width=cv.height=1;}else window._arrestSnapshotUrl = renderer.domElement.toDataURL('image/jpeg', 0.85);
       const snapshot=$('impoundSnapImg');
       if(snapshot&&trip.ended&&!$('impoundModal').hidden){snapshot.src=window._arrestSnapshotUrl;snapshot.hidden=false;}
     } catch {}
   }
   syncWheelHorn();
+  r49Memory.sweep();
   frames++;
 }
 const _hornPos = V();

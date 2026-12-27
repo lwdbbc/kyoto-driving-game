@@ -1,21 +1,21 @@
 'use strict';
 // R20: single version key for direct static hosting. The release packer
 // additionally nests all static paths under an immutable release directory.
-const KYOTO_ASSET_VERSION='20261227r48';
+const KYOTO_ASSET_VERSION='20261227r49';
 const startupR20=(()=>{
   const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform||navigator.userAgent));
   const personAsset=input=>/assets\/people\/(?:policeman-in-light-blue-uniform|east-asian-(?:man|woman)-head|southeast-asian-(?:man|woman)-head)\.glb(?:[?#]|$)/.test(String(input));
   let allowed=false,active=0,activePeople=0,seq=0,started=false,firstReady=0;
-  const textureBudget={sets:0,images:0,originalPixels:0,budgetPixels:0,errors:0,peakPeopleDecodes:0};
+  const textureBudget={sets:0,images:0,originalPixels:0,budgetPixels:0,errors:0,peakPeopleDecodes:0,worldSets:0,worldOriginal:0,worldBudget:0,worldImages:0,worldErrors:0};
   // Scale decoded textures before GPU upload: game people occupy a small
   // fraction of the iPhone view. Keep source files, vertices, UVs, skin,
   // material parameters and desktop texture resolution exactly unchanged.
-  function fitPerson(gltf){
+  function fitPerson(gltf,person=true,coach=false){
     const sources=new Map();
     for(const scene of gltf.scenes||[gltf.scene])scene?.traverse(o=>{
       for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){
-        for(const [prop,limit] of [['map',1024],['normalMap',768],['roughnessMap',512],['metalnessMap',512],['aoMap',512]]){
-          const tex=m[prop],src=tex?.source;if(!src?.data)continue;
+        for(const [prop,limit] of [['map',coach?1536:1024],['normalMap',coach?1024:768],['roughnessMap',512],['metalnessMap',512],['aoMap',512],['emissiveMap',768]]){
+          const tex=m[prop],src=tex?.source;if(!src?.data)continue;tex.userData.r49StaticTexture=true;
           let a=sources.get(src);if(!a){a={limit,textures:new Set()};sources.set(src,a);}
           a.limit=Math.max(a.limit,limit);a.textures.add(tex);
         }
@@ -32,13 +32,26 @@ const startupR20=(()=>{
           cv=document.createElement('canvas');cv.width=W;cv.height=H;
           const ctx=cv.getContext('2d');if(!ctx)throw Error('texture canvas unavailable');
           ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,W,H);variants.set(a.limit,cv);
-          textureBudget.images++;textureBudget.originalPixels+=w*h;textureBudget.budgetPixels+=W*H;
+          if(person){textureBudget.images++;textureBudget.originalPixels+=w*h;textureBudget.budgetPixels+=W*H;}else{textureBudget.worldImages++;textureBudget.worldOriginal+=w*h;textureBudget.worldBudget+=W*H;}
         }
         src.data=cv;for(const tex of a.textures)tex.needsUpdate=true;changed++;
-      }catch(e){textureBudget.errors++;console.warn('mobile texture budget fallback',e);}
+      }catch(e){if(person)textureBudget.errors++;else textureBudget.worldErrors++;console.warn('mobile texture budget fallback',e);}
     }
-    if(changed)textureBudget.sets++;
+    if(changed){if(person)textureBudget.sets++;else textureBudget.worldSets++;}
     return gltf;
+  }
+  function fitWorldTexture(tex,input){
+    // Only in-game textures, never the real travel album or music.
+    if(!/assets\/|machiya\.webp/.test(String(input)))return tex;
+    const im=tex.image,w=im?.width||im?.naturalWidth,h=im?.height||im?.naturalHeight;
+    tex.userData.r49StaticTexture=true;
+    const limit=/surface-normal|normal|roughness/.test(String(input))?1024:1536;
+    if(!w||!h||Math.max(w,h)<=limit)return tex;
+    try{const f=limit/Math.max(w,h),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w*f));cv.height=Math.max(1,Math.round(h*f));
+      const a=cv.getContext('2d');a.imageSmoothingEnabled=true;a.imageSmoothingQuality='high';a.drawImage(im,0,0,cv.width,cv.height);
+      tex.image=cv;tex.needsUpdate=true;textureBudget.worldImages++;textureBudget.worldOriginal+=w*h;textureBudget.worldBudget+=cv.width*cv.height;
+    }catch(e){textureBudget.worldErrors++;}
+    return tex;
   }
   const pending=[],stats={queued:0,started:0,finished:0,active:0,peak:0,firstReadyMs:0};
   function url(input){
@@ -56,7 +69,7 @@ const startupR20=(()=>{
   }
   function pump(){
     if(!allowed||document.hidden)return;
-    const max=2;
+    const max=apple?1:2;
     while(active<max&&pending.length){
       pending.sort((a,b)=>a.priority-b.priority||a.seq-b.seq);
       const index=pending.findIndex(j=>!j.heavy||!activePeople);
@@ -80,7 +93,7 @@ const startupR20=(()=>{
     for(const klass of [THREE.GLTFLoader,THREE.TextureLoader]){
       if(!klass?.prototype?.loadAsync)continue;
       const original=klass.prototype.loadAsync;
-      klass.prototype.loadAsync=function(input,...args){return enqueue(input,()=>original.call(this,input,...args).then(result=>apple&&klass===THREE.GLTFLoader&&personAsset(input)?fitPerson(result):result));};
+      klass.prototype.loadAsync=function(input,...args){return enqueue(input,()=>original.call(this,input,...args).then(result=>apple?(klass===THREE.GLTFLoader?fitPerson(result,personAsset(input),/green-coachwork/.test(String(input))):fitWorldTexture(result,input)):result));};
     }
   }
   function ready(){

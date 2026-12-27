@@ -306,7 +306,7 @@ const routeLife=(()=>{
         if(d<.65&&d>.001){z+=Math.sign(dz||1)*Math.min(.18,.65-d);}
       }
       if(n.a.hill&&n.a.side){const pt=hillPoint(-x,n.a.side,n.a.off);y=pt[1];z=pt[2];}
-      const clear=r45Solid.safeWalker(x,y,z,n.a.x,n.a.z);
+      const clear=r45Solid.safeWalker(x,y,z,n.a.x,n.a.z,.38,n.last);
       if(!clear){rig.g.visible=false;crowdMotionR10.hide(rig);n.last=null;continue;}
       x=clear.x;z=clear.z;if(n.a.hill)y=gradeY(-x)+.112;
       let speed=p.speed;if(n.last&&dt>.0001&&dt<.5){const ds=Math.hypot(n.last.x-x,n.last.z-z);if(ds<2){n.phase+=ds/rig.stride;speed=ds/dt;}}else n.phase=p.travel/rig.stride+n.a.phase*.17;

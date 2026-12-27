@@ -23,8 +23,11 @@ const pick = (xs) => xs[Math.floor(rand(0, xs.length))];
 const screenEl = document.getElementById('view'),
   scene = new T.Scene(),
   driverCam = new T.PerspectiveCamera(60, 1, 0.035, 1600);
+const r49AppleNative=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform||navigator.userAgent));
 const glSettings = {
-  antialias: location.hash !== '#capture',
+  // Apple native context avoids extra multisample color/depth buffers.
+  // Scene geometry/material quality and the selected tier stay unchanged.
+  antialias: location.hash !== '#capture'&&!r49AppleNative,
   alpha: false,
   powerPreference: 'high-performance',
   preserveDrawingBuffer: false,
@@ -47,13 +50,75 @@ if (context) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
 }
+// R49: mobile GPU residency follows actual rendered use, not scene
+// lifetime. Hidden baked meshes and inactive static texture uploads can
+// be re-uploaded from retained CPU data when they return to view.
+const r49Memory=(()=>{
+ const apple=r49AppleNative;
+ const geos=new Map(),maps=new Map(),materialsSeen=new WeakMap();
+ const texProps=['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap','alphaMap'];
+ let owner=null,lastT=0,clock=0,frame=0,zone=false,previousZone=false,recovery=false;
+ const KEY='kyoto.r49.lastCorridor';
+ const stats={active:false,recovery:false,geoFreed:0,texFreed:0,geoBytes:0,texPixels:0,geoReused:0,texReused:0,trackedGeo:0,trackedTex:0,scaledCanvases:0,canvasOriginal:0,canvasBudget:0,checkpoints:0,compactBakes:0,compactVertices:0,peakCompactBytes:0};
+ const disposedGeo=new WeakSet(),disposedMap=new WeakSet();
+ try{const old=JSON.parse(localStorage.getItem(KEY)||'null');recovery=!!(old&&Date.now()-old.at>=0&&Date.now()-old.at<900000);stats.recovery=recovery;}catch{}
+ function begin(p){
+  const dt=owner===p?Math.max(0,p.time-lastT):0;
+  owner=p;lastT=p.time;clock+=dt;frame++;
+  zone=apple&&Math.hypot(p.x+700,p.s-270)<330;stats.active=zone;
+  if(apple&&p.go&&!p.finish&&!trip.ended&&zone!==previousZone){
+   try{if(zone){localStorage.setItem(KEY,JSON.stringify({at:Date.now(),x:p.x,s:p.s}));stats.checkpoints++;if(!recording)saveTrip();}else localStorage.removeItem(KEY);}catch{}
+   previousZone=zone;
+  }
+ }
+ function touch(map,material,geo){
+   if(!apple||!context)return;
+   if(geo?.userData?.r49Baked&&geos.get(geo)!==clock){
+    if(disposedGeo.has(geo)){stats.geoReused++;disposedGeo.delete(geo);}
+    // Move active entry to the tail; sweep examines only oldest entries.
+    geos.delete(geo);geos.set(geo,clock);
+   }
+   if(material&&materialsSeen.get(material)!==clock){materialsSeen.set(material,clock);
+    for(const name of texProps){
+     const t=material[name];if(!t?.userData?.r49StaticTexture||t.isRenderTargetTexture||t.isFramebufferTexture||maps.get(t)===clock)continue;
+     if(disposedMap.has(t)){stats.texReused++;disposedMap.delete(t);}
+     maps.delete(t);maps.set(t,clock);
+    }
+   }
+ }
+ if(apple&&T.Mesh?.prototype){
+  const old=T.Mesh.prototype.onBeforeRender;
+  T.Mesh.prototype.onBeforeRender=function(r,c,cam,geo,mat,...rest){
+   touch(null,mat,geo);if(old)old.call(this,r,c,cam,geo,mat,...rest);
+  };
+ }
+ function bytes(g){let n=g.index?.array?.byteLength||0;for(const x of Object.values(g.attributes||{}))n+=x.array?.byteLength||0;return n;}
+ function sweep(){
+   if(!apple||!context||frame%3!==0)return;
+   // Oldest actual usage only. Never traverse or dispose a currently
+   // rendered or shared recently used buffer on the critical draw path.
+   const age=zone?5.5:18;
+   let n=0;for(const [g,t] of geos){if(clock-t<age||n>=3)break;geos.delete(g);stats.geoBytes+=bytes(g);stats.geoFreed++;disposedGeo.add(g);g.dispose();n++;}
+   n=0;for(const [t,when] of maps){if(clock-when<age+2||n>=2)break;maps.delete(t);const im=t.image;stats.texPixels+=(im?.width||0)*(im?.height||0);stats.texFreed++;disposedMap.add(t);t.dispose();n++;}
+   stats.trackedGeo=geos.size;stats.trackedTex=maps.size;
+ }
+ function clearMarker(){if(!apple)return;try{localStorage.removeItem(KEY);}catch{}previousZone=false;}
+ function staticCanvas(cv){
+   if(!apple||!cv.__r49Static||Math.max(cv.width,cv.height)<=768)return cv;
+   // Existing static game textures only; animated dashboards, boards and
+   // user's photos are untouched. Preserve canvas aspect and logical UVs.
+   const scale=768/Math.max(cv.width,cv.height),w=Math.max(1,Math.round(cv.width*scale)),h=Math.max(1,Math.round(cv.height*scale));
+   try{const c=document.createElement('canvas');c.width=w;c.height=h;const a=c.getContext('2d');a.imageSmoothingEnabled=true;a.imageSmoothingQuality='high';a.drawImage(cv,0,0,w,h);c.__r49Static=true;stats.scaledCanvases++;stats.canvasOriginal+=cv.width*cv.height;stats.canvasBudget+=w*h;return c;}catch{return cv;}
+ }
+ return {apple,begin,sweep,staticCanvas,clearMarker,stats,get zone(){return zone;},get recovery(){return recovery;}};
+})();
 // R43: B is the first place several independent lazy builders overlap.
 // Permit only one heavy scene-construction job per painted frame when
 // approaching this intersection. Physical signals, paths and AI never wait.
 const r43Budget=(()=>{
  let active=false,used=false,kind=null;
  const stats={frames:0,claimed:0,deferred:0,byKind:{},maxInFrame:0,frameJobs:0};
- function begin(p){active=Math.hypot(p.x+700,p.s-270)<225;used=false;kind=null;stats.frameJobs=0;if(active)stats.frames++;}
+ function begin(p){active=Math.hypot(p.x+700,p.s-270)<(r49Memory.apple?330:225);used=false;kind=null;stats.frameJobs=0;if(active)stats.frames++;}
  function claim(job){
   if(!active)return true;
   if(used){stats.deferred++;return false;}
@@ -130,7 +195,7 @@ function group(parent = scene, x = 0, y = 0, z = 0, ry = 0) {
 const r45Solid=(()=>{
  const cell=12,buckets=new Map(),records=[],keys=new Set();
  const key=(x,s)=>Math.floor(x/cell)+','+Math.floor(s/cell);
- const stats={posts:0,buildings:0,queries:0,walkerCorrections:0,walkerBlocked:0};
+ const stats={posts:0,buildings:0,fixtures:0,queries:0,walkerCorrections:0,walkerBlocked:0,sweepBlocked:0};
  function add(g,x,y,z,r,kind,w=0,d=0){
   g.updateWorldMatrix(true,false);
   const q=V(x,y,z).applyMatrix4(g.matrixWorld),axis=V(1,0,0).transformDirection(g.matrixWorld);
@@ -139,7 +204,7 @@ const r45Solid=(()=>{
   const k=[kind,Math.round(q.x*100),Math.round(q.y*100),Math.round(q.z*100),Math.round(w*100),Math.round(d*100)].join('/');
   if(keys.has(k))return;keys.add(k);records.push(o);
   const id=key(o.x,o.s);if(!buckets.has(id))buckets.set(id,[]);buckets.get(id).push(o);
-  if(kind==='building')stats.buildings++;else stats.posts++;
+  if(kind==='building')stats.buildings++;else if(w&&d)stats.fixtures++;else stats.posts++;
  }
  function near(x,s,y,range=5,buildings=false){
   stats.queries++;const r=range+(buildings?8:2),out=[];
@@ -153,8 +218,9 @@ const r45Solid=(()=>{
  }
  function post(g,x,y,z,r,kind='pole'){add(g,x,y,z,r,kind);}
  function building(g,x,y,z,w,d){add(g,x,y,z,Math.hypot(w,d)/2,'building',w,d);}
+ function fixture(g,x,y,z,w,d,kind='fixture'){add(g,x,y,z,Math.hypot(w,d)/2,kind,w,d);}
  function pointDepth(x,s,o,margin){
-  if(o.kind!=='building')return o.r+margin-Math.hypot(x-o.x,s-o.s);
+  if(!o.w||!o.d)return o.r+margin-Math.hypot(x-o.x,s-o.s);
   const dx=x-o.x,ds=s-o.s,u=dx*cos(o.a)+ds*sin(o.a),v=ds*cos(o.a)-dx*sin(o.a);
   const qx=abs(u)-o.w/2,qz=abs(v)-o.d/2;
   return margin-(Math.hypot(max(qx,0),max(qz,0))+min(max(qx,qz),0));
@@ -164,21 +230,34 @@ const r45Solid=(()=>{
  }
  // Prefer the original safe location. When the requested path intersects
  // a solid object, pick its nearest free point outside the driving lane.
- function safeWalker(x,y,z,ax=x,az=z,margin=.38){
-  if(walkerClear(x,y,z,margin))return {x,z,y};
+ function sweptWalker(x,y,z,prev,margin){
+  if(!prev||!Number.isFinite(prev.x+prev.z)||!walkerClear(prev.x,y,prev.z,margin))return true;
+  const dist=Math.hypot(x-prev.x,z-prev.z);
+  if(dist<.05||dist>2.6)return true; // a reappearing LOD target, not a continuous step
+  const nearObjects=near((x+prev.x)*.5,-(z+prev.z)*.5,y,dist*.5+.65,true);
+  const n=Math.max(1,Math.ceil(dist/.16));
+  for(let i=1;i<=n;i++){const f=i/n,xx=mix(prev.x,x,f),ss=-mix(prev.z,z,f);
+   if(nearObjects.some(o=>pointDepth(xx,ss,o,margin)>0))return false;
+  }
+  return true;
+ }
+ function safeWalker(x,y,z,ax=x,az=z,margin=.38,prev=null){
+  const pass=(xx,zz)=>walkerClear(xx,y,zz,margin)&&sweptWalker(xx,y,zz,prev,margin);
+  if(pass(x,z))return {x,z,y};
+  if(prev)stats.sweepBlocked++;
   let best=null;const onRoad=roadPointClear(x,-z);
   for(const radius of [.28,.45,.65,.85,1.1,1.4]){
    for(let i=0;i<12;i++){
     const a=i*PI/6,xx=x+sin(a)*radius,zz=z+cos(a)*radius;
-    if(!onRoad&&roadPointClear(xx,-zz)||!walkerClear(xx,y,zz,margin))continue;
+    if(!onRoad&&roadPointClear(xx,-zz)||!pass(xx,zz))continue;
     const cost=Math.hypot(xx-x,zz-z)+.12*Math.hypot(xx-ax,zz-az);
     if(!best||cost<best.cost)best={x:xx,z:zz,y,cost};
    }
    if(best){stats.walkerCorrections++;return best;}
   }
-  stats.walkerBlocked++;return null;
+  stats.walkerBlocked++;if(prev&&walkerClear(prev.x,y,prev.z,margin))return {x:prev.x,z:prev.z,y};return null;
  }
- return {post,building,near,pointDepth,walkerClear,safeWalker,records,stats};
+ return {post,building,fixture,near,pointDepth,walkerClear,sweptWalker,safeWalker,records,stats};
 })();
 const r45SolidPost=(g,x,y,z,r,kind)=>r45Solid.post(g,x,y,z,r,kind);
 function mesh(p, geo, c, x = 0, y = 0, z = 0) {
@@ -272,7 +351,54 @@ function floor(p, c, x, y, z, w, h) {
   return plane(p, c, x, y, z, w, h, 0, -PI / 2);
 }
 // 将同一街区的静态零件按材质合批，保留动态关节和碰撞数据。
+// Apple mobile: count first, allocate exact typed buffers, then write
+// directly. This avoids five large expandable JS arrays plus copied GPU
+// arrays coexisting during B/shop/landmark construction.
+function r49CompactBake(g){
+ const batches=new Map(),meshes=[],sprites=[],v=V(),nm=new T.Matrix3(),tm=new T.Matrix4();
+ g.updateWorldMatrix(true,true);const inv=g.matrixWorld.clone().invert();
+ g.traverse(o=>{
+   if(o.isSprite){sprites.push({s:o,p:V().setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv)});return;}
+   if(!o.isMesh)return;
+   const mat=o.material,dest=(mat.userData?.isPlainBase||mat.isMeshLambertMaterial)&&!mat.map&&!mat.transparent&&!mat.alphaTest&&(!mat.emissive||!mat.emissive.getHex())?plain:mat;
+   let d=batches.get(dest);if(!d){d={verts:0,inds:0,vo:0,io:0,col:dest===plain||dest.vertexColors};batches.set(dest,d);}
+   const geo=o.geometry,count=geo.attributes.position.count;
+   meshes.push({o,mat,dest,d});
+   d.verts+=count;d.inds+=geo.index?geo.index.count:count;
+ });
+ let bytes=0,verts=0;
+ for(const d of batches.values()){
+   d.p=new Float32Array(d.verts*3);d.n=new Float32Array(d.verts*3);d.uv=new Float32Array(d.verts*2);
+   d.c=d.col?new Float32Array(d.verts*3):null;
+   d.i=d.verts>65535?new Uint32Array(d.inds):new Uint16Array(d.inds);
+   bytes+=d.p.byteLength+d.n.byteLength+d.uv.byteLength+(d.c?.byteLength||0)+d.i.byteLength;verts+=d.verts;
+ }
+ for(const {o,mat,dest,d} of meshes){
+   const A=o.geometry.attributes,base=d.vo;tm.multiplyMatrices(inv,o.matrixWorld);nm.getNormalMatrix(tm);
+   for(let j=0;j<A.position.count;j++){
+     const k=(base+j)*3,u=(base+j)*2;
+     v.fromBufferAttribute(A.position,j).applyMatrix4(tm);d.p[k]=v.x;d.p[k+1]=v.y;d.p[k+2]=v.z;
+     v.fromBufferAttribute(A.normal,j).applyNormalMatrix(nm).normalize();d.n[k]=v.x;d.n[k+1]=v.y;d.n[k+2]=v.z;
+     d.uv[u]=A.uv.getX(j);d.uv[u+1]=A.uv.getY(j);
+     if(d.c){if(A.color){d.c[k]=A.color.getX(j);d.c[k+1]=A.color.getY(j);d.c[k+2]=A.color.getZ(j);}
+      else if(dest===plain){d.c[k]=mat.color.r;d.c[k+1]=mat.color.g;d.c[k+2]=mat.color.b;}
+      else d.c[k]=d.c[k+1]=d.c[k+2]=1;}
+   }
+   if(o.geometry.index)for(const ind of o.geometry.index.array)d.i[d.io++]=ind+base;
+   else for(let j=0;j<A.position.count;j++)d.i[d.io++]=base+j;
+   d.vo+=A.position.count;
+ }
+ g.clear();
+ for(const [m,d] of batches){
+   const geo=new T.BufferGeometry();geo.userData.r49Baked=true;
+   geo.setAttribute('position',new T.BufferAttribute(d.p,3));geo.setAttribute('normal',new T.BufferAttribute(d.n,3));geo.setAttribute('uv',new T.BufferAttribute(d.uv,2));
+   if(d.c)geo.setAttribute('color',new T.BufferAttribute(d.c,3));geo.setIndex(new T.BufferAttribute(d.i,1));mesh(g,geo,m);
+ }
+ for(const {s,p} of sprites){s.position.copy(p);g.add(s);}
+ const st=r49Memory.stats;st.compactBakes++;st.compactVertices+=verts;st.peakCompactBytes=Math.max(st.peakCompactBytes,bytes);return g;
+}
 function bake(g) {
+  if(r49Memory.apple)return r49CompactBake(g);
   let data = new Map();
   g.updateWorldMatrix(true, true);
   let inv = g.matrixWorld.clone().invert(),
@@ -322,7 +448,7 @@ function bake(g) {
   });
   g.clear();
   for (let [m, d] of data) {
-    let geo = new T.BufferGeometry();
+    let geo = new T.BufferGeometry();geo.userData.r49Baked=true;
     geo.setAttribute('position', new T.Float32BufferAttribute(d.p, 3));
     geo.setAttribute('normal', new T.Float32BufferAttribute(d.n, 3));
     geo.setAttribute('uv', new T.Float32BufferAttribute(d.uv, 2));
@@ -342,10 +468,12 @@ function canvas(w, h, fn) {
   cv.height = h;
   let a = cv.getContext('2d', { willReadFrequently: true });
   fn?.(a, w, h);
+  if(fn)cv.__r49Static=true;
   return cv;
 }
 function texture(cv, s = 1, t = 1) {
-  let m = new T.CanvasTexture(cv);
+  const staticMap=!!cv.__r49Static;cv=r49Memory.staticCanvas(cv);
+  let m = new T.CanvasTexture(cv);if(staticMap)m.userData.r49StaticTexture=true;
   m.colorSpace = T.SRGBColorSpace;
   m.wrapS = m.wrapT = T.RepeatWrapping;
   m.repeat.set(s, t);

@@ -237,6 +237,7 @@ const r34Facilities=(()=>{
   plane(q,plaque('vendor','自動販売機','#6e4034','#fff4d6','飲み物 · DRINKS'),0,2.66,1.86,5.28,.48);
   for(const x of [-.78,.78]){
    const co=x<0?0xc4beaa:0x57705d;
+   r45Solid.fixture(q,x,0,-.38,1.05,.66,'vending');
    box(q,co,x,1.18,-.38,1.04,1.98,.64);
    box(q,0x2f3737,x,1.42,-.045,.86,1.05,.032);
    for(let i=0;i<5;i++)for(let j=0;j<3;j++){

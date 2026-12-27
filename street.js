@@ -699,6 +699,7 @@ function parkedShopBike(g, x, z, ry) {
 }
 function vendingMachine(g, x, z, ry, redTheme = false) {
   let v = group(g, x, 0.16, z, ry);
+  r45Solid.fixture(v,0,0,0,1.10,.72,'vending');
   box(v, redTheme ? 0xc23c2c : 0xe9eef0, 0, 0.94, 0, 1.06, 1.86, 0.68);
   box(v, redTheme ? 0xeaece8 : 0x265c85, 0, 1.78, 0.01, 1.08, 0.2, 0.7);
   box(v, lit, 0, 1.24, 0.346, 0.88, 0.72, 0.02);

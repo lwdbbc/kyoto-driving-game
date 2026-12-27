@@ -218,7 +218,7 @@ function r38ReportStats(t){
   major+=r.major?1:0;cash+=r.cash;deposit+=r.deposit;points+=r.points;nominal+=r.nominal;
  }
  const f=t?.flags||{},u=f.r38Pursuit||{},pursuit={};
- for(const k of ['interceptions','escapes','reacquisitions','refusals','level','clears','activeSeconds','peakPressure','duels','rallies'])pursuit[k]=r38Number(u[k]);
+ for(const k of ['interceptions','escapes','reacquisitions','refusals','level','clears','activeSeconds','peakPressure','duels','rallies','frontLocks'])pursuit[k]=r38Number(u[k]);
  // Older saved journeys already stored escape counts independent of fines.
  pursuit.escapes=Math.max(pursuit.escapes,r38Number(f.escapeCount),counts.escape||0);
  pursuit.refusals=Math.max(pursuit.refusals,counts.refusal||0);

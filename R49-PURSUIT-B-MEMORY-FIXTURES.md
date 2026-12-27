@@ -1,0 +1,10 @@
+# R49: enforcement escalation, B approach memory, vending collisions
+Development only: chatgpt-dev. Production and main must remain untouched. Real iPhone acceptance is required separately.
+
+* Actual local original Mandarin recordings for the first alert, refusal, renewed pursuit, and blockade; played from the shared unlocked WebAudio context. A menu switch controls the siren and warnings independently of music.
+* Severe fictional game encounter: progression from pursuit and parallel engagement to visible blockade, actual commanded braking, then a front-to-front close stop when swept road/vehicle clearance permits. The scripted encounter never requires an actual bumper overlap. A narrow or occupied space falls back to a normal inspection.
+* Apple mobile: reduced rendering allocation in the 330m B approach, serial optional texture decode, static texture budgets, direct typed-buffer baking, and bounded retirement/re-upload of old rendered GPU resources. The checkpoint is saved on entry to the corridor; Apple OS process termination cannot be reproduced by desktop Chromium.
+* Solid vending-machine rectangular footprint registrations for all four original vending builders; pedestrians use endpoint clearance and swept continuous path checks. Vehicle collision respects the rectangular footprint rather than a circular proxy.
+* Browser controlled direct case: 4.942m vehicle centers, 0.072m positive simulated bumper clearance, player kept requesting acceleration while game actually brakes, zero overlap/road departure/teleport; renewed pursuit case returned at 13.55 game seconds and reached review at 30.45 game seconds. Legal and free sightseeing did not trigger pursuit.
+* Matched high-quality 667×375 DPR2 browser sample at the B approach: 525,081 to 330,577 drawing buffer pixels (~37% reduction), with eight shops and four signal heads intact. This is a rendering allocation metric, not an iPhone FPS or total process memory claim.
+* Deploy using `python3 deploy/prepare-release.py <stage>`. Upload immutable version directory first, verify manifest, atomically change the test entry only, preserve MP3 Range and older version directories.

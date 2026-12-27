@@ -2503,3 +2503,11 @@ body:has(#journal[open] .r53-verdict) #violationBanner,
 body:has(#journal[open] .r53-verdict) #impoundBanner,
 body:has(#journal[open] .r53-verdict) #r47Contest,
 body:has(#journal[open] .r53-verdict) #notice{display:none!important}
+
+/* R54: separate driver score, challenge telemetry and monetary service rows. */
+.r54-summary .r54-group-title{margin:8px 0 4px;font-size:12px;font-weight:750;letter-spacing:.02em}
+.r54-summary .r54-group-title small{font-size:10px;font-weight:500;opacity:.8}
+.r54-summary .r38-summary-head span{max-width:55%;text-align:right;line-height:1.2}
+.r54-summary .r38-pursuit{padding:5px 7px;border:1px solid #84989155;border-radius:5px;background:#8fa9a015}
+#impoundModal .r54-summary .r54-group-title{color:#bbd9c5}
+@media(max-height:460px){.r54-summary .r54-group-title{margin:6px 0 3px}.r54-summary .r54-group-title small{font-size:9px}}

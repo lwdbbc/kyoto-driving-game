@@ -27,7 +27,8 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0, row
           ? '扣费 −¥' + amount.toLocaleString()
           : '免扣费';
   const tally=typeof r38ReportStats==='function'?r38ReportStats(trip):null;
-  document.getElementById('vbSub').textContent = feeText + (where ? ' · ' + where : '') + (tally?.major?' · 严重累计 '+tally.major+' 次':' · 已记录');
+  const record=row||trip.infractions.at(-1),category=typeof r54Category==='function'?r54Category(record,trip):'driving';
+  document.getElementById('vbSub').textContent = feeText + (where ? ' · ' + where : '') + (category==='driving'&&tally?.major?' · 高风险驾驶记录 '+tally.major+' 次':' · 游戏记录');
   box.dataset.kind = isHit || depositPart > 0 ? 'hit' : isHorn ? 'horn' : 'rule';
   box.dataset.severity=(row||trip.infractions.at(-1))?.severity||'minor';
   box.hidden = false;
@@ -41,7 +42,8 @@ function showViolationAlert(code, what, amount, where = '', depositPart = 0, row
   void box.offsetWidth;
   box.classList.add('show');
   r36Hud.fine(code);
-  const major=box.dataset.severity==='major';box.dataset.r38Severity=major?'major':'minor';document.getElementById('vbBadge').textContent=typeof r53TrafficGrade==='function'&&typeof r53GradeName==='function'?r53GradeName(r53TrafficGrade(row||trip.infractions.at(-1))):(major?'危险驾驶':'一般违规');
+  const major=box.dataset.severity==='major';box.dataset.r38Severity=major?'major':'minor';
+  document.getElementById('vbBadge').textContent=category==='plot'?'事故剧情':category==='expense'?'维修费用':category==='driving'?(major?'高风险驾驶表现':'驾驶表现提醒'):'游戏挑战记录';
   if (vbTimer) clearTimeout(vbTimer);
   vbTimer = setTimeout(() => {
     box.classList.remove('show');
@@ -114,16 +116,34 @@ function r38OffenseMeta(code,amount,detail={}){
  const speed=detail.speed??abs(state?.v||0)*3.6;
  const repeat=code==='red'&&trip.infractions.some(r=>r.code==='red');
  const major=detail.severity?detail.severity==='major':
-  ['wrong','pedestrianHit','cyclistHit','refusal','escape','hitAndRun','impound','unresolved'].includes(code)||
+  ['wrong','refusal','escape','hitAndRun','impound','unresolved'].includes(code)||
+  ['pedestrianHit','cyclistHit'].includes(code)&&detail.actualImpact===true||
   code==='red'&&(speed>=35||repeat)||
   code==='fast'&&amount>=PRICES.penalties.veryFast||
-  code==='hit'&&detail.cause==='vehicle'&&speed>=30;
- const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,hit:major?18:8,pedestrianHit:25,cyclistHit:22,horn:5,refusal:16,escape:22,hitAndRun:24,impound:35,unresolved:20})[code]||0;
+  code==='hit'&&detail.actualImpact===true&&detail.cause==='vehicle'&&speed>=30;
+ const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,horn:5})[code]||0;
  return {severity:major?'major':'minor',points};
 }
 function offense(code, what, amount, detail={}) {
   if (trip.mode === 'demo' || trip.ended) return;
+  // Chase state transitions and deliberate game challenge button clicks
+  // are gameplay telemetry only: no new offense row, points or currency.
+  if(['refusal','escape','unresolved'].includes(code)){
+    const list=trip.flags.r54ChallengeEvents||(trip.flags.r54ChallengeEvents=[]);
+    const item={code,what:({refusal:'停车检查挑战未完成',escape:'挑战脱离追逐',unresolved:'检查流程未完成'})[code],at:trip.time,where:namedPlace(state),x:state.x,s:state.s,category:'challenge'};
+    list.push(item);
+    if(typeof saveTrip==='function')saveTrip();
+    return item;
+  }
   const meta=r38OffenseMeta(code,amount,detail);
+  const plotEvidence=code==='hitAndRun'&&trip.flags.r52Crash?.phase==='fled'&&trip.flags.r52Crash.travel>14&&trip.flags.r52Crash.moving>2.2;
+  // A bare departure marker without observed accident evidence is only a
+  // challenge record, never a fabricated charge or incident.
+  if(code==='hitAndRun'&&!plotEvidence){
+    const list=trip.flags.r54ChallengeEvents||(trip.flags.r54ChallengeEvents=[]);
+    const item={code,what:'离开现场提示（无事故剧情证据）',at:trip.time,where:namedPlace(state),category:'challenge'};
+    list.push(item);return item;
+  }
   if(code==='red'&&meta.severity==='minor'&&amount===PRICES.penalties.red)amount=PRICES.penalties.redMinor;
   const scaled = trip.mode === 'master' ? Math.round(amount * 1.5) : amount;
   const paid = unlimited() ? 0 : min(scaled, trip.amount);
@@ -142,12 +162,13 @@ function offense(code, what, amount, detail={}) {
     deposit: depositPart,
     nominal: scaled,
     ...meta,
+    ...(plotEvidence?{plotEvidence:true}:{}),
     speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
     ...(detail.actualImpact?{actualImpact:true,impactX:detail.impactX,impactS:detail.impactS,cause:detail.cause}:{}),
   };
   trip.infractions.push(item);
   charge(what, scaled, item.where, 'event/' + trip.infractions.length);
-  showViolationAlert(code, what, paid, item.where, depositPart);
+  showViolationAlert(code, what, paid, item.where, depositPart,item);
   r35Enforcement.registerOffense(item);
   if(item.severity==='major'&&typeof saveTrip==='function')saveTrip();
   if (ac && !recording)
@@ -290,7 +311,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const detSub = document.getElementById('impoundDetSub');
   const gridEl = document.getElementById('impoundGrid');
 
-  if (badgeEl) badgeEl.textContent = '🚔 交通案件 · 结案裁定';
+  if (badgeEl) badgeEl.textContent = '🚔 游戏挑战 · 行程结算';
   if (headEl) headEl.textContent = customTitle || '行程中止';
   if (stampEl) stampEl.textContent = '停车检查';
   if (camLoc) camLoc.textContent = 'CAM-04 · ' + where;
@@ -316,7 +337,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   }
   if (descEl) {
     descEl.textContent =
-      customDesc ||
+      (customDesc?customDesc.replace(/严重交通违规/g,'挑战结束').replace(/交通违法/g,'驾驶表现'):null) ||
       (isWanted
         ? '在「' +
           where +
@@ -330,7 +351,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
     const depVal = unlimited() ? '免扣' : depTotal > 0 ? '−¥' + depTotal.toLocaleString() : '¥0';
     const impVal = unlimited() ? '免扣' : '−¥' + fee.toLocaleString();
     gridEl.innerHTML =
-      '<div class="im-kpi"><span>交通扣款 / 维修费</span><strong>' +
+      '<div class="im-kpi"><span>驾驶及历史费用 / 维修</span><strong>' +
       fineVal +
       '</strong></div>' +
       '<div class="im-kpi' +
@@ -341,28 +362,29 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
       '<div class="im-kpi"><span>停驶费用</span><strong>' +
       impVal +
       '</strong></div>' +
-      '<div class="im-kpi"><span>执法记录</span><strong>' +
-      (moving?'交通检查记录':isWanted ? '逃逸 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
+      '<div class="im-kpi"><span>挑战流程</span><strong>' +
+      (moving?'挑战检查记录':isWanted ? '脱离追逐 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
       '</strong></div>';
   }
   // Put the judgment before the incident photograph so it is immediately
   // visible in landscape, and keep the existing itemized settlement below.
   const priorVerdict=mod.querySelector('.r53-verdict');if(priorVerdict)priorVerdict.remove();
   if(typeof r53VerdictPanel==='function')mod.querySelector('.im-head')?.insertAdjacentHTML('afterend',r53VerdictPanel(trip));
-  if(gridEl&&typeof r38EndingSummary==='function')gridEl.insertAdjacentHTML('afterbegin',r38EndingSummary(trip,'交通记录与结算',false));
+  if(gridEl&&typeof r38EndingSummary==='function')gridEl.insertAdjacentHTML('afterbegin',r38EndingSummary(trip,'驾驶表现与挑战结算',false));
   mod.hidden = false;mod.scrollTop=0;
 }
 function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = '', customDesc = '', isWanted = false) {
   const f = trip.flags;
   f.impounded = true;
-  const x=f.r38Pursuit||{};
-  const baseFee = (PRICES.penalties.impound || 6000)+(isWanted?Math.min(8000,1000*((x.escapes||0)+(x.refusals||0))):0);
+  // Fixed game vehicle-service cost. Challenge success/refusal counts
+  // never add a charge or increase the fictional outcome.
+  const baseFee = PRICES.penalties.impound || 6000;
   const scaled = trip.mode === 'master' ? Math.round(baseFee * 1.5) : baseFee;
   const paid = unlimited() ? 0 : min(scaled, trip.amount);
   const depPart = unlimited() ? 0 : max(0, scaled - paid);
   trip.infractions.push({
     code: 'impound',
-    what: f.r35Case?.stage==='detained'?'严重交通违规 · 行程中止':isWanted ? '未配合检查 · 行程中止（' + where + '）' : '禁停 · 行程中止（' + reasonTitle + '）',
+    what: '本局车辆停驶处置费用',
     at: trip.time,
     where,
     x: p.x,
@@ -370,7 +392,7 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
     amount: paid,
     deposit: depPart,
     nominal: scaled,
-    ...r38OffenseMeta('impound',baseFee),
+    severity:'minor',points:0,category:'disposition',
   });
   if (!unlimited() && scaled > 0) {
     trip.amount -= paid;
@@ -424,7 +446,7 @@ function illegalParkingInfo(p, lot) {
     return {
       code: 'crosswalk',
       title: '占压斑马线违停',
-      desc: '占压斑马线违规停放、阻碍行人正常过街',
+      desc: '斑马线停车提醒，注意行人过街',
     };
   }
   if(r35Enforcement.lawfulWait(p)||lawfulParkingYield(p)||typeof r31Autopilot!=='undefined'&&r31Autopilot.lawfulWait(p)||typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
@@ -444,14 +466,14 @@ function illegalParkingInfo(p, lot) {
   if (wrongLane) {
     return {
       code: 'parking',
-      title: '逆向车道违规停车',
-      desc: '在对向车道内违规停放危及行车安全',
+      title: '逆向车道停车提醒',
+      desc: '对向车道停车提醒',
     };
   }
   return {
     code: 'parking',
-    title: '禁停路段违规停车',
-    desc: '在主干道禁停路段违规停放',
+    title: '禁停路段停车提醒',
+    desc: '主干道禁停路段停车提醒',
   };
 }
 function ruleStep(p, dt, prev) {
@@ -676,8 +698,8 @@ function ruleStep(p, dt, prev) {
       f.parkingWarned = false;
       updateImpoundBanner(0, maxImpound, '', 'warn');
     } else if (f.anchor && !f.impounded) {
-      if (f.enforcingStarted) updateImpoundBanner(maxImpound, maxImpound, f.parkReason?.title || '违规停车', 'enforcing');
-      else updateImpoundBanner(f.parking || 0, maxImpound, f.parkReason?.title || '违规停车', f.policeDispatched ? 'police' : 'warn');
+      if (f.enforcingStarted) updateImpoundBanner(maxImpound, maxImpound, f.parkReason?.title || '停车提醒', 'enforcing');
+      else updateImpoundBanner(f.parking || 0, maxImpound, f.parkReason?.title || '停车提醒', f.policeDispatched ? 'police' : 'warn');
     }
   }
   if (
@@ -716,7 +738,7 @@ function checkPerson(p, q, last, kind = 'pedestrian') {
     p.a = last.a;
     p.v = p.gas = 0;
     if (spd > 0.22) {
-      incident(kind === 'bike' ? 'cyclistHit' : 'pedestrianHit', spd);
+      incident(kind === 'bike' ? 'cyclistHit' : 'pedestrianHit', spd,{actualImpact:true,cause:kind,impactX:q.x,impactS:-q.z});
       const fee = unlimited() ? '自由观光免赔' : '−¥' + PRICES.penalties[kind === 'bike' ? 'cyclistHit' : 'pedestrianHit'];
       error((kind === 'bike' ? '碰擦避让中的自行车 ' : '碰擦避让中的行人 ') + fee + ' · 已记录');
     } else {

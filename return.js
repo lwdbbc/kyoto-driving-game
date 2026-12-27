@@ -187,118 +187,125 @@ function logStep(p, dt) {
     // R27: completing the loop never forces a restart.
   }
 }
-// R38: derive the journey settlement directly from immutable violation
-// rows. Legacy rows keep their original amounts and point schedule;
-// free-tour mode retains the records without an invented deduction.
+// R54: separate observed driving, fictional story, challenge statistics,
+// and economic settlement. Old rows are never mutated or charged again.
 const R38_TRAFFIC_TYPES={
- red:['闯红灯',20,true], wrong:['逆向行驶',15,true],
- fast:['超速',8,false], refusal:['拒绝停车检查',16,true],
- escape:['摆脱追逐',22,true], hitAndRun:['肇事后离开现场',24,true], impound:['严重违规停驶',35,true], unresolved:['未完成交通检查',20,true],
- hit:['碰撞维修',12,false], priority:['未礼让行人',20,false],
- pedestrianHit:['碰擦行人',25,true], cyclistHit:['碰擦自行车',22,true],
- parking:['违规停车',10,false], crosswalk:['占压斑马线',18,false], horn:['无故鸣笛',10,false]
+ red:['闯红灯',20,true],wrong:['逆向行驶',15,true],fast:['超速',8,false],
+ refusal:['停车检查挑战未完成',16,true],escape:['脱离追逐',22,true],unresolved:['检查流程未完成',20,true],
+ hitAndRun:['事故后持续驶离',24,true],impound:['停驶处置费用',35,true],
+ hit:['碰撞维修',12,false],priority:['未礼让行人',20,false],
+ pedestrianHit:['行人碰擦费用',25,true],cyclistHit:['自行车碰擦费用',22,true],
+ parking:['禁停提醒',10,false],crosswalk:['斑马线占压提醒',18,false],horn:['鸣笛提醒',10,false]
 };
 const r38Number=n=>Number.isFinite(Number(n))?Math.max(0,Math.round(Number(n))):0;
-function r38TrafficRow(row){
- const known=Object.prototype.hasOwnProperty.call(R38_TRAFFIC_TYPES,row?.code)?R38_TRAFFIC_TYPES[row.code]:['其他交通记录',0,false];
- const cash=r38Number(row?.amount),deposit=r38Number(row?.deposit);
+const R54_CHALLENGE_CODES=['refusal','escape','unresolved'];
+const R54_DRIVING_CODES=['red','wrong','fast','priority','parking','crosswalk','horn'];
+const R54_IMPACT_CODES=['hit','pedestrianHit','cyclistHit'];
+const R54_CATEGORIES={driving:'驾驶表现',challenge:'追逃挑战',expense:'维修与费用',disposition:'停驶处置',plot:'事故剧情'};
+function r54Category(row,t){
+ const c=row?.code;
+ if(R54_CHALLENGE_CODES.includes(c))return 'challenge';
+ if(c==='impound')return 'disposition';
+ if(R54_DRIVING_CODES.includes(c))return 'driving';
+ if(R54_IMPACT_CODES.includes(c))return row.actualImpact&&(row.severity==='major'||c!=='hit')?'plot':'expense';
+ if(c==='hitAndRun'){
+  const f=t?.flags||{};
+  const verified=row.plotEvidence===true||
+   (f.r38Pursuit?.accidentFled>0&&(t.infractions||[]).some(r=>R54_IMPACT_CODES.includes(r.code)&&r.actualImpact&&(r.severity==='major'||r.code!=='hit')&&r.at<=row.at));
+  return verified?'plot':'challenge';
+ }
+ return 'expense';
+}
+function r38TrafficRow(row,t){
+ const known=Object.prototype.hasOwnProperty.call(R38_TRAFFIC_TYPES,row?.code)?R38_TRAFFIC_TYPES[row.code]:['其他游戏记录',0,false];
+ const cash=r38Number(row?.amount),deposit=r38Number(row?.deposit),category=r54Category(row,t);
  const explicit=Number.isFinite(Number(row?.points))&&row?.points!=null;
- const major=row?.severity==='major'||(row?.severity!=='minor'&&known[2]);
- return {label:known[0],major,points:explicit?r38Number(row.points):known[1],
-  cash,deposit,nominal:Math.max(cash+deposit,r38Number(row?.nominal))};
+ const risk=row?.severity==='major'||(row?.severity!=='minor'&&known[2]);
+ // Historical score values remain in source. Only evaluated driving rows
+ // enter the current displayed driver score, not challenge or repair fees.
+ const major=category==='driving'&&risk,points=category==='driving'?(explicit?r38Number(row.points):known[1]):0;
+ let label=known[0];
+ if(category==='plot'&&R54_IMPACT_CODES.includes(row.code))label=row.code==='hit'?'实际车辆事故':row.code==='pedestrianHit'?'实际行人事故':'实际自行车事故';
+ return {label,category,major,risk,points,cash,deposit,nominal:Math.max(cash+deposit,r38Number(row?.nominal))};
 }
 function r38ReportStats(t){
  const counts=Object.create(null),by=Object.create(null),rows=Array.isArray(t?.infractions)?t.infractions:[];
- let major=0,cash=0,deposit=0,points=0,nominal=0;
+ const categories={driving:0,challenge:0,expense:0,disposition:0,plot:0};
+ let total=0,major=0,cash=0,deposit=0,points=0,nominal=0;
  for(const row of rows){
-  const code=typeof row?.code==='string'&&Object.prototype.hasOwnProperty.call(R38_TRAFFIC_TYPES,row.code)?row.code:'other',r=r38TrafficRow(row);
-  counts[code]=(counts[code]||0)+1;
-  const g=by[code]||(by[code]={code,label:r.label,count:0,major:0,points:0,cash:0,deposit:0,nominal:0});
+  const code=typeof row?.code==='string'&&Object.prototype.hasOwnProperty.call(R38_TRAFFIC_TYPES,row.code)?row.code:'other',r=r38TrafficRow(row,t),key=r.category+':'+code;
+  counts[code]=(counts[code]||0)+1;categories[r.category]++;
+  const g=by[key]||(by[key]={code,category:r.category,label:r.label,count:0,major:0,points:0,cash:0,deposit:0,nominal:0});
   g.count++;g.major+=r.major?1:0;g.points+=r.points;g.cash+=r.cash;g.deposit+=r.deposit;g.nominal+=r.nominal;
-  major+=r.major?1:0;cash+=r.cash;deposit+=r.deposit;points+=r.points;nominal+=r.nominal;
+  total+=r.category==='driving'?1:0;major+=r.major?1:0;cash+=r.cash;deposit+=r.deposit;points+=r.points;nominal+=r.nominal;
  }
  const f=t?.flags||{},u=f.r38Pursuit||{},pursuit={};
  for(const k of ['interceptions','escapes','reacquisitions','refusals','level','clears','activeSeconds','peakPressure','duels','rallies','frontLocks','accidents','accidentFled','accidentCooperated'])pursuit[k]=r38Number(u[k]);
- // Older saved journeys already stored escape counts independent of fines.
- pursuit.escapes=Math.max(pursuit.escapes,r38Number(f.escapeCount),counts.escape||0);
- pursuit.refusals=Math.max(pursuit.refusals,counts.refusal||0);
+ const events=Array.isArray(f.r54ChallengeEvents)?f.r54ChallengeEvents:[];
+ categories.challenge+=events.length;
+ const challenge=Object.create(null);
+ for(const row of events)challenge[row.code]=(challenge[row.code]||0)+1;
+ // Include saved legacy events without converting them to new charges.
+ for(const code of R54_CHALLENGE_CODES)challenge[code]=(challenge[code]||0)+(counts[code]||0);
+ pursuit.escapes=Math.max(pursuit.escapes,r38Number(f.escapeCount),challenge.escape||0);
+ pursuit.refusals=Math.max(pursuit.refusals,challenge.refusal||0);
  if(!pursuit.interceptions&&f.r35Case?.stage==='detained')pursuit.interceptions=1;
+ if(!pursuit.frontLocks&&f.r35Case?.r54Containment?.locked)pursuit.frontLocks=1;
  const complete=!!(t?.r27Laps||t?.r29?.last?.full||t?.leg===2);
- const cleanBonus=t?.mode!=='demo'&&complete&&!rows.length&&!pursuit.refusals&&!pursuit.escapes?10:0;
+ const cleanBonus=t?.mode!=='demo'&&complete&&!total&&!categories.plot&&!categories.expense?10:0;
  const baseScore=Math.max(0,100-points);
- return {total:rows.length,major,minor:rows.length-major,counts,
+ return {total,major,minor:total-major,counts,categories,challenge,events,
   groups:Object.values(by).sort((a,b)=>b.major-a.major||b.count-a.count||a.label.localeCompare(b.label,'zh-CN')),
   cash,deposit,totalPenalty:cash+deposit,nominal,points,pursuit,cleanBonus,baseScore,drivingScore:baseScore+cleanBonus};
 }
-// R53 — fictional in-game code only. Classification does not mutate
-// incident records, driving score, police state, balance or deposit.
-// Terminal "impound" entries are enforcement outcomes, not new offences.
 const R53_GRADES=[
- {label:'守规行程',short:'无违规',color:'clean'},
- {label:'轻微违规',short:'轻微',color:'light'},
- {label:'一般违规',short:'一般',color:'normal'},
- {label:'危险驾驶',short:'危险',color:'danger'},
- {label:'严重交通案件',short:'严重',color:'severe'},
- {label:'恶性交通案件',short:'恶性',color:'extreme'}
+ {label:'安稳驾驶',short:'无扣分',color:'clean'},
+ {label:'轻微提醒',short:'轻微',color:'light'},
+ {label:'一般提醒',short:'一般',color:'normal'},
+ {label:'危险驾驶表现',short:'危险',color:'danger'},
+ {label:'事故后驶离剧情',short:'严重剧情',color:'severe'},
+ {label:'多次事故剧情',short:'重大剧情',color:'extreme'}
 ];
-const R53_GAME_CODE={
- horn:['第1条','无故鸣笛'],parking:['第1条','违规停车'],crosswalk:['第1条','占压斑马线'],
- priority:['第2条','未礼让行人'],red:['第2条','闯红灯'],fast:['第2条','超速'],
- wrong:['第3条','持续逆向行驶'],hit:['第3条','车辆碰撞'],pedestrianHit:['第3条','碰擦行人'],cyclistHit:['第3条','碰擦自行车'],
- refusal:['第4条','拒绝停车检查'],escape:['第4条','脱离追捕'],hitAndRun:['第4条','肇事后离开现场'],unresolved:['第4条','未完成交通检查']
-};
 function r53TrafficGrade(row){
- const code=row?.code,major=r38TrafficRow(row).major;
- if(code==='impound')return 0;
- if(['refusal','escape','hitAndRun','unresolved'].includes(code))return 4;
- if(major)return 3;
- if(['horn','parking','hit'].includes(code))return 1;
- return 2;
+ const category=r54Category(row,typeof trip!=='undefined'?trip:null);
+ if(category==='plot')return row.code==='hitAndRun'?4:3;
+ if(category!=='driving')return 0;
+ if(r38TrafficRow(row).major)return 3;
+ return ['horn','parking'].includes(row.code)?1:2;
 }
 function r53Verdict(t){
  const r=r38ReportStats(t),p=r.pursuit,free=t?.mode==='free'||t?.mode==='demo',rows=Array.isArray(t?.infractions)?t.infractions:[];
  const levels=[0,0,0,0,0,0],cases=Object.create(null),counts=Object.create(null);
  let level=0,actions=0,dispositions=0,actionCash=0,actionDue=0,dispositionCash=0,dispositionDue=0;
  for(const row of rows){
-  const x=r38TrafficRow(row),g=r53TrafficGrade(row),code=String(row?.code||'other');
+  const x=r38TrafficRow(row,t),code=String(row?.code||'other');
   if(code==='impound'){dispositions++;dispositionCash+=x.cash+x.deposit;dispositionDue+=x.nominal;continue;}
-  actions++;levels[g]++;level=Math.max(level,g);counts[code]=(counts[code]||0)+1;
   actionCash+=x.cash+x.deposit;actionDue+=x.nominal;
-  const clause=(g>=3&&['red','fast','priority','hit'].includes(code))?'第3条':(R53_GAME_CODE[code]?.[0]||'第2条');
-  const label=code==='hit'?(g===1?'轻微碰擦维修':'严重车辆碰撞'):code==='red'&&g===3?'危险闯红灯':code==='fast'&&g===3?'危险超速':(R53_GAME_CODE[code]?.[1]||x.label);
-  const key=code+'-'+g;
-  const a=cases[key]||(cases[key]={code,grade:g,label,clause,count:0,points:0,cash:0,nominal:0,firstAt:row.at,where:row.where});
-  a.count++;a.points+=x.points;a.cash+=x.cash+x.deposit;a.nominal+=x.nominal;
+  // Only witnessed serious impacts and recorded post-impact departure are
+  // story evidence. Driver-rating categories and challenge states never
+  // become charges, clauses, crimes, or additional story days.
+  if(x.category!=='plot')continue;
+  const g=code==='hitAndRun'?4:3;
+  actions++;levels[g]++;level=Math.max(level,g);counts[code]=(counts[code]||0)+1;
+  const a=cases[code]||(cases[code]={code,grade:g,label:x.label,clause:'剧情事件',count:0,points:0,cash:0,nominal:0,firstAt:row.at,where:row.where});
+  a.count++;a.cash+=x.cash+x.deposit;a.nominal+=x.nominal;
  }
- const aggravating=[],mitigating=[];
- const danger=levels[3],serious=levels[4],escapes=counts.escape||0,refusals=counts.refusal||0,hitAndRun=counts.hitAndRun||0;
- // Escalate based on recorded behavior, never on the impound fee or the
- // existence of a patrol. General tickets alone never become a felony.
- if(danger>=2){level=Math.max(level,4);aggravating.push('累计危险行为 '+danger+' 次');}
- if(hitAndRun)aggravating.push('肇事后离开现场 '+hitAndRun+' 次');
- if(refusals)aggravating.push('拒绝交通检查 '+refusals+' 次');
- if(escapes)aggravating.push('脱离追捕 '+escapes+' 次');
- if(counts.unresolved)aggravating.push('未完成交通检查 '+counts.unresolved+' 次');
- if(serious>=2||hitAndRun&&danger>=2||danger>=4){level=5;aggravating.push('多项严重／危险行为并罚（第5条）');}
- if(level===1&&actions>=3){level=2;aggravating.push('累计轻微违规 '+actions+' 次');}
- // These are actual cooperation flags, not conjecture based solely on
- // stopped speed or a clean record.
+ const aggravating=[],mitigating=[],danger=levels[3],departures=levels[4];
+ if(departures)aggravating.push('事故后实际持续驶离 '+departures+' 次');
+ if(danger>=2)aggravating.push('实际事故累计 '+danger+' 次');
+ if(departures&&danger>=2||departures>=2)level=5;
  if(p.accidentCooperated)mitigating.push('事故停车配合处理 '+p.accidentCooperated+' 次');
  const otherClears=Math.max(0,p.clears-p.accidentCooperated);
- if(otherClears)mitigating.push('配合检查后放行 '+otherClears+' 次');
- let days=level>=5?10:level===4?5:level===3&&dispositions?2:0;
- if(days&&level>=4)days+=Math.min(3,Math.max(0,serious-1)+Math.max(0,danger-2));
- if(days&&mitigating.length)days=Math.max(level>=5?6:level===4?2:0,days-Math.min(2,p.accidentCooperated+otherClears));
+ if(otherClears)mitigating.push('检查流程完成 '+otherClears+' 次');
+ let days=t?.ended&&dispositions&&departures?(level===5?8:5):0;
+ if(days&&p.accidentCooperated)days=Math.max(1,days-Math.min(2,p.accidentCooperated));
  if(free)days=0;
- const grade=R53_GRADES[level],qualified=level>=4?'本程驾驶资格撤销':dispositions?'本程停驶处置':'保留驾驶资格';
- const sanction=free?'观光模式 · 不执行处罚':level===0?(dispositions?'停驶处置（原始行为未记录）':'无处罚 · 结案'):level===1?'警告／维修结案':level===2?'交通扣款／记分结案':days?'判处游戏内拘留 '+days+' 日':'交通检查／记分结案';
- const label=free?'观光记录 · '+grade.label:level===0&&dispositions?'停驶记录 · 原始行为未记录':grade.label;
- return {level,grade,label,levels,actions,dispositions,actionCash,actionDue,dispositionCash,dispositionDue,points:r.points,
-  days,qualified:free?'观光资格不受限':qualified,sanction,
+ const grade=R53_GRADES[level];
+ const qualified=free?'观光资格不受限':dispositions?'本局车辆停驶 · 可重新出发':'可继续行程或重新出发';
+ const sanction=free?'观光模式 · 仅记录':!actions?'无事故剧情裁定':days?'剧情内停留 '+days+' 日':departures?'事故后驶离剧情 · 已记录':'事故剧情 · 现场处理';
+ return {level,grade,label:!actions?'独立驾驶与挑战评分':level===3?'实际事故剧情':grade.label,levels,actions,dispositions,actionCash,actionDue,dispositionCash,dispositionDue,points:r.points,days,qualified,sanction,
   aggravating,mitigating,cases:Object.values(cases).sort((a,b)=>b.grade-a.grade||a.firstAt-b.firstAt),
-  warning:free?'仅作行为记录，不执行判罚。':days?'拘留日数为游戏剧情裁定，可立即重新开局。':'已记录的款项在结算时不重复扣除。',
-  free,pursuit:r.pursuit
- };
+  warning:'各项为游戏评分或虚构剧情，不代表玩家违法，不另行扣费。',free,pursuit:r.pursuit};
 }
 function grades(t) {
   let count = activeVisitCount(t),

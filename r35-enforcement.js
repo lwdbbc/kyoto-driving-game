@@ -30,7 +30,7 @@ const r35Enforcement=(()=>{
   return k;
  }
  function contestReady(c){const k=contest(c),t=r53Tune(pursuitStats().level);return c.refusalMarked&&c.roundAge>=t.minimum&&k.pressure>=99.5&&k.near>=2;}
- function resetContest(c){delete c.r49Front;delete c.r49FrontTried;const k=contest(c);k.pressure=0;k.near=0;k.lastPhase='';k.attempts++;c.sideDuel=0;}
+ function resetContest(c){delete c.r49Front;c.r54Boxed=false;delete c.r49FrontTried;const k=contest(c);k.pressure=0;k.near=0;k.lastPhase='';k.attempts++;c.sideDuel=0;}
  // R53: explicit arcade challenge window. It is a timing button in
  // the fictional game only: no new steering or real-world driving rule.
  const R53_HEAT=['守规','一般记录','现场检查','危险追捕','增援追捕','重点拦截'];
@@ -63,7 +63,7 @@ const r35Enforcement=(()=>{
   const x=pursuitStats(),level=sat(x.level||2,1,5);
   panel.hidden=false;panel.dataset.r51Heat=c.severe||c.refusalMarked?'severe':'check';panel.dataset.r53Level=String(level);
   const k=contest(c),units=[impoundScene.active?impoundScene:null,support].filter(Boolean),d=units.length?Math.min(...units.map(q=>Math.hypot(q.x-state.x,q.s-state.s))):Infinity;
-  const title=c.stage==='search'?'巡逻搜索':c.stage==='review'?'交通检查':c.stage==='front-lock'?'正面拦停':c.stopOrder?'拦停制动':c.stage==='checkpoint'?'前方封堵':c.stage==='pass'?'并行较量':c.stage==='block'?'拦截对抗':c.stage==='escort'?'近距离拦截':c.severe||c.refusalMarked?'危险驾驶追捕':'危险驾驶检查';
+  const title=c.stage==='search'?'巡逻搜索':c.stage==='review'?'交通检查':c.stage==='front-lock'?(c.r54Boxed?'双车围停完成':'双车围停中'):c.stopOrder?'拦停制动':c.stage==='checkpoint'?'前方封堵':c.stage==='pass'?'并行较量':c.stage==='block'?'拦截对抗':c.stage==='escort'?'近距离拦截':c.severe||c.refusalMarked?'高风险驾驶追捕':'高风险驾驶检查';
   b.dataset.r47='yes';const label=document.getElementById('r47ContestLabel'),detail=document.getElementById('r47ContestDetail'),fill=document.getElementById('r47ContestFill');
   const a=title+' · 第'+c.round+'轮',v='压力 '+Math.round(k.pressure)+'% · '+Math.round(k.moving)+'秒 · '+units.length+'辆'+(Number.isFinite(d)?' / '+Math.round(d)+'m':'');
   if(label.textContent!==a)label.textContent=a;if(detail.textContent!==v)detail.textContent=v;
@@ -176,26 +176,40 @@ const r35Enforcement=(()=>{
   if(c.stopOrder)return;
   contest(c).pressure=100;contest(c).peak=100;pursuitStats().peakPressure=100;
   c.stopOrder=true;c.orderAge=0;c.orderLost=0;c.orderUnit=unit.id;
-  flash('🚨 警车拦停 · 请松开油门',3);
+  flash('🚨 警车正在展开围停',2.2);
  }
  // Progressive braking only when the real patrol is in the player's
  // immediate forward game lane. No distant lock / velocity teleport.
+ function r54Formation(p){
+  const units=[['primary',impoundScene.active?impoundScene:null],['support',support]].filter(x=>x[1]);
+  const poses=units.map(([id,q])=>({id,q,...relative(p,q,p.a),dist:Math.hypot(p.x-q.x,p.s-q.s)}));
+  return {front:poses.filter(z=>z.f>0&&abs(z.l)<2.65).sort((a,b)=>a.f-b.f)[0],rear:poses.filter(z=>z.f<0&&abs(z.l)<2.65).sort((a,b)=>b.f-a.f)[0],poses};
+ }
  function brakeDirective(p,control){
   const c=trip.flags.r35Case;if(!c||c.done||!impoundScene.active)return;
-  if(loopR26.protectedBWait(p)&&!trip.flags.trapped)return; // clear junction first
-  const z=relative(p,impoundScene,p.a),v=abs(p.v);
-  // Latched arcade stop uses the existing pedal controller, not a velocity
-  // teleport. Full accelerator and brief segment changes cannot undo it.
-  if(c.stopOrder&&c.stage!=='search'&&(c.orderLost||0)<1.8){
-   control.gas=0;p.gas=0;control.brake=1;return;
+  if(loopR26.protectedBWait(p)&&!trip.flags.trapped)return;
+  if(trip.flags.trapped)return; // only the verified completed enclosure/review
+  const v=abs(p.v),z=r54Formation(p),moving= p.gear<0?z.rear:z.front;
+  if(c.stopOrder&&c.stage!=='search'&&moving){
+   // A real game vehicle in the requested direction is a physical
+   // obstruction. No remote timer, no brake when only a rear/side car
+   // is present. Contact response tightens as the actual gap closes.
+   const gap=abs(moving.f)-5.05,range=max(8.8,v*v/10+v*.40+6.5);
+   if(abs(moving.f)<range){
+    const target=sqrt(7.5*max(0,gap-.22));
+    if(v>target||gap<2.8){
+     const nearForce=gap<2.8?.66+.34*(1-sat(gap/2.8)):0;
+     const amount=sat(max(nearForce,.22+(v-target)*.36),.20,1);
+     control.gas*=1-amount;if(amount>.72)p.gas=0;control.brake=max(control.brake,amount);
+    }
+   }
+   return;
   }
-  if(p.gear<1)return;
-  // During the contest the player's pedal remains under their control.
-  // Only a stationary forward obstacle may cause local braking before the
-  // pressure bar fills. A side-by-side opponent must not steal the throttle.
-  if(c.stage!=='checkpoint'||z.f<=0||abs(z.l)>2.8||z.f>max(22,v*v/9+v*.65+12))return;
-  const target=sqrt(7.3*max(0,z.f-8.0));
-  if(v>target||z.f<12){control.gas=0;p.gas=0;control.brake=max(control.brake,sat(.42+(v-target)*.42));}
+  if(p.gear<1||c.stage!=='checkpoint'||!z.front)return;
+  const gap=z.front.f-5.1,target=sqrt(7.3*max(0,gap-.4));
+  if(z.front.f<max(12,v*v/9+v*.65+8)&&(v>target||gap<3)){
+   control.gas=0;p.gas=0;control.brake=max(control.brake,sat(.30+(v-target)*.38));
+  }
  }
 
  function resetTransient(p){if(owner!==p){owner=p;candidate=null;pass=null;trail=[];lastTrail=null;clearSupport();}}
@@ -207,8 +221,9 @@ const r35Enforcement=(()=>{
  function majorRow(r){return r.severity? r.severity==='major': ['red','wrong','pedestrianHit','cyclistHit','refusal','escape','impound','unresolved'].includes(r.code)||r.code==='fast'&&((r.nominal??((r.amount||0)+(r.deposit||0)))>=PRICES.penalties.veryFast);}
  function updateLevel(){
   const x=pursuitStats(),rows=trip.infractions.filter(r=>r.code!=='impound'),major=rows.filter(majorRow);
-  const escapes=rows.filter(r=>r.code==='escape').length,refusals=rows.filter(r=>r.code==='refusal').length,
-   fled=rows.filter(r=>r.code==='hitAndRun').length,unresolved=rows.filter(r=>r.code==='unresolved').length;
+  const challenge=trip.flags.r54ChallengeEvents||[],countChallenge=code=>Array.isArray(challenge)?challenge.filter(r=>r.code===code).length:0;
+  const escapes=max(rows.filter(r=>r.code==='escape').length,x.escapes||0,countChallenge('escape')),refusals=max(rows.filter(r=>r.code==='refusal').length,x.refusals||0,countChallenge('refusal')),
+   fled=rows.filter(r=>r.code==='hitAndRun').length,unresolved=max(rows.filter(r=>r.code==='unresolved').length,countChallenge('unresolved'));
   const base=major.filter(r=>!['escape','refusal','hitAndRun','unresolved'].includes(r.code)).length;
   const adverse=escapes+refusals+fled+unresolved;
   let level=rows.length?1:0;
@@ -241,7 +256,7 @@ const r35Enforcement=(()=>{
    flash('交通事故 · 请停车等候检查',3.3);
    if(active){f.r35Case.accident=true;f.r35Case.reason='交通事故现场检查';}
   }
-  if(active){if(severe&&!accidental){f.r35Case.severe=true;if(!f.r35Case.accident)f.r35Case.reason='累计严重违规';}return;}
+  if(active){if(severe&&!accidental){f.r35Case.severe=true;if(!f.r35Case.accident)f.r35Case.reason='累计高风险驾驶表现';}return;}
   if(x.pending?.accident&&!accidental){if(severe)x.pending.severe=true;return;}
   if(!f.wanted&&!f.trapped&&!f.impounded&&!f.enforcingStarted)x.pending={reason:accidental?'交通事故现场检查':row.what,severe:accidental?prior>0:severe,at:trip.time,accident:accidental};
  }
@@ -447,7 +462,7 @@ const r35Enforcement=(()=>{
  }
  function startCase(p,g,repeated,reason,accident=false){
   const f=trip.flags,x=updateLevel();x.cases=(x.cases||0)+1;
-  const c={stage:'tail',age:0,roundAge:0,round:1,refusal:0,refusalMarked:false,stop:0,review:0,severe:repeated,reason:repeated?'累计严重违规':reason||'持续逆向行驶',lane:0,policeM:g.m-g.dir*24,policeKey:g.key,policeDir:g.dir,siren:0,done:false,spawned:false,trailIndex:0,lost:0};
+  const c={stage:'tail',age:0,roundAge:0,round:1,refusal:0,refusalMarked:false,stop:0,review:0,severe:repeated,reason:repeated?'累计高风险驾驶表现':reason||'持续逆向行驶',lane:0,policeM:g.m-g.dir*24,policeKey:g.key,policeDir:g.dir,siren:0,done:false,spawned:false,trailIndex:0,lost:0};
   if(accident){c.accident=true;c.reason=reason;if(f.r52Crash?.phase==='fled'){c.refusalMarked=true;c.refusal=10;c.severe=true;}}
   f.r35Case=c;
   if(r31Autopilot.enabled)r31Autopilot.takeover('请安全停车');
@@ -583,66 +598,78 @@ const r35Enforcement=(()=>{
   return true;
  }
  function frontPlan(p,c,g){
-  if(!c.stopOrder||!c.severe||!g||!impoundScene.active||c.r49FrontTried)return false;
-  c.r49FrontTried=true;
-  const units=[['primary',impoundScene],['support',support]].filter(x=>x[1]);
-  const list=cars(p),a=p.a+PI;
-  const goal={x:p.x-4.94*sin(p.a),s:p.s+4.94*cos(p.a),a};
-  for(const [id,q] of units){
-   const z=relative(p,q,p.a),other=id==='primary'?support:impoundScene;
-   if(z.f<5.2||z.f>34||abs(z.l)>3.6||!frontClear(goal,p,list,other))continue;
-   // Find a rotation point around the current visible cruiser. If the
-   // clearance cannot be established, normal close-car review remains.
-   const from={x:q.x,s:q.s,a:q.a};
-   let turn=null;
-   for(const offset of [0,-.55,.55,-1.05,1.05,-1.55,1.55]){
-    const q0={x:q.x+offset*cos(g.a),s:q.s+offset*sin(g.a),a:q.a};
-    let ok=true;
-    for(let j=0;j<=12&&ok;j++){
-      const b={...q0,a:q.a+angleDiff(a,q.a)*j/12};
-      if(!frontClear(b,p,list,other))ok=false;
-    }
+  if(!c.stopOrder||!c.severe||!g||!impoundScene.active||!support||c.r49FrontTried||(c.r54NextPlan||0)>trip.time)return false;
+  const boxes=r54Formation(p),fwd=boxes.front,back=boxes.rear;
+  // Both opposing virtual cars must actually be present near the player.
+  // Do not start an enclosure with a distant unit or a single cruiser.
+  if(!fwd||!back||fwd.id===back.id||fwd.f<4.8||fwd.f>13||-back.f>27||-back.f<4.8)return false;
+  c.r54NextPlan=trip.time+.25;
+  const list=cars(p),a=p.a+PI,frontGoal={x:p.x-4.94*sin(p.a),s:p.s+4.94*cos(p.a),a};
+  const rearGoal={x:p.x+4.94*sin(p.a),s:p.s-4.94*cos(p.a),a:p.a};
+  if(!frontClear(frontGoal,p,list,back.q)||!frontClear(rearGoal,p,list,fwd.q)||carContactDepth(frontGoal,rearGoal)>0)return false;
+  const make=(z,goal,other,turning)=>{
+   const q=z.q;let turn=null;
+   // The forward game unit turns only where all tested virtual poses fit.
+   for(const offset of (turning?[0,-.55,.55,-1.05,1.05,-1.55,1.55]:[0,-.45,.45])){
+    const q0={x:q.x+offset*cos(g.a),s:q.s+offset*sin(g.a),a:q.a};let ok=true;
+    for(let j=0;j<=12&&ok;j++)if(!frontClear({...q0,a:q.a+angleDiff(goal.a,q.a)*j/12},p,list,other))ok=false;
     if(ok){turn=q0;break;}
    }
-   if(!turn)continue;
-   c.r49Front={id,goal,turn,phase:'align',age:0,hold:0,lastGap:null,finished:false};
-   c.stage='front-lock';fSafeHold(p);if(support)support.v=0;impoundScene.v=0;
-   show('🚨 正面拦停','车辆已受控 · 警车正在靠近');flash('🚨 正面拦停',2.6);
-   return true;
-  }
-  return false;
+   return turn?{id:z.id,goal,turn,phase:'align',finished:false}:null;
+  };
+  const f=make(fwd,frontGoal,back.q,true),r=make(back,rearGoal,fwd.q,false);
+  if(!f||!r)return false;
+  c.r49FrontTried=true;c.r49Front={id:f.id,goal:f.goal,turn:f.turn,phase:'align',age:0,hold:0,lastGap:null,finished:false,front:f,rear:r,anchor:{x:p.x,s:p.s,a:p.a}};
+  c.stage='front-lock';c.r54Boxed=false;trip.flags.trapped=false;
+  show('🚨 警车正在围停','前后警车靠近 · 请安全停车');flash('🚨 双车围停',1.4);
+  return true;
  }
  function frontStep(p,c,dt){
-  const f=c.r49Front;if(!f){beginReview(p,c);return true;}
-  f.age+=dt;fSafeHold(p);
-  const q=f.id==='primary'?impoundScene:support,other=f.id==='primary'?support:impoundScene,list=cars(p);
-  if(!q||f.age>11){beginReview(p,c);return true;}
-  const set=(v,speed)=>{
-   if(f.id==='primary')placePolice(v,speed,dt);
-   else{Object.assign(support,v,{v:speed});positionCar(supportCar,v.x,v.s,v.a);moveCar(supportCar,speed,0,speed<.1,0,dt);}
-  };
-  const target=f.phase==='align'?f.turn:f.goal,dx=target.x-q.x,ds=target.s-q.s,dist=Math.hypot(dx,ds);
-  if(f.phase==='align'&&dist<.06)f.phase='turn';
-  else if(f.phase==='turn'){
-   const da=angleDiff(f.goal.a,q.a);
-   if(abs(da)<.035)f.phase='close';
-   else{const candidate={x:q.x,s:q.s,a:q.a+sat(da,-dt*1.8,dt*1.8)};if(frontClear(candidate,p,list,other))set(candidate,0);else f.age+=dt*3;}
-  }else if(f.phase==='close'&&dist<.09){
-   if(!f.finished){f.finished=true;f.phase='locked';f.hold=0;
-    const z=relative(p,q,p.a);f.lastGap=Math.max(0,z.f-4.87);
-    const x=pursuitStats();x.frontLocks=(x.frontLocks||0)+1;
-    x.closestFrontGap=f.lastGap;flash('🚨 正面拦停 · 车辆已停稳',c.accident?1.15:2.6);
-   }
-  }else if(f.phase==='locked'){
-   f.hold+=dt;
-   if(f.hold>=(c.accident?2.1:1.15)){beginReview(p,c);return true;}
-  }else if(dist>.001){
-   const step=Math.min(dist,(f.phase==='align'?1.4:4.2)*dt),k=step/dist;
-   const candidate={x:q.x+dx*k,s:q.s+ds*k,a:f.phase==='align'?q.a:f.goal.a};
-   const mid={x:(candidate.x+q.x)*.5,s:(candidate.s+q.s)*.5,a:candidate.a};
-   if(frontClear(candidate,p,list,other)&&frontClear(mid,p,list,other))set(candidate,step/dt);else f.age+=dt*2;
+  const f=c.r49Front;if(!f?.front||!f?.rear){delete c.r49Front;delete c.r49FrontTried;c.stage='tail';c.stopOrder=false;trip.flags.trapped=false;return true;}
+  f.age+=dt;
+  const unit=id=>id==='primary'?impoundScene:support;
+  // Until the actual geometry is complete the player retains input. If
+  // the car moves out of the enclosure area the scene resumes the chase.
+  const drift=Math.hypot(p.x-f.anchor.x,p.s-f.anchor.s),yaw=abs(angleDiff(p.a,f.anchor.a));
+  if(!f.finished&&(drift>.65||yaw>.18||!unit(f.front.id)||!unit(f.rear.id)||f.age>15)){
+   delete c.r49Front;delete c.r49FrontTried;c.r54Boxed=false;c.stage='tail';c.stopOrder=false;c.orderAge=0;c.orderLost=0;trip.flags.trapped=false;
+   return true;
   }
-  show('🚨 正面拦停',f.finished?'车辆已停稳 · 等待交警':'车头正面封堵 · 请停车配合检查');
+  const list=cars(p);
+  function advance(z,other){
+   const q=unit(z.id);if(!q||z.finished)return;
+   const set=(v,speed)=>{if(z.id==='primary')placePolice(v,speed,dt);else{Object.assign(support,v,{v:speed});positionCar(supportCar,v.x,v.s,v.a);moveCar(supportCar,speed,0,speed<.1,0,dt);}};
+   const target=z.phase==='align'?z.turn:z.goal,dx=target.x-q.x,ds=target.s-q.s,dist=Math.hypot(dx,ds);
+   if(z.phase==='align'&&dist<.06){z.phase='turn';return;}
+   if(z.phase==='turn'){
+    const da=angleDiff(z.goal.a,q.a);if(abs(da)<.035){z.phase='close';return;}
+    const candidate={x:q.x,s:q.s,a:q.a+sat(da,-dt*1.55,dt*1.55)};
+    if(frontClear(candidate,p,list,other))set(candidate,0);return;
+   }
+   if(z.phase==='close'&&dist<.09){z.finished=true;z.phase='locked';set(q,0);return;}
+   if(dist>.001){
+    const step=min(dist,(z.phase==='align'?1.4:4.1)*dt),k=step/dist,candidate={x:q.x+dx*k,s:q.s+ds*k,a:z.phase==='align'?q.a:z.goal.a},mid={x:(candidate.x+q.x)*.5,s:(candidate.s+q.s)*.5,a:candidate.a};
+    if(frontClear(candidate,p,list,other)&&frontClear(mid,p,list,other))set(candidate,step/dt);
+   }
+  }
+  if(!f.finished){
+   const goals=[{x:p.x-4.94*sin(p.a),s:p.s+4.94*cos(p.a),a:p.a+PI},{x:p.x+4.94*sin(p.a),s:p.s-4.94*cos(p.a),a:p.a}];
+   for(const [z,goal] of [[f.front,goals[0]],[f.rear,goals[1]]]){
+    if(Math.hypot(goal.x-z.goal.x,goal.s-z.goal.s)>.06){z.goal=goal;if(z.finished){z.finished=false;z.phase='close';}}
+   }
+   advance(f.front,unit(f.rear.id));advance(f.rear,unit(f.front.id));f.phase=f.front.phase;
+   const q=unit(f.front.id),r=unit(f.rear.id),z=relative(p,q,p.a),w=relative(p,r,p.a),fd=z.f-4.87,rd=-w.f-4.87;
+   if(f.front.finished&&f.rear.finished&&abs(p.v)<.18&&fd>=.01&&fd<.24&&rd>=.01&&rd<.24&&abs(z.l)<.18&&abs(w.l)<.18&&carContactDepth(p,q)<=0&&carContactDepth(p,r)<=0){
+    f.finished=true;f.phase='locked';f.hold=0;f.lastGap=fd;f.rearGap=rd;c.r54Boxed=true;
+    const x=pursuitStats();x.frontLocks=(x.frontLocks||0)+1;x.closestFrontGap=fd;x.r54Boxed=(x.r54Boxed||0)+1;x.closestRearGap=rd;
+    // Only now are both physical directions closed. A car's steering
+    // needs longitudinal clearance, so D/R and left/right cannot move it.
+    fSafeHold(p);flash('🚨 车辆已被前后围停',1.4);
+   }
+  }else{
+   fSafeHold(p);f.hold+=dt;if(f.hold>=3.0){beginReview(p,c);return true;}
+  }
+  show('🚨 双车围停',f.finished?'前后封堵完成 · 等待交警':'实体警车正在靠拢');
   return true;
  }
  function fSafeHold(p){trip.flags.trapped=true;p.gas=0;keys={};}
@@ -661,7 +688,7 @@ const r35Enforcement=(()=>{
  }
  function severeEnd(p,c){
   c.done=true;c.stage='detained';contestPresentation(null);clearFineBanner();
-  finalizeImpoundCase(p,namedPlace(p),c.accident?'交通事故后未配合处理':'严重交通违规',c.accident?'事故处理期间离开或累计危险驾驶':'重复逆向或拒停','行程中止',
+  finalizeImpoundCase(p,namedPlace(p),c.accident?'事故后驶离剧情结束':'追逃挑战结束',c.accident?'事故剧情及驾驶表现':'驾驶与挑战记录','行程中止',
    '因'+c.reason+'，本次行程结束，车辆暂停使用。可重新出发，收藏照片保留。',true);
   // Do not hand the new-route officer back to the old hill-only animation.
   impoundScene.phase='r35_detained';const mod=document.getElementById('impoundModal');if(mod)mod.dataset.r35='yes';
@@ -804,13 +831,14 @@ const r35Enforcement=(()=>{
    if(swept&&safePose(q)&&clearPlayer&&clearTraffic){c.policeM=m;placePolice(q,v,dt);}else impoundScene.v=0;
    if(c.stage==='block'){
     const z=relative(p,impoundScene,g.a);
-    if(z.f>stopGap&&z.f<max(35,blockGap+13)&&abs(z.l)<1.32&&abs(c.lane-(c.blockLane??(g.wrong?1:0)))<.09){c.stage='checkpoint';show('🚨 前方警车拦截','请安全减速停车');}
+    const actualThreshold=c.stopOrder?max(8,min(14,stopGap*.64)):stopGap;
+    if(z.f>actualThreshold&&z.f<max(35,blockGap+13)&&abs(z.l)<1.32&&abs(c.lane-(c.blockLane??(g.wrong?1:0)))<.09){c.stage='checkpoint';show('🚨 前方警车拦截','实体警车正在减速');}
    }
    if(c.stage==='checkpoint'&&!bProtected){
     const z=relative(p,impoundScene,g.a);
     // Only a nearby actual stopped car can be held for review. The game
     // never captures a vehicle at speed from a distant front position.
-    if(z.f>0&&z.f<15&&abs(z.l)<2.8&&speed<.8){if(!frontPlan(p,c,g)){c.stage='intercept';fSafeHold(p);}else return true;}
+    if(z.f>0&&z.f<15&&abs(z.l)<2.8&&speed<.8){if(frontPlan(p,c,g))return true;else if(!c.stopOrder&&!(keys?.KeyW||touchDrive?.gas)){c.stage='intercept';fSafeHold(p);}}
     else if(z.f<-7){
      // The game car has physically passed the fixed checkpoint: log this
      // distinct event and let the same visible patrol re-enter pursuit.
@@ -838,7 +866,7 @@ const r35Enforcement=(()=>{
   // An actual close car is still required before the game can force a stop.
   if(!bProtected&&!c.stopOrder&&contestReady(c)&&front&&c.severe){
    orderStop(p,c,front);
-   if(c.stage==='tail')c.stage='escort';
+   if(c.stage==='tail')c.stage=g?.passable?'pass':'escort';
   }
   if(!bProtected&&front&&front.z.f>0&&abs(front.z.l)<2.8&&c.refusalMarked&&
      (contestReady(c)||c.roundAge>=10&&c.stage==='checkpoint'&&speed<5&&front.dist<13)&&
@@ -848,16 +876,10 @@ const r35Enforcement=(()=>{
    if(c.orderLost>=2.2){loseContact(p,c);return true;}
    if(stopped&&unit&&unit.dist<17){
     if(frontPlan(p,c,g))return true;
-    // Allow the already-visible forward opponent to finish its game
-    // alignment while the stopped player sees both units. Never wait
-    // indefinitely or move a cruiser discontinuously.
-    const fwd=relative(p,impoundScene,p.a);
-    if((c.stage==='block'||c.stage==='checkpoint')&&fwd.f>13&&fwd.f<45&&
-       (c.finishBlockAge||0)<2.2){
-     c.finishBlockAge=(c.finishBlockAge||0)+dt;
-     show('🚨 前方警车封堵','停车完成 · 等待交通检查');return true;
-    }
-    c.stage='intercept';fSafeHold(p);beginReview(p,c);return true;
+    // A physically stopped player may cooperate. A driver still pressing
+    // the accelerator cannot be marked captured by a timer alone.
+    const requested=!!(keys?.KeyW||touchDrive?.gas||p.gas>.15);
+    if(!requested&&c.stop>=1.3){beginReview(p,c);return true;}
    }
   }
   // Prefer the original physical forward block, but do not allow an
@@ -869,10 +891,10 @@ const r35Enforcement=(()=>{
   if(c.stage==='escort'){
    c.escortAge=(c.escortAge||0)+dt;
    if(dist>19&&!c.stopOrder){c.stage='tail';c.escortAge=0;}
-   else if(!bProtected&&speed<.8&&dist<13){c.stage='intercept';fSafeHold(p);}
+   else if(!bProtected&&speed<.8&&dist<13&&!c.stopOrder){c.stage='intercept';fSafeHold(p);}
   }
   if(c.stage==='intercept'){fSafeHold(p);show('🚨 请停稳','请等待交警');if(stopped)beginReview(p,c);}
-  else if(!bProtected&&c.stop>=1.3&&unit&&unit.dist<12)beginReview(p,c);
+  else if(!bProtected&&!c.stopOrder&&c.stop>=1.3&&unit&&unit.dist<12)beginReview(p,c);
   else{
    c.lost=dist>62&&!unit&&speed>3.0?(c.lost||0)+dt:0;
    if(c.lost>=2.0){loseContact(p,c);return true;}

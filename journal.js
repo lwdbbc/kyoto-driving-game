@@ -153,7 +153,7 @@ function reasons(t) {
   if (t.leg > 0) out.push('山顶倒车');
   if (t.leg === 2) out.push('往返鸭川');
   if (t.km >= 1 && !t.infractions.length) out.push('安稳驾驶');
-  if(r38ReportStats(t).cleanBonus)out.push('零违规环线奖励 +10 分');
+  if(r38ReportStats(t).cleanBonus)out.push('无驾驶扣分环线奖励 +10 分');
   return out.join('　·　') || '沿途正确停车并欣赏照片，即可解锁景点';
 }
 function routeSketch(c) {
@@ -204,36 +204,39 @@ function routeSketch(c) {
 function r38Yen(n){return '¥'+r38Number(n).toLocaleString('zh-CN');}
 function r53GradeName(g){return (['0','I','II','III','IV','V'][g]||'0')+'级 '+R53_GRADES[g].short;}
 function r53VerdictPanel(t){
- const v=r53Verdict(t),grade=v.grade,rank=r53GradeName(v.level);
- const title=v.level===0&&!v.dispositions?'守规驾驶 · 无违法事实':v.label;
- const terms=v.cases.map(g=>'<li><span><b>'+htmlText(g.label)+'</b> <small>'+htmlText(g.clause)+' · '+htmlText(r53GradeName(g.grade))+'</small></span><strong>'+g.count+'次／'+g.points+'分</strong></li>').join('')||'<li class="r53-none">未发现交通违规记录</li>';
- const aggravating=v.aggravating.length?v.aggravating.join('；'):'无已记录的加重情节';
- const mitigating=v.mitigating.length?v.mitigating.join('；'):'无已记录的从轻情节';
- const tierRows=[1,2,3,4].map(i=>'<span data-grade="'+i+'">'+R53_GRADES[i].short+' '+v.levels[i]+'</span>').join('');
- const disposition=v.dispositions?' · 停驶处置 '+v.dispositions+' 项':'';
+ const v=r53Verdict(t),r=r38ReportStats(t),rank=v.actions?r53GradeName(v.level):'剧情记录';
+ const terms=v.cases.map(g=>'<li><span><b>'+htmlText(g.label)+'</b> <small>· 实际剧情事件</small></span><strong>'+g.count+' 次</strong></li>').join('')||'<li class="r53-none">未记录可用于裁定的实际事故剧情</li>';
+ const aggravating=v.aggravating.length?v.aggravating.join('；'):'无额外实际事故情节';
+ const mitigating=v.mitigating.length?v.mitigating.join('；'):'无已记录的配合情节';
  const actual=v.actionCash+v.dispositionCash;
  const balance=v.free?'免扣（应计 '+r38Yen(v.actionDue+v.dispositionDue)+'）':r38Yen(actual);
- return '<section class="r53-verdict" data-grade="'+v.level+'" aria-label="游戏案件裁定">'+
- '<div class="r53-verdict-top"><span class="r53-case-mark">'+rank+'</span><div><small>《京都兜风交通条例》 · 游戏虚构</small><b>'+htmlText(title)+'</b></div><span class="r53-case-seal">结案</span></div>'+
- '<div class="r53-conclusion"><div><small>判罚结论</small><strong>'+htmlText(v.sanction)+'</strong><span>'+htmlText(v.qualified)+'</span></div>'+
- '<div><small>本程实际扣款（含维修与停驶）</small><strong>'+htmlText(balance)+'</strong><span>累计记分 '+v.points+' 分 · 行为 '+v.actions+' 次'+disposition+'</span></div></div>'+
- '<div class="r53-tier-strip" aria-label="逐项违规分布">'+tierRows+'</div>'+
- '<details class="r53-facts" open><summary>审理依据与量刑情节 <span class="r53-scroll-hint">· 向上滑动查看完整记录</span></summary><ul>'+terms+'</ul>'+
- '<div class="r53-factors"><p><b>加重情节</b> '+htmlText(aggravating)+'</p><p><b>从轻情节</b> '+htmlText(mitigating)+'</p></div></details>'+
- '<p class="r53-note">'+htmlText(v.warning)+' 结案不另行扣费。</p></section>';
+ return '<section class="r53-verdict" data-grade="'+v.level+'" aria-label="游戏剧情结果">'+
+ '<div class="r53-verdict-top"><span class="r53-case-mark">'+rank+'</span><div><small>游戏剧情 · 不代表玩家违法</small><b>'+htmlText(v.label)+'</b></div><span class="r53-case-seal">结算</span></div>'+
+ '<div class="r53-conclusion"><div><small>剧情结果</small><strong>'+htmlText(v.sanction)+'</strong><span>'+htmlText(v.qualified)+'</span></div>'+
+ '<div><small>本局费用（含维修与停驶）</small><strong>'+htmlText(balance)+'</strong><span>实际剧情 '+v.actions+' 次 · 停驶处置 '+v.dispositions+' 项</span></div></div>'+
+ '<div class="r53-tier-strip" aria-label="独立游戏指标"><span>驾驶表现 '+r.total+' 项 · '+r.baseScore+' 分</span><span>追逃脱离 '+r.pursuit.escapes+' 次</span><span>检查流程 '+r.pursuit.refusals+' 次</span></div>'+
+ '<details class="r53-facts"'+(v.actions?' open':'')+'><summary>实际剧情记录 <span class="r53-scroll-hint">· 与挑战评分分开</span></summary><ul>'+terms+'</ul>'+
+ '<div class="r53-factors"><p><b>实际事故情节</b> '+htmlText(aggravating)+'</p><p><b>配合处理情节</b> '+htmlText(mitigating)+'</p></div></details>'+
+ '<p class="r53-note">'+htmlText(v.warning)+'</p></section>';
 }
-function r38EndingSummary(t,heading='交通记录与结算',withVerdict=true){
+function r54Group(g,free=false){
+ const fee=g.cash+g.deposit;
+ return '<span class="r38-type'+(g.major?' major':'')+'">'+htmlText((g.category==='challenge'?'历史挑战费用 · ':'')+g.label)+' '+g.count+' 次'+(g.major&&g.major!==g.count?'（高风险 '+g.major+'）':'')+
+ (g.category==='driving'?' · 游戏扣分 '+g.points:'')+(fee?' · '+r38Yen(fee):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>';
+}
+function r38EndingSummary(t,heading='驾驶表现与挑战结算',withVerdict=true){
  const v=r38ReportStats(t),p=v.pursuit,free=t?.mode==='free'||t?.mode==='demo';
- const caseResult=r53Verdict(t),behaviorMajor=caseResult.levels[3]+caseResult.levels[4];
- const kpis=[['轻微／一般',caseResult.levels[1]+caseResult.levels[2]+' 次'],['危险／严重行为',behaviorMajor+' 次'],['本程交通扣款',r38Yen(v.totalPenalty)],['驾驶扣分累计',v.points+' 分']];
- const score='行为 '+caseResult.actions+' 次'+(caseResult.dispositions?' · 停驶处置 '+caseResult.dispositions+' 项':'')+' · 驾驶评分 '+v.baseScore+' 分'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 挑战得分 '+v.drivingScore+' 分':'');
- const money=free?'当前自由观光免扣旅费'+(v.nominal?' · 记录应扣 '+r38Yen(v.nominal):''):'余额扣除 '+r38Yen(v.cash)+' · 保证金扣除 '+r38Yen(v.deposit);
- const detail=(p.accidents?'交通事故 '+p.accidents+' · 离开现场 '+p.accidentFled+' · 配合处理 '+p.accidentCooperated+' · ':'')+(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · 对抗阶段 '+p.duels+' · 对抗成功 '+p.rallies+' · 正面拦停 '+p.frontLocks+' · 最高压力 '+Math.round(p.peakPressure)+'% · ':'')+'拒停 '+p.refusals+' · 摆脱 '+p.escapes+' · 再拦截 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合结束 '+p.clears+' · 执法等级 '+p.level;
- const groups=v.groups.length?v.groups.map(g=>'<span class="r38-type'+(g.major?' major':'')+'">'+htmlText(g.label)+' '+g.count+' 次'+(g.code==='impound'?'（处置结果）':g.major&&g.major!==g.count?'（严重 '+g.major+'）':'')+' · '+g.points+' 分'+(g.cash+g.deposit?' · '+r38Yen(g.cash+g.deposit):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>').join(''):'<span class="r38-type clean">无违规记录</span>';
- return (withVerdict&&t?.ended?r53VerdictPanel(t):'')+'<section class="r38-summary"><div class="r38-summary-head"><b>'+htmlText(heading)+'</b><span>'+htmlText(score)+'</span></div>'+
- '<div class="r38-metrics">'+kpis.map(([k,val],i)=>'<div'+(i===1&&behaviorMajor?' class="major"':'')+'><small>'+k+'</small><strong>'+val+'</strong></div>').join('')+'</div>'+
- '<div class="r38-cash">'+htmlText(money)+'</div><div class="r38-types">'+groups+'</div>'+
- '<div class="r38-pursuit">'+htmlText(detail)+'</div></section>';
+ const kpis=[['驾驶表现记录',v.total+' 次'],['高风险驾驶表现',v.major+' 次'],['驾驶评分',v.baseScore+' 分'],['驾驶表现扣分',v.points+' 分']];
+ const score='游戏评分，不构成违法认定'+(v.cleanBonus?' · 净程奖励 +'+v.cleanBonus+' 分 · 游戏得分 '+v.drivingScore+' 分':'');
+ const money=free?'当前自由观光免扣旅费'+(v.nominal?' · 历史应计 '+r38Yen(v.nominal):''):'费用合计 '+r38Yen(v.totalPenalty)+' · 余额扣除 '+r38Yen(v.cash)+' · 保证金扣除 '+r38Yen(v.deposit);
+ const driving=v.groups.filter(g=>g.category==='driving'),costs=v.groups.filter(g=>g.category!=='driving'&&(g.cash+g.deposit>0||g.nominal>0||g.category==='expense'||g.category==='disposition'));
+ const detail=(p.activeSeconds?'追逐 '+Math.round(p.activeSeconds)+' 秒 · ':'')+'对抗阶段 '+p.duels+' · 对抗成功 '+p.rallies+' · 正面拦停 '+p.frontLocks+' · 最高压力 '+Math.round(p.peakPressure)+'% · 未完成检查 '+p.refusals+' · 脱离追逐 '+p.escapes+' · 重新追赶 '+p.reacquisitions+' · 拦截 '+p.interceptions+' · 配合完成 '+p.clears+' · 追逃等级 '+p.level;
+ return (withVerdict&&t?.ended?r53VerdictPanel(t):'')+'<section class="r38-summary r54-summary"><div class="r38-summary-head"><b>'+htmlText(heading)+'</b><span>'+htmlText(score)+'</span></div>'+
+ '<div class="r38-metrics">'+kpis.map(([k,val],i)=>'<div'+(i===1&&v.major?' class="major"':'')+'><small>'+k+'</small><strong>'+val+'</strong></div>').join('')+'</div>'+
+ '<div class="r54-group-title">驾驶表现明细</div><div class="r38-types">'+(driving.length?driving.map(g=>r54Group(g,free)).join(''):'<span class="r38-type clean">无驾驶评分扣分</span>')+'</div>'+
+ '<div class="r54-group-title">追逃挑战指标 <small>· 仅游戏进度，不计违法、不新增费用</small></div><div class="r38-pursuit">'+htmlText(detail)+'</div>'+
+ '<div class="r54-group-title">车辆费用与处置 <small>· 不计驾驶扣分</small></div><div class="r38-cash">'+htmlText(money)+'</div><div class="r38-types">'+(costs.length?costs.map(g=>r54Group(g,free)).join(''):'<span class="r38-type clean">无其他费用记录</span>')+'</div>'+
+ '</section>';
 }
 function reportCard() {
   let stats = grades(trip),traffic=stats.traffic,pp=traffic.pursuit,
@@ -272,29 +275,37 @@ function reportCard() {
   q.drawImage(map, 65, 429);
   print('解锁地点 '+stats.count+' / '+sights.length+'     ·     每千日元游览 '+(stats.efficiency ?? '—')+' 处',68,864,29);
   q.fillStyle='#e8eee5';q.fillRect(65,900,1310,278+rowCount*47);
-  print('交通记录与结算',85,944,34,'#204238');
-  print('累计违规 '+traffic.total+' 次   ·   严重 '+traffic.major+' 次   ·   扣分 '+traffic.points+' 分',85,992,29,traffic.major?'#9a381f':'#285b49');
-  print('交通扣款合计 '+r38Yen(traffic.totalPenalty)+'   ·   余额扣除 '+r38Yen(traffic.cash)+'   ·   保证金扣除 '+r38Yen(traffic.deposit),85,1038,26);
-  print(unlimited()?'自由观光免扣 · 记录应扣 '+r38Yen(traffic.nominal):'本程交通扣款已结算；不会在行程结束时重复扣除',85,1075,23,'#69786d');
-  print((pp.activeSeconds?'追逐 '+Math.round(pp.activeSeconds)+'秒 · 反制 '+pp.rallies+' · ':'')+'拒停 '+pp.refusals+' · 摆脱 '+pp.escapes+' · 再拦截 '+pp.reacquisitions+' · 拦截 '+pp.interceptions+' · 配合结束 '+pp.clears+' · 执法等级 '+pp.level,85,1121,26);
+  print('驾驶表现与费用结算',85,944,34,'#204238');
+  print('驾驶表现记录 '+traffic.total+' 次   ·   高风险 '+traffic.major+' 次   ·   游戏扣分 '+traffic.points+' 分',85,992,29,traffic.major?'#9a381f':'#285b49');
+  print('本局费用合计 '+r38Yen(traffic.totalPenalty)+'   ·   余额扣除 '+r38Yen(traffic.cash)+'   ·   保证金扣除 '+r38Yen(traffic.deposit),85,1038,26);
+  print(unlimited()?'自由观光免扣 · 记录应扣 '+r38Yen(traffic.nominal):'游戏费用已结算；不会在行程结束时重复扣除',85,1075,23,'#69786d');
+  print((pp.activeSeconds?'追逐 '+Math.round(pp.activeSeconds)+'秒 · 反制 '+pp.rallies+' · ':'')+'追逃挑战指标：未完成检查 '+pp.refusals+' · 脱离 '+pp.escapes+' · 再追赶 '+pp.reacquisitions+' · 拦截 '+pp.interceptions+' · 配合 '+pp.clears+' · 等级 '+pp.level,85,1121,26);
   print('驾驶评分 '+traffic.baseScore+' 分'+(traffic.cleanBonus?'   ·   净程奖励 +'+traffic.cleanBonus+' 分   ·   挑战得分 '+traffic.drivingScore+' 分':''),85,1161,26,'#7d4e24');
-  if(!traffic.groups.length)print('无违规记录',85,1207,25,'#37724a');
+  if(!traffic.groups.length)print('无驾驶和费用记录',85,1207,25,'#37724a');
   traffic.groups.forEach((g,i)=>{
     const x=85+(i%2)*642,y=1207+Math.floor(i/2)*47;
-    print(g.label+' '+g.count+' 次（严重 '+g.major+'） · '+g.points+' 分 · '+r38Yen(g.cash+g.deposit),x,y,24,g.major?'#9a381f':'#35554a','sans-serif',620);
+    print(R54_CATEGORIES[g.category]+' · '+g.label+' '+g.count+' 次'+(g.category==='driving'?' · '+g.points+' 游戏分':'')+' · '+r38Yen(g.cash+g.deposit),x,y,24,g.major?'#9a381f':'#35554a','sans-serif',620);
   });
   const tail=1258+rowCount*47;
   if(trip.ended){
     q.fillStyle=verdict.level>=4?'#f6ded9':'#eaf0e5';q.fillRect(65,tail-29,1310,200);
-    print('游戏案件裁定 · '+r53GradeName(verdict.level)+' · '+verdict.label,85,tail+12,31,verdict.level>=4?'#8a3428':'#35554a');
+    print('游戏剧情结果 · '+verdict.label,85,tail+12,31,verdict.level>=4?'#8a3428':'#35554a');
     print(verdict.sanction+'   ·   '+verdict.qualified,85,tail+60,30,'#204238');
-    print('行为依据：'+(verdict.cases.map(g=>g.clause+' '+g.label+' '+g.count+'次').join(' / ')||'无违规'),85,tail+104,26,'#35554a');
-    print('加重：'+(verdict.aggravating.join(' / ')||'无')+'     从轻：'+(verdict.mitigating.join(' / ')||'无'),85,tail+148,25,'#69513b');
+    print('实际剧情：'+(verdict.cases.map(g=>g.label+' '+g.count+'次').join(' / ')||'无实际事故剧情'),85,tail+104,26,'#35554a');
+    print('实际事故情节：'+(verdict.aggravating.join(' / ')||'无')+'     配合：'+(verdict.mitigating.join(' / ')||'无'),85,tail+148,25,'#69513b');
   }
   print('里程章     '+reasons(trip),68,tail+extraVerdict,26,'#91512c','sans-serif',1300);
   print('实际停车     '+trip.stops.map(id=>spotBy(id)?.name||id).join(' / '),68,tail+56+extraVerdict,23,'#153d35','sans-serif',1300);
   print(new Date().toLocaleDateString('zh-CN')+'     ·     游戏旅费（日元） / 示意路线',68,cardHeight-32,22,'#617c70');
   return c;
+}
+function r54LedgerLabel(line,t){
+ const token=String(line.token||'');
+ let row=token==='event/impound'?(t.infractions||[]).find(r=>r.code==='impound'):null;
+ const m=token.match(/^(?:event|upgrade)\/(\d+)$/);
+ if(!row&&m)row=(t.infractions||[])[Number(m[1])-1];
+ if(row){const r=r38TrafficRow(row,t);return (r.category==='challenge'?'历史挑战费用 · ':'')+r.label+(token.startsWith('upgrade/')?' · 差额':'');}
+ return String(line.what||'游戏费用').replace(/严重交通违规/g,'停驶处置').replace(/严重违规停驶/g,'停驶处置').replace(/罚款/g,'游戏费用');
 }
 function journalTab(tab = 'overview') {
   let stats = grades(trip),
@@ -322,7 +333,7 @@ function journalTab(tab = 'overview') {
       ['旅行余额', unlimited() ? '不限' : '¥ ' + trip.amount.toLocaleString()],
     ];
     root.innerHTML =
-      (trip.ended?r38EndingSummary(trip,'最终交通结算'):'')+
+      (trip.ended?r38EndingSummary(trip,'最终游戏结算'):'')+
       '<div class="figures">' +
       fields
         .map(([name, value]) => '<div><small>' + name + '</small><strong>' + value + '</strong></div>')
@@ -330,7 +341,7 @@ function journalTab(tab = 'overview') {
       '</div><div class="journal-line">' +
       trip.km.toFixed(2) +
       ' km　 ·　交通记录 ' +
-      trip.infractions.length +
+      stats.traffic.total +
       ' 次　 ·　余油 ' +
       trip.fuel.toFixed(2) +
       ' L' +
@@ -358,7 +369,7 @@ function journalTab(tab = 'overview') {
   } else if (tab === 'money') {
     root.innerHTML = gridRows(
       ['行程时间', '项目', '位置', '实付', '余额'],
-      trip.ledger.map((x) => [stampTime(x.at), x.what, x.where, '¥' + x.amount, '¥' + x.left]),
+      trip.ledger.map((x) => [stampTime(x.at), r54LedgerLabel(x,trip), x.where, '¥' + x.amount, '¥' + x.left]),
     );
     el('jNote').textContent = unlimited()
       ? '当前模式不扣费'
@@ -370,11 +381,11 @@ function journalTab(tab = 'overview') {
         trip.fuel.toFixed(3) +
         ' L';
   } else if (tab === 'traffic') {
-    root.innerHTML = r38EndingSummary(trip,trip.ended?'最终交通结算':'累计交通违规')+gridRows(
-      ['时间', '事项', '地点', '级别', '扣分', '余额扣除', '保证金'],
-      trip.infractions.map((x) => {const r=r38TrafficRow(x);return [stampTime(x.at),x.what,x.where,x.code==='impound'?'处置结果':r53GradeName(r53TrafficGrade(x)),r.points+' 分',r38Yen(r.cash),r38Yen(r.deposit)];}),
+    root.innerHTML = r38EndingSummary(trip,trip.ended?'最终游戏结算':'累计驾驶与挑战记录')+gridRows(
+      ['时间', '事项', '地点', '类别', '游戏扣分', '余额扣除', '保证金'],
+      [...trip.infractions,...(trip.flags.r54ChallengeEvents||[])].sort((a,b)=>a.at-b.at).map((x) => {const r=r38TrafficRow(x,trip);return [stampTime(x.at),r.label,x.where,R54_CATEGORIES[r.category],r.category==='driving'?r.points+' 分':'—',r38Yen(r.cash),r38Yen(r.deposit)];}),
     );
-    el('jNote').textContent = '交通事件按发生顺序保留；已扣款不会在结束时重复计费。';
+    el('jNote').textContent = '游戏驾驶、挑战指标和车辆费用分别记录；历史已扣款不重复计费。';
   } else {
     root.innerHTML = '<div class="r17-journal-progress"><b>停车打卡纪念册 '+tourR17.count()+'/'+sights.length+'</b><small> · 赏景和拍照打卡分别记录</small></div>'+albumSights
       .map((b) => {

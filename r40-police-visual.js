@@ -253,11 +253,12 @@ const r40PoliceVisual=(()=>{
     let chosen=null;
     if(q&&Math.hypot(q.x-p.x,q.s-p.s)<20){
       const z=relative(p,q),front=z.f>=-2,side=z.l>=0?-1:1;
-      for(const lat of [side*2.7,-side*2.7,0]){
-        const back=front?8.7:4.5,ax=p.x+back*sin(p.a)+lat*cos(p.a),as=p.s-back*cos(p.a)+lat*sin(p.a);
+      const box=units.length>=2&&units.some(u=>relative(p,u).f>2)&&units.some(u=>relative(p,u).f<-2);
+      for(const lat of box?[side*3.1,-side*3.1,side*2.1,-side*2.1,0]:[side*2.7,-side*2.7,0]){
+        const back=box?11.7:front?8.7:4.5,ax=p.x+back*sin(p.a)+lat*cos(p.a),as=p.s-back*cos(p.a)+lat*sin(p.a);
         let clear=true;for(const u of [.45,.75,1])if(!roadPointClear(mix(p.x,ax,u),mix(p.s,as,u))){clear=false;break;}
         if(clear&&r45Solid.near(ax,as,gradeY(-ax),1.3,true).some(o=>r45Solid.pointDepth(ax,as,o,.65)>0))clear=false;
-        if(clear){chosen={ax,as,y:max(root.y+4.8,gradeY(-ax)+4.6),targetX:mix(p.x,q.x,.48),targetS:mix(p.s,q.s,.48)};break;}
+        if(clear){chosen={ax,as,y:max(root.y+(box?6.6:4.8),gradeY(-ax)+(box?6.4:4.6)),targetX:box?p.x:mix(p.x,q.x,.48),targetS:box?p.s:mix(p.s,q.s,.48)};break;}
       }
     }
     const target=chosen?1:0;

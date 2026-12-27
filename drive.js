@@ -311,25 +311,117 @@ function roadFits(p){
     }
   return true;
 }
+// R54: real bodies, not stale or hidden traffic coordinates. The same
+// collision roster guards normal movement, nearby clearance and recovery.
+function r54CollisionCars(p){
+ const rows=[];
+ if(ai&&!ai.gone)rows.push(ai);
+ if((p.unit??106)>-31&&p.s<212&&p.x>-80)rows.push({x:2.17,s:p.unit??106,a:PI});
+ if(!p.passPending&&passingS(p)>-31)rows.push({x:2.15,s:passingS(p),a:PI});
+ if(typeof impoundScene!=='undefined'&&impoundScene.active&&typeof impoundCar!=='undefined'&&impoundCar.root.visible&&impoundScene.phase!=='evaded')
+   rows.push({x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,isPolice:true});
+ const supportPolice=r35Enforcement.supportPose();if(supportPolice)rows.push({...supportPolice,isPolice:true});
+ if(typeof extraTraffic!=='undefined')for(const c of extraTraffic)if(!c.pending&&c.mesh.root.visible)rows.push(c);
+ rows.push(...loopR26.trafficCars().filter(c=>!c.pending));
+ const meeting=hillMeetR24.current();if(meeting)rows.push(meeting);
+ return rows;
+}
+function r54PoliceLocked(p){
+ const flags=trip.flags||{},c=flags.r35Case;
+ return !!(flags.trapped||flags.wanted||flags.enforcingStarted||c&&!c.done||
+   typeof impoundScene!=='undefined'&&impoundScene.active&&impoundScene.phase!=='evaded');
+}
 function vacant(q,p){
- if(!roadFits(q)||r45Fixtures(q).some(o=>fixtureContactDepth(q,o)>1e-6))return false;
- for(const c of [ai,{x:2.17,s:p.unit??106},{x:2.15,s:passingS(p)},hillMeetR24.current()].filter(Boolean))
-   if(Math.hypot(c.x-q.x,c.s-q.s)<6.2)return false;
- const people=walkers.map(w=>w.person);
- if(typeof lotWalkers!=='undefined')people.push(...lotWalkers,...beatOfficers.map(o=>o.m));
- return !people.some(({root:r})=>Math.hypot(r.position.x-q.x,r.position.z+q.s)<4);
+ if(!roadFits(q)||r45Fixtures(q).some(o=>fixtureContactDepth(q,o)>-.035))return false;
+ return !r54CollisionCars(p).some(o=>fixtureContactDepth(q,o)>-.075);
+}
+// Local recovery is explicit, bounded and collision-checked. It never jumps
+// to a remote checkpoint, skips an intersection or leaves a police enclosure.
+function r54RecoveryPose(p,q){
+ if(!vacant(q,p))return false;
+ const dist=Math.hypot(q.x-p.x,q.s-p.s),turn=angleDiff(q.a,p.a);
+ if(dist>8||abs(turn)>.55)return false;
+ const src={x:p.x,s:p.s,a:p.a};
+ const near=[...r54CollisionCars(p).filter(c=>Math.hypot(c.x-p.x,c.s-p.s)<dist+8),...r45Fixtures(src,dist+7)];
+ // If already overlapped, allow only decreasing overlap, never penetration
+ // of a new collider. Intermediate body poses must remain in the drivable mask.
+ const depth=near.map(o=>max(0,fixtureContactDepth(src,o)));
+ let bad=0;
+ const roadBad=q=>{let n=0;for(const f of [-2.42,0,2.42])for(const w of [-.95,.95]){
+   if(!roadPointClear(q.x+w*cos(q.a)-f*sin(q.a),q.s+w*sin(q.a)+f*cos(q.a)))n++;
+ }return n};
+ bad=roadBad(src);
+ if(bad&&dist>1.8)return false;
+ const n=max(1,Math.ceil(dist/.16),Math.ceil(abs(turn)/.045));
+ for(let i=1;i<=n;i++){
+  const k=i/n,at={x:mix(src.x,q.x,k),s:mix(src.s,q.s,k),a:src.a+turn*k};
+  const misses=roadBad(at);if(misses>bad)return false;bad=misses;
+  if(near.some((o,j)=>{const d=max(0,fixtureContactDepth(at,o));if(d>depth[j]+1e-6)return true;depth[j]=d;return false;}))return false;
+ }
+ return true;
+}
+function r54FindRelief(p,localOnly=false){
+ const forward=p.gear<0?-1:1,axis=p.a;
+ // Prefer a small reverse clearance from the contacted geometry, rather
+ // than rewarding a collision by shifting the car forward through it.
+ for(const r of [.38,.65,.95,1.35,1.75]){
+  const offsets=[0,.40,-.40,.8,-.8,PI/2,-PI/2];
+  for(const da of offsets){
+    const a=axis+da,dx=sin(a)*r*forward,ds=-cos(a)*r*forward;
+    for(const yaw of [0,.14,-.14,.22,-.22]){
+      const q={x:p.x+dx,s:p.s+ds,a:axis+yaw,turn:p.turn};
+      if(r54RecoveryPose(p,q))return q;
+    }
+  }
+ }
+ if(localOnly)return null;
+ // Last safe poses are merely a fallback on the same physical stretch.
+ // The interpolated path must be legal and clear of every actual body.
+ const history=p.safeRoad||[];
+ for(let i=history.length-1;i>=0;i--){
+   const q=history[i];
+   if(q.leg!==trip.leg||q.turn!==p.turn||Math.hypot(q.x-p.x,q.s-p.s)>8)continue;
+   if(r54RecoveryPose(p,q))return q;
+ }
+ return null;
+}
+function r54ApplyRelief(p,q,automatic){
+ const gear=p.gear;
+ Object.assign(p,{x:q.x,s:q.s,a:q.a,v:0,gas:0,brake:0,steer:0,gear,
+   contact:false,blockTime:0,stuckReady:false,returning:false,guided:false,hold:0,commitCross:false,
+   r54ReliefAt:p.time,r54AutoRelief:!!automatic});
+ if(p.parkAssist)p.parkAssist=false;
+ (p.r54Recoveries??=0);p.r54Recoveries++;
+ // Keep itinerary, parking selection, leg, mode, and ledger intact.
+ const h=p.safeRoad||[];p.safeRoad=h.filter(o=>Math.hypot(o.x-p.x,o.s-p.s)<12);
+ if(automatic)flash('已腾出转向空间 · 可倒车或调整方向',1.6);
+ return true;
 }
 function checkBlocked(p,prev,dt){
- if(auto)return;
- const moved=Math.hypot(p.x-prev.x,p.s-prev.s);
- const trying=keys.KeyW&&!keys.KeyS&&p.gear&&p.engine&&!p.hand&&p.gas>.1;
- const wait=(!p.contact&&loopR26.waitB(p))||abs(p.x)<6&&p.s>163&&p.s<219&&signalState.phase!==0||
-   p.x>-40&&p.x<-14&&p.s>227&&p.s<237&&(signalState.time<4||signalState.time>=18);
- if(!trying||wait||!p.contact||moved>dt*.1)p.blockTime=0;
+ if(auto||r31Autopilot.enabled)return;
+ if(r54PoliceLocked(p)){p.blockTime=0;p.stuckReady=false;return;}
+ const moved=Math.hypot(p.x-prev.x,p.s-prev.s),asking=!!(keys.KeyW||touchDrive.gas)&&!keys.KeyS&&!touchDrive.brake&&p.gear&&p.engine&&!p.hand;
+ // Legal red, yielding and planned parking stops do not show a rescue
+ // button. Actual physical contact can still have a clear backward path.
+ const waiting=(!p.contact&&(loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p)||lawfulParkingYield(p)))||
+   (!p.contact&&abs(p.x)<6&&p.s>163&&p.s<219&&signalState.phase!==0)||
+   (!p.contact&&p.x>-40&&p.x<-14&&p.s>227&&p.s<237&&(signalState.time<4||signalState.time>=18));
+ const invalid=!roadFits(p),blocked=p.contact||invalid;
+ const stuck=asking&&!waiting&&blocked&&moved<dt*.20;
+ if(!stuck)p.blockTime=0;
  else p.blockTime=(p.blockTime||0)+dt;
- if(p.blockTime>3)p.stuckReady=true;
- if(moved>dt*.25||p.hand||!p.gear||wait)p.stuckReady=false;
- if(p.contact||p.parkAssist)return;
+ if(p.blockTime>1.55)p.stuckReady=true;
+ if(moved>dt*.35||p.hand||!p.gear||waiting||(!blocked&&abs(p.v)>.2))p.stuckReady=false;
+ // One automatic, small local clearance from static scenery. Traffic or
+ // pedestrian contacts require the player's explicit recovery request.
+ // Keep a cooldown to avoid repeatedly bouncing while accelerator is held.
+ if(p.blockTime>=2.4&&(!p.r54ReliefAt||p.time-p.r54ReliefAt>6)&&
+    (invalid||p.r54ContactKind==='road'||p.r54ContactKind==='fixture')&&!p.parkAssist&&!p.entry&&!p.parked&&!p.reverseOK){
+   const q=r54FindRelief(p,true);
+   if(q&&r54RecoveryPose(p,q)){r54ApplyRelief(p,q,true);return;}
+   p.r54ReliefAt=p.time;
+ }
+ if(p.contact||p.parkAssist||invalid)return;
  // On departure from the mountain, retain a safe fallback before reaching the road.
  if(trip.leg===1&&p.reverseOK&&p.home&&vacant(p,p)&&p.safeRoad?.at(-1)?.leg!==1){
    (p.safeRoad??=[]).push({x:p.x,s:p.s,a:0,turn:true,leg:1});
@@ -346,27 +438,8 @@ function checkBlocked(p,prev,dt){
  history.push(q);if(history.length>60)history.shift();
 }
 function recoverCar(p){
- if(!p.stuckReady||trip.ended)return false;
- const history=p.safeRoad||[];
- const i=history.findLastIndex(q=>q.leg===trip.leg&&vacant(q,p));
- let q=history[i];
- if(!q){
-   // Older saves and immediate parking at the start can lack prior samples.
-   if(history.some(h=>h.leg===trip.leg))return false;
-   const frame=navFrame(p);
-   for(let j=frame.index;j>=0&&frame.m-frame.trace.points[j].m<16;j--){
-     const point=frame.trace.points[j];
-     const test={x:point.x,s:point.s,a:projectTrace(frame.trace,point.x,point.s).heading,turn:p.turn};
-     if(vacant(test,p)){q=test;break}
-   }
-   if(!q)return false;
- }else history.length=i+1;
- Object.assign(p,{x:q.x,s:q.s,a:q.a,turn:q.turn,v:0,steer:0,gas:0,brake:0,gear:1,
-   contact:false,blockTime:0,stuckReady:false,returning:false,cool:0,guided:false,
-   parkAssist:false,reverseDistance:0,reverseOK:false,hold:0,commitCross:false});
- if(p.home){p.home=false;activateHome(p)}
- if(p.entry&&p.leaving){p.entry='';p.leaving=false}
- return true;
+ if(!p.stuckReady||trip.ended||r54PoliceLocked(p))return false;
+ const q=r54FindRelief(p,false);return !!(q&&r54RecoveryPose(p,q)&&r54ApplyRelief(p,q,false));
 }
 // R35: resolve scraping on the road envelope and real parked/moving car bodies.
 // Positive depth means two oriented bumper rectangles intersect. A negative
@@ -471,22 +544,8 @@ function resolveScrape(p,prev,near=[]){
 }
 function constraints(p, prev) {
   p.contact=false;
-  const allCars = [ai?.gone?null:ai, { x: 2.17, s: p.unit ?? 106, a: PI }, { x: 2.15, s: passingS(p), a: PI }].filter(Boolean);
-  if (
-    typeof impoundScene !== 'undefined' &&
-    impoundScene.active &&
-    typeof impoundCar !== 'undefined' &&
-    impoundCar.root.visible &&
-    impoundScene.phase !== 'evaded'
-  ) {
-    allCars.push({ x: impoundScene.x, s: impoundScene.s, a: impoundScene.a, isPolice: true });
-  }
-  const supportPolice=r35Enforcement.supportPose();if(supportPolice)allCars.push({...supportPolice,isPolice:true});
-  if (typeof extraTraffic !== 'undefined') {
-    for (let c of extraTraffic) if (c.mesh.root.visible) allCars.push(c);
-  }
-  allCars.push(...loopR26.trafficCars());
-  const meeting=hillMeetR24.current();if(meeting)allCars.push(meeting);
+  p.r54ContactKind='';
+  const allCars=r54CollisionCars(p);
   // Gather only nearby bodies before resolving the requested displacement;
   // the fallback candidate must satisfy road AND every nearby car at once.
   const near=[...allCars.filter(c=>abs(c.x-prev.x)<9&&abs(c.s-prev.s)<9),...r45Fixtures(prev)];
@@ -497,6 +556,7 @@ function constraints(p, prev) {
   });
   if(roadHit||hit){
     p.contact=true;
+    p.r54ContactKind=roadHit?'road':hit?.kind==='pedestrian'||hit?.kind==='bike'?'person':hit?.isPolice?'police':hit?.r?'fixture':'vehicle';
     const person=hit?.kind==='pedestrian'||hit?.kind==='bike';
     if(person){
       const spd=abs(p.v);resolveScrape(p,prev,near);p.v=p.gas=0;
@@ -506,7 +566,9 @@ function constraints(p, prev) {
       }
     }else{
       if(trip.flags.hitLock)trip.flags.touch=trip.time;
-      if(abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
+      const gameContact=!!hit?.isPolice&&!!trip.flags?.r35Case&&!trip.flags.r35Case.done;
+      if(gameContact&&abs(p.v)>.73&&p.cool<=0){p.cool=2.2;flash('警车接触 · 对抗中');}
+      if(!gameContact&&abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
         incident('hit',abs(p.v),{cause:roadHit?'road':hit?.r?'fixture':'vehicle',actualImpact:!roadHit&&!hit?.r&&!hit?.isPolice,impactX:hit?.x,impactS:hit?.s});
         error(roadHit?'轻擦路沿，请缓行':hit?.r?'碰擦路边设施，请缓行':'碰擦车辆，请留车距');
       }

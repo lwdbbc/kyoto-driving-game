@@ -457,13 +457,14 @@ function clearPhone(){
 }
 addSection('<button id="unstick" hidden>车辆脱困</button>');
 el('unstick').onclick=()=>{
- if(!recoverCar(state))return flash('附近道路被占用，请稍后重试');
+ if(r54PoliceLocked(state))return flash('交通检查中，请配合停稳');
+ if(!recoverCar(state))return flash('附近道路被占用，请倒车或稍候');
  clearPhone();releaseDriveKeys();keys={};
  el('unstick').hidden=true;
  flash('已脱困，缓慢起步');
 };
 function syncTouchWheel(p){
-  el('unstick').hidden=!p.stuckReady||trip.ended||p.finish;
+  el('unstick').hidden=!p.stuckReady||trip.ended||p.finish||r54PoliceLocked(p);
   if(!p.go||p.finish||trip.ended)clearPhone();
   el('mobileDrive').hidden=!!(p.finish||trip.ended);
   el('rim').style.transform='rotate('+(-p.steer*120/.619)+'deg)';

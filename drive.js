@@ -310,7 +310,7 @@ function roadFits(p){
   return true;
 }
 function vacant(q,p){
- if(!roadFits(q))return false;
+ if(!roadFits(q)||r45Fixtures(q).some(o=>fixtureContactDepth(q,o)>1e-6))return false;
  for(const c of [ai,{x:2.17,s:p.unit??106},{x:2.15,s:passingS(p)},hillMeetR24.current()].filter(Boolean))
    if(Math.hypot(c.x-q.x,c.s-q.s)<6.2)return false;
  const people=walkers.map(w=>w.person);
@@ -379,15 +379,46 @@ function carContactDepth(p,c){
   bh+ah*co+aw*si-abs(ds*cos(ba)-dx*sin(ba)),
   bw+ah*si+aw*co-abs(dx*cos(ba)+ds*sin(ba)));
 }
+// Circle vs oriented body; a pole does not become a phantom long box.
+function fixtureContactDepth(p,c){
+ if(!c.r)return carContactDepth(p,c);
+ const dx=c.x-p.x,ds=c.s-p.s,l=ds*cos(p.a)-dx*sin(p.a),w=dx*cos(p.a)+ds*sin(p.a);
+ const qx=abs(w)-.92,qz=abs(l)-2.42;
+ return c.r-(Math.hypot(max(qx,0),max(qz,0))+min(max(qx,qz),0));
+}
+function r45NearbyPeople(p,range=7){
+ const a=[],y=gradeY(-p.x)+garageDepth(-p.x,p.s);
+ function add(root,kind='pedestrian'){
+  if(!root||!root.visible||root.parent?.visible===false)return;
+  const q=root.position;
+  if(abs(q.x-p.x)>range||abs(q.z+p.s)>range||abs(q.y-y)>1.45)return;
+  a.push({x:q.x,s:-q.z,r:kind==='bike'?.64:.32,kind,a:root.rotation.y});
+ }
+ for(const w of walkers)add(w.person.root);
+ if(typeof lotWalkers!=='undefined')for(const m of lotWalkers)add(m.root);
+ if(typeof beatOfficers!=='undefined')for(const {m} of beatOfficers)add(m.root);
+ if(typeof bikeList!=='undefined')for(const b of bikeList)add(b.root,'bike');
+ for(const w of idlePeople)add(w.m.root);
+ for(const w of bridgeStrollers)add(w.m.root);
+ for(const w of riverBankStrollers)add(w.m.root);
+ if(typeof gionCrowd!=='undefined'&&abs(p.x)<16&&p.s>145&&p.s<235)
+  for(const w of gionCrowd.people)add(w.node?.g);
+ if(typeof routeLife!=='undefined')for(const w of routeLife.activeRigs())add(w.rig.g);
+ return a;
+}
+function r45Fixtures(p,range=7){
+ const y=gradeY(-p.x)+garageDepth(-p.x,p.s);
+ return [...r45Solid.near(p.x,p.s,y,range),...r45NearbyPeople(p,range)];
+}
 // Accept only a safe pose, or a genuine separation from an overlap an NPC
 // created between ticks. Side-scrapes can keep moving parallel at contact;
 // entering a vehicle body or crossing a wall is never made passable.
 function resolveScrape(p,prev,near=[]){
  const dx=p.x-prev.x,ds=p.s-prev.s,len=Math.hypot(dx,ds),desired=p.a;
  const a0=prev.a,da=desired-a0;
- const before=near.map(c=>carContactDepth(prev,c));
+ const before=near.map(c=>fixtureContactDepth(prev,c));
  const clear=q=>roadFits(q)&&near.every((c,i)=>{
-   const d=carContactDepth(q,c),old=before[i];
+   const d=fixtureContactDepth(q,c),old=before[i];
    return d<=1e-6||(old>0&&d<old-1e-6);
  });
  const safe=q=>clear(q)&&clear({x:(q.x+prev.x)/2,s:(q.s+prev.s)/2,a:(q.a+a0)/2});
@@ -437,14 +468,7 @@ function resolveScrape(p,prev,near=[]){
 }
 function constraints(p, prev) {
   p.contact=false;
-  if (typeof lotWalkers !== 'undefined') {
-    for (let m of lotWalkers) if (m.root.parent.visible && checkPerson(p, m.root.position, prev, 'pedestrian')) return;
-    for (let { m } of beatOfficers) if (m.root.visible && checkPerson(p, m.root.position, prev, 'pedestrian')) return;
-  }
-  if (typeof bikeList !== 'undefined') {
-    for (let b of bikeList) if (b.root.visible && checkPerson(p, b.root.position, prev, 'bike')) return;
-  }
-  const allCars = [ai, { x: 2.17, s: p.unit ?? 106, a: PI }, { x: 2.15, s: passingS(p), a: PI }];
+  const allCars = [ai?.gone?null:ai, { x: 2.17, s: p.unit ?? 106, a: PI }, { x: 2.15, s: passingS(p), a: PI }].filter(Boolean);
   if (
     typeof impoundScene !== 'undefined' &&
     impoundScene.active &&
@@ -462,22 +486,30 @@ function constraints(p, prev) {
   const meeting=hillMeetR24.current();if(meeting)allCars.push(meeting);
   // Gather only nearby bodies before resolving the requested displacement;
   // the fallback candidate must satisfy road AND every nearby car at once.
-  const near=allCars.filter(c=>abs(c.x-prev.x)<9&&abs(c.s-prev.s)<9);
+  const near=[...allCars.filter(c=>abs(c.x-prev.x)<9&&abs(c.s-prev.s)<9),...r45Fixtures(prev)];
   const roadHit=!roadFits(p);
-  const carHit=near.some(c=>{
-   const depth=carContactDepth(p,c),old=carContactDepth(prev,c);
-   return depth>1e-6&&(old<=0||depth>=old-1e-6);
+  const hit=near.find(c=>{
+    const depth=fixtureContactDepth(p,c),old=fixtureContactDepth(prev,c);
+    return depth>1e-6&&(old<=0||depth>=old-1e-6);
   });
-  if(roadHit||carHit){
+  if(roadHit||hit){
     p.contact=true;
-    if(trip.flags.hitLock)trip.flags.touch=trip.time;
-    if(abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
-      incident('hit',abs(p.v));
-      error(roadHit?'轻擦路沿，请缓行':'碰擦车辆，请留车距');
+    const person=hit?.kind==='pedestrian'||hit?.kind==='bike';
+    if(person){
+      const spd=abs(p.v);resolveScrape(p,prev,near);p.v=p.gas=0;
+      if(spd>.22){
+        incident(hit.kind==='bike'?'cyclistHit':'pedestrianHit',spd);
+        error(hit.kind==='bike'?'注意避让自行车 · 已记录':'注意避让行人 · 已记录');
+      }
+    }else{
+      if(trip.flags.hitLock)trip.flags.touch=trip.time;
+      if(abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
+        incident('hit',abs(p.v));
+        error(roadHit?'轻擦路沿，请缓行':hit?.r?'碰擦路边设施，请缓行':'碰擦车辆，请留车距');
+      }
+      resolveScrape(p,prev,near);
     }
-    resolveScrape(p,prev,near);
   }
-  for (let { person } of walkers) if (checkPerson(p, person.root.position, prev)) break;
   if (prev.s < 216.95 && p.s >= 216.95 && signalState.phase === 2 && abs(p.x) < 5) {
     error('红灯，请停车');
     incident('red');

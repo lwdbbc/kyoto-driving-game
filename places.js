@@ -291,7 +291,7 @@ function chooseStop(p){
   flash(leaving?'按住 W 驶出':'按住 W 入位，注意让行');
 }
 function bayPath(b,u,exit,dir=1){return parkR31.point(b,u,dir,exit);}
-function stopSteer(p,control,manual){
+function stopSteer(p,control,manual,full=false){
   const b=spotBy(p.entry);if(!b||p.gear!==1)return;
   if(manual){clearParkingGuide(p);return;}
   const dir=p.r31ParkDir??parkR31.headingDir(p,b),u=parkR31.u(p,b,dir),exit=p.leaving,path=parkR31.calculate(b,dir,exit);
@@ -315,7 +315,7 @@ function stopSteer(p,control,manual){
   }
   const z=pedal(p,{goal,steer:Math.atan(5.94*sin(da)/max(1.5,Math.hypot(dx,ds)))});
   p.r31ParkTurning=abs(u)<path.far+.25;
-  control.steer=z.steer;control.gas=min(+!!keys.KeyW,z.gas);control.brake=max(+!!keys.KeyS,z.brake);
+  control.steer=z.steer;control.gas=full?z.gas:min(+!!keys.KeyW,z.gas);control.brake=full?z.brake:max(+!!keys.KeyS,z.brake);
 }
 function visitStep(p, dt) {
   if (trip.mode === 'demo' || trip.ended) return;
@@ -342,7 +342,7 @@ function visitStep(p, dt) {
   clearParkingGuide(p);
   if (!trip.stops.includes(b.id)) trip.stops.push(b.id);
   if (!settleStop(b) || trip.ended) return;
-  flash(trip.visited.includes(b.id)?'已到访，点「下车」':'已停稳，点「下车」',3.2);
+  flash('停车已结算 · 可赏景，也可重新启动离场',3.2);
 }
 
 function garagePitch(d, s) {

@@ -1041,6 +1041,7 @@ const treeShadow = unlit(0x1d2b3a, {
   ),
 });
 function tree(g, x, z, h = 8, y = 0.15, far = false, forceKind = '') {
+  if(!g.userData.r45Prototype)r45SolidPost(g,x,y,z,h*.046,'tree');
   let rTone = rand();
   let isSakura = forceKind === 'sakura' || (!forceKind && rTone > 0.92);
   let isMaple = !isSakura && (forceKind === 'maple' || (!forceKind && rTone > 0.84));

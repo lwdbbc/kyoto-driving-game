@@ -140,6 +140,8 @@ function travelKey(e) {
     fuelPanel();
     return true;
   }
+  if(k==='KeyY'){r31Autopilot.depart(state);return true;}
+  if(k==='KeyG'&&r31Autopilot.requestParking(state))return true;
   if (['KeyP', 'KeyB', 'KeyI', 'KeyL', 'KeyG'].includes(k)) {
     r31Autopilot.takeover();
     start();

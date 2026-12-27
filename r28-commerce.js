@@ -344,6 +344,7 @@ const r28Commerce=(()=>{
   const v=k%6,form=t.form,beam=n?[0x795239,0x514237,woodGold,0x77543e,0x45362d,0x8b6e4c][v]:(v%2?woodRed:woodDark);
   const wall=n?[0xddcdb3,0xbca98d,0xb89472,0xe4dfc9,0xa69780,0xcab699][v]:[0x54382d,0x422b25,0x836653,0x574036][v%4];
   const h=form==='market'?(n?3.3:4.35)+(v%3)*.29:form==='inn'?6.35:form==='workshop'?3.75+(v%2)*.6:form==='terrace'?4.65+(v%2)*.72:4.55+(v%3)*.51+(n?0:.45);
+  r45Solid.building(g,0,0,-2.125,w,5.05);
   const d=4.65,door=form==='inn'?0:-w*.30,display=form==='inn'?0:w*.13,span=w*(form==='inn'?.72:form==='market'?.59:.49);
   box(g,0x9d8d78,0,-.17,-d/2,w,.34,d);tinted(box(g,facadeMat(n?'plaster':'wood'),0,h*.5,-d/2,w,h,d),wall,true);
   for(let a of [-1,1])box(g,beam,a*(w*.5-.07),h*.5,.05,.10,h,.16);

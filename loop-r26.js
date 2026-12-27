@@ -136,6 +136,17 @@ const loopR26=(()=>{
   return min(10.7,10.7-5.4*min(1,bend*2.5));
 
  }
+ // Player pace follows posted boundaries and actual route curvature; NPC pace stays original.
+ const playerPaces=[new Map(),new Map()];
+ function playerRouteSpeed(q,dir=1){
+  if(!q)return 4.0;
+  const m=Math.round(q.m),cache=playerPaces[dir>0?0:1];
+  if(cache.has(m))return cache.get(m);
+  const p=point(m),limit=commerceAt(m)?20:40;
+  let goal=r45CurvePace(z=>point(z).a,m,dir,(a,b)=>abs(a-b),limit/3.6-.16,1.20);
+  if(m<30||p.x<-685&&p.s<318||p.x>-42)goal=min(goal,3.25);
+  cache.set(m,goal);return goal;
+ }
  function limit(p){const q=project(p.x,p.s,true);if(!q||!branch(p)&&!(q.off<7&&p.s>max(264,centerS(-p.x)+10)))return null;return commerceAt(q.m)?20:40;}
  function approachLimit(p){
   const q=project(p.x,p.s,true);if(!q||!branch(p)||p.r27NorthTurn)return null;
@@ -157,7 +168,7 @@ const loopR26=(()=>{
   const q=project(p.x,p.s,true);
   if(!branch(p)&&-p.x>713&&-p.x<928&&sin(p.a)>.6){const g=trafficGap(p,q||{});if(g){let gap=max(0,g.gap-4);target=min(target,g.v+gap*.52,sqrt(3.2*gap)+g.v);if(g.gap<3.8)target=0;}}
   if(branch(p)&&q&&(q.m>20||p.r27NorthTurn)&&!p.entry&&!lotAt(p)){
-   target=min(target,routeSpeed(q));
+   target=min(target,playerRouteSpeed(q,alongReturn(p,q)?1:-1));
    const g=trafficGap(p,q);if(g){let gap=max(0,g.gap-4);target=min(target,g.v+gap*.48,sqrt(3.2*gap)+g.v);if(g.gap<3.8)target=0;}
   }
   return target;
@@ -171,7 +182,7 @@ const loopR26=(()=>{
   if(north){let best=0,err=Infinity;for(let i=0;i<northPath.length;i++){const z=northPath[i],d=Math.hypot(z.x-p.x,z.s-p.s);if(d<err){err=d;best=i;}}
    dest=northPoint(northPath[best].m+max(3.1,p.v*.73));}
   else dest=laneGoal(q,dir,max(4.1,p.v*.85));
-  return {dest,goal:north?min(2.8,routeSpeed(q)):routeSpeed(q),north,dir};
+  return {dest,goal:north?2.8:playerRouteSpeed(q,dir),north,dir};
  }
  function control(p,c,manual){
   if(!assisted&&!p.home)return;
@@ -222,7 +233,21 @@ const loopR26=(()=>{
  }
  for(let m=0;m<length;m+=36)zones.push({lo:m,hi:min(length,m+36),mid:point(m+18)});
  function strip(g,z,lo,hi,mat,h=0){return grid(g,mat,max(1,Math.ceil((hi-lo)/1.2)),1,(u,v)=>{let p=point(mix(lo,hi,u)),w=mix(z[0],z[1],v),x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);return [x,gradeY(-x)+h,-s];});}
- function sign(g,p,txt,side=1){const w=side<0?-4.5:8.6,x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);siteBoard(g,x,gradeY(-x)+.05,-s,p.a,txt,5.2,'#176579','#fff8d8');}
+ const signAudit=[];
+ function sign(g,p,txt,side=1,backText=null){
+  const preferred=side<0?-4.0:8.15;
+  for(const width of [2.15,1.40])for(const shift of [0,-.35,.35,-.70,.70,1.15,1.65]){
+   const w=preferred+shift*side,x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);
+   let clear=true;
+   for(const k of [-width/2-.08,0,width/2+.08])for(const f of [-.20,.20]){
+    if(roadPointClear(x+k*cos(p.a)-f*sin(p.a),s+k*sin(p.a)+f*cos(p.a)))clear=false;
+   }
+   if(!clear)continue;
+   siteBoard(g,x,gradeY(-x)-.02,-s,p.a,txt,width,'#176579','#fff8d8',backText);
+   signAudit.push({x,s,a:p.a,width,txt});return;
+  }
+  signAudit.push({skipped:true,txt,x:p.x,s:p.s,a:p.a});
+ }
  let base,hardware;
  function createBase(){
   base=group();
@@ -230,7 +255,13 @@ const loopR26=(()=>{
   // layering across existing carriageways; road geometry uses same grade.
   // Continuous underlying countryside, below all accepted driving/parking
   // surfaces. Prevent visible blue "world edge" between field patches.
-  grid(base,greenGround,148,40,(u,v)=>{let x=mix(-750,-27,u),s=mix(215,450,v);return [x,gradeY(-x)-.42,-s];});
+  // The original mall B1 is excavated 2.35 m. A single countryside
+  // support mesh laid across that footprint would completely cover it.
+  function support(x0,x1,s0,s1,drop=.42){
+   grid(base,greenGround,max(1,Math.ceil((x1-x0)/5)),max(1,Math.ceil((s1-s0)/5.9)),(u,v)=>{const x=mix(x0,x1,u),s=mix(s0,s1,v);return [x,gradeY(-x)-drop,-s];});
+  }
+  support(-750,-85,215,450);support(-45,-27,215,450);
+  support(-85,-45,215,227.3,2.82);support(-85,-45,227.3,450);
   grid(base,greenGround,100,15,(u,v)=>{let x=mix(-740,16,u),s=mix(278,351,v);return [x,gradeY(-x)-.20,-s];});
   grid(base,greenGround,30,24,(u,v)=>{let x=mix(-736,-673,u),s=mix(247,340,v);return [x,gradeY(-x)-.12,-s];});
   // Four-arm junction pad, with a 9m reserve road and temporary turnaround.
@@ -331,7 +362,7 @@ const loopR26=(()=>{
    const q=northPoint(i);if(q.s<279&&q.s>267&&q.x>-710&&q.x<-694)
     grid(hardware,stripe,2,2,(u,v)=>{let l=(u-.5)*.13,z=(v-.5)*.8,x=q.x+(2.0+l)*cos(q.a)-z*sin(q.a),ss=q.s+(2.0+l)*sin(q.a)+z*cos(q.a);return [x,gradeY(-x)+.152,-ss];});
   }
-  sign(hardware,{x:-654,s:lineS(654),a:bearing(654)},'八幡神社先　対面通行',-1);
+  sign(hardware,{x:-670,s:lineS(670),a:bearing(670)},'八幡神社先　対面通行',-1);
   if(typeof r37BJunction==='undefined'||!r37BJunction.reserveBoard(hardware))siteBoard(hardware,-714.4,gradeY(714.4)+.05,-222.4,PI,'新路線予定　転回所',4.5,'#176579','#fff8d8');
   sign(hardware,{x:-875,s:lineS(875),a:bearing(875)},'清水寺　P　直進',-1);
   sign(hardware,{x:-915,s:hillS(915),a:bearing(915)+PI},'帰路　二年坂　三年坂',1);
@@ -362,11 +393,11 @@ const loopR26=(()=>{
   // R38: remove the redundant old 5.2 m return sign at x=-693.4,s=288.89.
   // Its dark reverse face obscured the north crossing from normal view;
   // the four B-specific directional boards already provide the guidance.
-  if(lo>length-120&&lo<length-75){sign(g,point(lo+12),'起点交差点　直進');const q=point(lo+12);sign(g,{...q,x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),a:q.a+PI},'三年坂　二年坂　清水寺',-1);}
+  if(lo>length-120&&lo<length-75)sign(g,point(lo+12),'起点交差点　直進',1,'三年坂　二年坂　清水寺');
   if(lo<length-45&&lo>40&&abs(angleDiff(point(lo+30).a,point(lo).a))>.10){sign(g,point(lo+2),'徐行　カーブ');const q=point(lo+30);sign(g,{...q,x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),a:q.a+PI},'徐行　カーブ',-1);}
   if(Math.floor(lo/36)%4===2&&lo>70&&lo<length-120)sign(g,point(lo+12),stage({x:point(lo+12).x,s:point(lo+12).s}));
   for(const r of commercialRanges)for(const [m,k,dir] of [[r.lo,20,1],[r.hi,40,1],[r.hi,20,-1],[r.lo,40,-1]])if(m>=lo&&m<hi){
-   const p=point(m),w=dir>0?-4.25:8.4,x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);
+   const p=point(r.id==='ninen'&&m===r.lo&&k===20&&dir===1?m+2.5:m),w=r.id==='sannen'&&m===r.hi&&k===40&&dir===1?-8.15:dir>0?-4.25:8.4,x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);
    r28Speed.sign(g,x,s,p.a+(dir<0?PI:0),k);
   }
   // Drivers see a notice *before* each 40→20 entry, in either direction.
@@ -509,5 +540,5 @@ const loopR26=(()=>{
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,bApproach,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
+ return {signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,bApproach,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
 })();

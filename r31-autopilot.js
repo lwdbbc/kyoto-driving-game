@@ -2,6 +2,7 @@
 // Full touring assist. Generates pedals/steering only; never changes pose,
 // collision handling, fines, motion limits, or parking geometry.
 const r31Autopilot=(()=>{
+ let parkingResume=null;
  let enabled=false,returningMode=false,waitingForTraffic=false,route='old',phase='off',goalKm=null,alignCache=null,status='关闭 · 触碰方向盘、油门或刹车即接管',stalled=0;
  const box=()=>document.getElementById('autoDriveR31');
  function syncUI(){
@@ -17,10 +18,12 @@ const r31Autopilot=(()=>{
    b.setAttribute('aria-label',b.title);
   }
  }
- function reset(){enabled=false;returningMode=false;waitingForTraffic=false;route='old';phase='off';goalKm=null;alignCache=null;stalled=0;status='关闭 · 触碰方向盘、油门或刹车即接管';syncUI();}
+ function reset(){parkingResume=null;enabled=false;returningMode=false;waitingForTraffic=false;route='old';phase='off';goalKm=null;alignCache=null;stalled=0;status='关闭 · 触碰方向盘、油门或刹车即接管';syncUI();}
  function show(msg){status=msg;syncUI();lastHUD='';}
  function takeover(msg='已手动接管 · 自动和半辅助均已关闭',reason='handed'){
   if(!enabled)return false;
+  const guidedParking=phase==='parkingIn'||phase==='parkingOut';
+  if(guidedParking){clearParkingGuide(state);parkingResume=null;}
   enabled=false;returningMode=false;waitingForTraffic=false;stalled=0;phase=reason;goalKm=null;alignCache=null;
   const p=state;p.home=false;p.guided=false;p.parkAssist=false;p.returning=false;
   p.gas=0;p.brake=0;
@@ -77,10 +80,54 @@ const r31Autopilot=(()=>{
   start();setAssist(false,true);p.guided=false;p.returning=false;p.parkAssist=false;
   enabled=true;returningMode=!!p.home;phase='running';goalKm=null;stalled=0;show('自动准备起步');return true;
  }
+ // R45 player explicitly selects a legitimate parking entrance while cruising.
+ function requestParking(p){
+  if(!enabled)return false;
+  if(phase==='parkingIn'||phase==='parkingOut'){
+   if(!inLot(p))takeover('已退出停车引导 · 请沿安全车道行驶');
+   else flash('正在车位引导 · 触碰方向盘、油门或刹车可接管');
+   return true;
+  }
+  const b=nearStop(p);
+  if(!canEnter(p,b)){flash('请在沿途停车提示出现时选择车位');return true;}
+  const saved={p,id:b.id,home:!!p.home,route,homeRoute:p.r29HomeRoute};
+  chooseStop(p);
+  if(p.entry!==b.id)return true;
+  parkingResume=saved;returningMode=false;phase='parkingIn';stalled=0;
+  show('驶向 '+b.name+' · 操作即接管');flash('自动入位 · 注意让行',2);return true;
+ }
+ function canDepart(p){
+  const b=bayAt(p);
+  return !!(b&&p.go&&!trip.ended&&!p.finish&&!trip.flags?.trapped&&
+    !(trip.flags?.r35Case&&!trip.flags.r35Case.done)&&trip.mode!=='demo'&&
+    abs(p.v)<.001&&p.gear===0&&p.hand&&p.stopTime>=3&&
+    (b.id==='gas'||tourR17.legal(b,p,trip))&&trip.fuel>0);
+ }
+ function depart(p){
+  if(!canDepart(p)){flash('请先合法停稳，确保燃油充足');return false;}
+  const b=bayAt(p),resume=phase==='parked'&&parkingResume?.p===p&&parkingResume.id===b.id?parkingResume:null;
+  const resumeAuto=!!resume||b.id==='peak'&&phase==='summit';
+  p.engine=true;p.hand=false;p.gear=1;p.gas=0;p.brake=0;p.parkAssist=false;p.guided=false;
+  if(b.id==='peak'){
+   activateHome(p);
+   if(!p.home){p.gear=0;p.hand=true;flash('请先对齐返程车道');return false;}
+   if(resumeAuto){parkingResume=null;enabled=true;returningMode=true;phase='running';show('准备自动返程');flash('自动返程已启动',2);}
+   else flash('已启动 · 按住油门沿返程引导离场');
+   return true;
+  }
+  chooseStop(p);
+  if(!p.entry||!p.leaving){p.gear=0;p.hand=true;flash('请安全调整车身，再选择离场');return false;}
+  if(resumeAuto){
+   route=resume.route;returningMode=false;enabled=true;phase='parkingOut';stalled=0;
+   show('重新启动 · 正在礼让出场');flash('自动离场 · 礼让来车',2);
+  }else flash('已启动 · 按住油门沿出场引导驶回主路');
+  return true;
+ }
  function beforeStep(p){
   if(!enabled)return;
   if(keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD||touchDrive.wheel||touchDrive.gas||touchDrive.brake)
    takeover();
+  else if((phase==='parkingIn'||phase==='parkingOut')&&p.gear===1&&!p.hand&&p.engine&&!trip.flags?.trapped)return;
   else if(returningMode&&!p.home)takeover('返程路线已变更 · 请重新开启自动驾驶');
   else if(p.entry||p.leaving||p.parkAssist||p.gear!==1||p.hand||!p.engine||trip.flags?.trapped)
    takeover('自动驾驶已交接 · 停车／车辆操作由你控制');
@@ -115,6 +162,26 @@ const r31Autopilot=(()=>{
   return {goal:max(0,goal),why};
  }
  function control(p,dt){
+  if(phase==='parkingIn'||phase==='parkingOut'){
+   const c={gas:0,brake:.75,steer:0};
+   const b=spotBy(p.entry),inbound=phase==='parkingIn';
+   if(inbound&&b&&inBay(p,b)&&abs(p.v)<.001){
+    enabled=false;returningMode=false;phase='parked';goalKm=null;stalled=0;
+    p.gear=0;p.hand=true;p.gas=0;p.brake=0;
+    show('已对齐车位 · 驻车结算后可赏景或继续行程');return c;
+   }
+   if(b)stopSteer(p,c,0,true);
+   if(!p.entry){
+    if(inbound){takeover('停车引导已结束 · 请手动停稳');return c;}
+    const back=parkingResume?.home,home=parkingResume?.homeRoute;
+    parkingResume=null;phase='running';stalled=0;
+    if(back){p.r29HomeRoute=home;activateHome(p);if(!p.home){takeover('已驶回主路 · 请重新接入返程');return c;}returningMode=true;}
+    show('已回到主路 · 继续巡游');return c;
+   }
+   if(p.contact&&abs(p.v)<.12)stalled+=dt;else stalled=max(0,stalled-dt*.5);
+   if(stalled>1.8){takeover('车位引导遇到障碍 · 请手动脱困','blocked');return {gas:0,brake:.9,steer:0};}
+   return c;
+  }
   let plan,arrival='',arrivalPhase='';
   const d=-p.x;
   if(p.home){
@@ -132,10 +199,13 @@ const r31Autopilot=(()=>{
    plan=forwardControl(p);
    if(d>LOT+21.85&&p.s>259&&p.s<283){arrival='已到清水寺 · 自动驾驶已关闭；V 开启倒车辅助，再 R 换挡泊车／掉头';arrivalPhase='summit';}
   }else if(route==='new'&&p.x>-10&&p.s<246){
-   plan={steer:steerTo(p,{x:-2,s:p.s+max(4,p.v*.75)}),goal:p.s>192?4.5:10.4};
+   const gap=Math.max(0,211-p.s);
+   plan={steer:steerTo(p,{x:-2,s:p.s+max(4,p.v*.75)}),goal:min(speedLimit(p)/3.6-.16,sqrt(5.0**2+2*1.0*gap))};
   }else{
    const q=roadPos(p.x,p.s);
-   plan={steer:followCurve(p,q),goal:q<191?10.4:q<202?6.5:q<239?3.8:p.x<-98?5.04:8.1};
+   const posted=speedLimit(p)/3.6-.16,turnPace=r45CurvePace(z=>pose(z).a,q,1,(a,b)=>abs(a-b),posted,1.4);
+   const hillApproach=hillSpeed(130),gap=max(0,130+p.x);
+   plan={steer:followCurve(p,q),goal:min(turnPace,sqrt(hillApproach**2+2*.95*gap))};
    if(q>197&&q<231){p.indicator=1;p.turnStart=0;} else p.indicator=0;
   }
   if(arrival){plan.goal=0;if(abs(p.v)<.08){takeover(arrival,arrivalPhase);return {gas:0,brake:.8,steer:0};}}
@@ -152,6 +222,7 @@ const r31Autopilot=(()=>{
   const routeName=r29Tour.name(p.home?p.r29HomeRoute:(tour.outbound&&!tour.arrived?tour.outbound:route));
   const result=(kind,title,detail,action,label)=>({kind,title,detail,action,label});
   if(enabled){
+   if(phase==='parkingIn'||phase==='parkingOut')return result('run',phase==='parkingIn'?'自动入位':'自动离场','车位引导 · 操作即接管 · 礼让来车','pause','暂停游戏');
    const waiting=goalKm!==null&&goalKm<.7&&abs(p.v)<.18;
    const destination=p.home?(tour.arrived?'鸭川终点':'A 起点'): 'C 清水寺';
    return result(waiting?'wait':'run', (waiting?'巡游等待':'自动巡游')+' · '+destination,
@@ -170,7 +241,7 @@ const r31Autopilot=(()=>{
    if(p.reverseOK||p.hand||p.gear===0){
     if(p.gear<0)return result('handover','倒车已入位','挂 P 并拉手刹，驻车 3 秒','none','手动驻车');
     if(p.gear===0&&!p.hand)return result('handover','清水寺 · 驻车','B 拉手刹；需返程时松手刹、挂 D','none','手动驻车');
-    if(p.gear===0&&p.hand)return result('handover','清水寺 · 已停车',p.stopTime>=3?'可看相册；返程 B 松手刹、P 挂 D':'保持 P / 手刹，驻车 3 秒','none','手动驻车');
+    if(p.gear===0&&p.hand)return result('handover','清水寺 · 已停车',p.stopTime>=3?'可下车赏景，或点重新启动离场':'保持 P / 手刹，驻车 3 秒','none','手动驻车');
     if(p.hand)return result('handover','清水寺 · 驻车','B 松手刹；P 切换 D 挡','none','手动操作');
     return result('handover','清水寺 · 准备返程','手动对齐返程车道：'+ret,'none','手动对齐');
    }
@@ -196,5 +267,5 @@ const r31Autopilot=(()=>{
   }
  }
  function lawfulWait(p){return enabled&&waitingForTraffic&&p.gear===1&&!p.hand&&abs(p.v)<.1;}
- return {lawfulWait,get enabled(){return enabled;},get status(){return status;},get route(){return route;},view,action,setRoute,setEnabled,takeover,control,beforeStep,reset,syncUI};
+ return {lawfulWait,get enabled(){return enabled;},get status(){return status;},get route(){return route;},view,action,setRoute,setEnabled,takeover,requestParking,canDepart,depart,control,beforeStep,reset,syncUI};
 })();

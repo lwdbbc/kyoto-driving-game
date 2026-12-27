@@ -125,6 +125,62 @@ function group(parent = scene, x = 0, y = 0, z = 0, ry = 0) {
   g.rotation.y = ry;
   return g;
 }
+// R45: small immutable ground footprints survive geometry batching. Spatial
+// cells limit every query; there is no scene traversal in the driving loop.
+const r45Solid=(()=>{
+ const cell=12,buckets=new Map(),records=[],keys=new Set();
+ const key=(x,s)=>Math.floor(x/cell)+','+Math.floor(s/cell);
+ const stats={posts:0,buildings:0,queries:0,walkerCorrections:0,walkerBlocked:0};
+ function add(g,x,y,z,r,kind,w=0,d=0){
+  g.updateWorldMatrix(true,false);
+  const q=V(x,y,z).applyMatrix4(g.matrixWorld),axis=V(1,0,0).transformDirection(g.matrixWorld);
+  const o={x:q.x,s:-q.z,y:q.y,r,kind,a:Math.atan2(-axis.z,axis.x),w,d};
+  if(!Number.isFinite(q.x+q.y+q.z)||r<=0)return;
+  const k=[kind,Math.round(q.x*100),Math.round(q.y*100),Math.round(q.z*100),Math.round(w*100),Math.round(d*100)].join('/');
+  if(keys.has(k))return;keys.add(k);records.push(o);
+  const id=key(o.x,o.s);if(!buckets.has(id))buckets.set(id,[]);buckets.get(id).push(o);
+  if(kind==='building')stats.buildings++;else stats.posts++;
+ }
+ function near(x,s,y,range=5,buildings=false){
+  stats.queries++;const r=range+(buildings?8:2),out=[];
+  for(let i=Math.floor((x-r)/cell);i<=Math.floor((x+r)/cell);i++)
+   for(let j=Math.floor((s-r)/cell);j<=Math.floor((s+r)/cell);j++)
+    for(const o of buckets.get(i+','+j)||[]){
+     if(!buildings&&o.kind==='building'||abs(o.y-y)>1.45)continue;
+     if(abs(o.x-x)<=range+o.r&&abs(o.s-s)<=range+o.r)out.push(o);
+    }
+  return out;
+ }
+ function post(g,x,y,z,r,kind='pole'){add(g,x,y,z,r,kind);}
+ function building(g,x,y,z,w,d){add(g,x,y,z,Math.hypot(w,d)/2,'building',w,d);}
+ function pointDepth(x,s,o,margin){
+  if(o.kind!=='building')return o.r+margin-Math.hypot(x-o.x,s-o.s);
+  const dx=x-o.x,ds=s-o.s,u=dx*cos(o.a)+ds*sin(o.a),v=ds*cos(o.a)-dx*sin(o.a);
+  const qx=abs(u)-o.w/2,qz=abs(v)-o.d/2;
+  return margin-(Math.hypot(max(qx,0),max(qz,0))+min(max(qx,qz),0));
+ }
+ function walkerClear(x,y,z,margin=.38){
+  return near(x,-z,y,.7,true).every(o=>pointDepth(x,-z,o,margin)<=0);
+ }
+ // Prefer the original safe location. When the requested path intersects
+ // a solid object, pick its nearest free point outside the driving lane.
+ function safeWalker(x,y,z,ax=x,az=z,margin=.38){
+  if(walkerClear(x,y,z,margin))return {x,z,y};
+  let best=null;const onRoad=roadPointClear(x,-z);
+  for(const radius of [.28,.45,.65,.85,1.1,1.4]){
+   for(let i=0;i<12;i++){
+    const a=i*PI/6,xx=x+sin(a)*radius,zz=z+cos(a)*radius;
+    if(!onRoad&&roadPointClear(xx,-zz)||!walkerClear(xx,y,zz,margin))continue;
+    const cost=Math.hypot(xx-x,zz-z)+.12*Math.hypot(xx-ax,zz-az);
+    if(!best||cost<best.cost)best={x:xx,z:zz,y,cost};
+   }
+   if(best){stats.walkerCorrections++;return best;}
+  }
+  stats.walkerBlocked++;return null;
+ }
+ return {post,building,near,pointDepth,walkerClear,safeWalker,records,stats};
+})();
+const r45SolidPost=(g,x,y,z,r,kind)=>r45Solid.post(g,x,y,z,r,kind);
 function mesh(p, geo, c, x = 0, y = 0, z = 0) {
   let m = new T.Mesh(geo, material(c));
   p.add(m);

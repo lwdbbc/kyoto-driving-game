@@ -161,6 +161,7 @@ const r28Nature=(()=>{
   stats.streams++;
  }
  function treeAt(g,p,h,id){
+  r45SolidPost(g,p.x,p.y,-p.s,h*.037,"tree");
   const shiftX=(hash(id,1)-.5)*.52,shiftZ=(hash(id,3)-.5)*.48,Z=-p.s;
   rod(g,barkMat,[p.x,p.y,Z],[p.x+shiftX*.5,p.y+h*.46,Z+shiftZ*.5],h*.037,h*.021,7);
   rod(g,barkMat,[p.x+shiftX*.5,p.y+h*.43,Z+shiftZ*.5],[p.x+shiftX,p.y+h*.78,Z+shiftZ],h*.021,h*.010,6);

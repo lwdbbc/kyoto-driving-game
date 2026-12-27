@@ -133,7 +133,7 @@
     // three-second settlement and avoids a second per-frame bay query.
     if(now<nextParkPoll){requestAnimationFrame(updateButton);return;}
     nextParkPoll=now+100;
-    const eligible=!getOutOpen&&!paused&&!otherDialogOpen()&&el('quickKeys').hidden;
+    const eligible=!getOutOpen&&!paused&&!otherDialogOpen();
     const b=eligible?parkedSpot():null;
     const show=!!b;
     if (btn.hidden === !!show) btn.hidden = !show;

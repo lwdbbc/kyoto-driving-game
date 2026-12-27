@@ -43,7 +43,7 @@ const gionCrowd=(()=>{
   function entryRoute(side,s){
     // Align with the central doorway on known sample bay centers; walk
     // through its threshold, dwell indoors out of sight, and emerge.
-    const x=side*6.72,d=side*7.48,inside=side*8.05;
+    const x=side*6.72,d=side*7.15,inside=side*7.21;
     return [coord(x,s-2.2,0),coord(x,s,2.4,'approach'),
       coord(d,s,1.0,'enter'),coord(inside,s,.72,'enter'),
       coord(inside,s,7.6,'inside',side*Math.PI/2),
@@ -253,6 +253,8 @@ const gionCrowd=(()=>{
         if(d<.55){const sign=Math.abs(dx)>.04?Math.sign(dx):(rec.variant<q.variant?-1:1);lateral+=sign*(.55-d)*.62;fore+=Math.abs(ds)>.06?Math.sign(ds)*(.55-d)*.18:0;stats.avoided++;}}
       if(typeof idlePeople!=='undefined')for(const old of idlePeople){if(!old.m.root.visible)continue;const dx=p.x-old.m.root.position.x,ds=p.s+old.m.root.position.z,d=Math.hypot(dx,ds);if(d<.62){lateral+=(Math.abs(dx)>.05?Math.sign(dx):rec.side)*(.62-d)*.7;stats.avoided++;}}
       p.x=entry?baseX:rec.side*clamp(Math.abs(baseX+clamp(lateral,-.30,.30)),5.16,7.29);p.s+=clamp(fore,-.17,.17);
+      const clear=r45Solid.safeWalker(p.x,.163,-p.s,baseX,-p.s);
+      if(clear){p.x=clear.x;p.s=-clear.z;}else p.blocked=true;
       const avoid=typeof pushOutOfCar==='function'?pushOutOfCar(p.x,p.s,state,1.38,2.85):{pushed:false};
       if(avoid.pushed){p.blocked=true;stats.avoided++;}
     }
@@ -278,6 +280,7 @@ const gionCrowd=(()=>{
       // rather than teleporting sideways; use actual displacement for gait.
       let x=p.x,s=p.s;
       if(n.lastX!==null&&dt>0&&dt<.5){const maxStep=(Math.max(.35,p.speed)+.55)*dt,dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);if(d>maxStep){x=n.lastX+dx/d*maxStep;s=n.lastS+ds/d*maxStep;}}
+      if(!r45Solid.walkerClear(x,.163,-s)){if(n.lastX!==null&&r45Solid.walkerClear(n.lastX,.163,-n.lastS)){x=n.lastX;s=n.lastS;}else{n.g.visible=false;crowdMotionR10.hide(n);continue;}}
       let speed=p.speed,phase=p.travel/n.stride+rec.offset*.21;
       if(n.lastX!==null&&dt>.0001&&dt<.5){const dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);speed=d/dt;phase=n.phase+d/n.stride;if(d>.006&&p.moving)p.heading=Math.atan2(-dx,ds);}
       if(n.lastX===null)n.heading=p.heading;

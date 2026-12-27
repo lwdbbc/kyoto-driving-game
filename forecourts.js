@@ -4,10 +4,11 @@ const forecourts = [],
 const pBlue = 0x184b60,
   yellowPaint = unlit(0xffdb84),
   signalWhite = unlit(0xfffdf0);
-function siteBoard(g, x, y, z, a, text, w, bg = '#17483f', color = '#fff8dc') {
+function siteBoard(g, x, y, z, a, text, w, bg = '#17483f', color = '#fff8dc', backText=null) {
   let pole = group(g, x, y, z, a);
   if(/鸭川|鴨川|祇园|祇園|八幡|清水寺|二年坂|三年坂|东山|東山/.test(text))pole.userData.r28Destination=true;
-  rod(pole, 0x777672, [0, 0, 0], [0, 2.82, 0], 0.052);
+  r45SolidPost(pole,0,0,0,.052,"sign");
+  rod(pole, 0x777672, [0,-.48,0], [0, 2.82, 0], 0.052);
   box(pole, 0x343831, 0, 2.44, 0, w + 0.09, 0.86, 0.09);
   plane(
     pole,
@@ -18,6 +19,7 @@ function siteBoard(g, x, y, z, a, text, w, bg = '#17483f', color = '#fff8dc') {
     w,
     0.79,
   );
+  if(backText)plane(pole,label(backText,bg,color,640,150,Math.min(77,950/backText.length),'sans-serif'),0,2.44,-.056,w,.79,PI);
 }
 function terminal(g, x, y, z, gas = false) {
   box(g, 0x3c4244, x, y + 0.09, z, 0.93, 0.18, 0.88);
@@ -319,7 +321,8 @@ function updateLots(p) {
           mvDist = Math.hypot(mvX, mvS);
         obj.lastX = nx;
         obj.lastS = ns;
-        man.root.position.set(nx, gradeY(-nx) + garageDepth(-nx, ns) + 0.045, -ns);
+        const yy=gradeY(-nx)+garageDepth(-nx,ns)+.045,clear=r45Solid.safeWalker(nx,yy,-ns);
+        man.root.visible=!!clear;if(clear)man.root.position.set(clear.x,gradeY(-clear.x)+garageDepth(-clear.x,-clear.z)+.045,clear.z);
         if (moving && mvDist > 0.0015) {
           obj.dodgePhase += (mvDist * tau) / 1.05;
           man.root.rotation.y = Math.atan2(-mvX, mvS);
@@ -367,7 +370,8 @@ function updateLots(p) {
       obj.lastX = x;
       obj.lastS = s;
       obj.ready = true;
-      man.root.position.set(x, gradeY(-x) + garageDepth(-x, s) + 0.045, -s);
+      const yy=gradeY(-x)+garageDepth(-x,s)+.045,clear=r45Solid.safeWalker(x,yy,-s);
+      man.root.visible=!!clear;if(clear)man.root.position.set(clear.x,gradeY(-clear.x)+garageDepth(-clear.x,-clear.z)+.045,clear.z);
       if (mvDist > 0.0012) {
         obj.walkPhase = (obj.walkPhase || 0) + (mvDist * tau) / 1.08;
         const desiredYaw = Math.atan2(-mvX, mvS);
@@ -471,7 +475,9 @@ function updatePatrol(p) {
     o.prevS = s;
     o.walkPhase = (o.walkPhase || 0) + (mvDist * tau) / 1.08;
     const spd = elapsed > 0.001 ? mvDist / elapsed : 0;
-    m.root.position.set(x, gradeY(-x) + (main || d < 130 ? 0.165 : 0.119), -s);
+    const y=gradeY(-x)+(main||d<130?.165:.119),clear=r45Solid.safeWalker(x,y,-s);
+    if(!clear){m.root.visible=false;continue;}
+    m.root.position.set(clear.x,gradeY(-clear.x)+(main||d<130?.165:.119),clear.z);
     // 直接按真实位移向量决定面向，彻底根除「倒走」问题
     let desiredYaw = o.yaw ?? (main ? 0 : bearing(d));
     if (mvDist > 0.0012) {

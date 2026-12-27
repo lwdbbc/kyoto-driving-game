@@ -70,6 +70,7 @@ const r37BJunction=(()=>{
   // the overhead and lower head; no fifth timer/phase.
   island(parent,pole,.70);
   const n=group(parent,pole.x,gradeY(-pole.x)+.18,-pole.s,a.a),arm=l.arm+pole.shift;
+  r45SolidPost(n,0,0,0,.11,"signal");
   rod(n,0x737d80,[0,0,0],[0,4.85,0],.11);
   rod(n,0x68777c,[0,4.65,0],[arm,4.65,0],.075);
   rod(n,0x68777c,[0,4.76,0],[1.05,4.65,0],.045);
@@ -90,6 +91,7 @@ const r37BJunction=(()=>{
   if(board){
    island(parent,board,.53);
    const g=group(parent,board.x,gradeY(-board.x)+.17,-board.s,a.a);
+   r45SolidPost(g,0,0,-.17,.095,"sign");
    rod(g,0x7e898a,[0,0,-.17],[0,3.85,-.17],.095);
    box(g,0x59666d,0,3.10,0,4.39,2.35,.13);
    plane(g,paintedBoard(l.rows),0,3.10,.08,4.28,2.24);
@@ -219,6 +221,7 @@ const r37BJunction=(()=>{
   // use one shared dynamic material each; no additional light sources.
   const p=world(x,s,a.markA,side*.60,-.70),heading=a.markA-side*PI/2;
   const h=group(g,p.x,gradeY(-p.x)+.18,-p.s,heading);
+  r45SolidPost(h,0,0,0,.079,"signal");
   rod(h,0x697475,[0,0,0],[0,2.67,0],.079,.079,8);
   box(h,dark,0,2.18,0,.64,1.27,.22);
   box(h,0x182523,0,2.46,.127,.52,.52,.035);
@@ -332,7 +335,8 @@ const r37BJunction=(()=>{
   // replacement panel, including support, is now outside it.
   if(!rectClear(x,s,a,4.55,.65)||!groundClear(x,s,.55)){stats.buildFailures.push('reserve sign');return false;}
   const g=group(parent,x,gradeY(-x)+.06,-s,a);
-  rod(g,0x7e898a,[0,0,-.17],[0,2.9,-.17],.08);
+  r45SolidPost(g,0,0,-.17,.08,"sign");
+  rod(g,0x7e898a,[0,-.28,-.17],[0,2.9,-.17],.08);
   box(g,0x59666d,0,2.53,0,4.50,.93,.13);
   plane(g,new T.MeshBasicMaterial({map:texture(canvas(840,180,c=>{c.fillStyle='#124c81';c.fillRect(0,0,840,180);c.strokeStyle='#fff';c.lineWidth=6;c.strokeRect(8,8,824,164);c.fillStyle='#fff';c.font='bold 58px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('転回所　｜　预留支线',420,90);})),toneMapped:false}),0,2.53,.08,4.4,.84);
   stats.reserve={x,s,a,w:4.55,d:.65,r:.55};stats.footprints.push({type:'reserve',dir:'reserve',x,s,r:.55});

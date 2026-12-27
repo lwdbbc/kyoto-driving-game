@@ -393,6 +393,36 @@ const r40PoliceAudio=(()=>{
   const KEY='kyotoPoliceSirenR40',MAX_GAIN=.15;
   let enabled=true,ctx=null,bus=null,analyser=null,buffer=null,busMuted=false;
   let channels=new Map(),lastMix=[],lastWhy='idle';
+  // Optional short game hailing voice via installed speech, no download.
+  // Browser/voice failure leaves the existing siren and visible captions.
+  let hailOwner=null,hailKey='',hailAt=-Infinity,hailUtterance=null,hailStatus='idle',hailCount=0;
+  function cancelHail(){
+    if(!hailUtterance)return;
+    try{window.speechSynthesis?.cancel();}catch{}
+    hailUtterance=null;
+  }
+  function hail(p,poses){
+    const c=trip?.flags?.r35Case;
+    if(!c||c.done||!poses.some(q=>q.d<37)){cancelHail();return;}
+    if(hailOwner!==c){cancelHail();hailOwner=c;hailKey='';hailAt=-Infinity;}
+    const stage=c.stopOrder||c.stage==='checkpoint'?'stop':c.refusalMarked?'refusal':'initial';
+    const key=(c.round||1)+':'+stage;
+    if(hailKey===key||p.time-hailAt<3.5||!window.speechSynthesis||typeof window.SpeechSynthesisUtterance!=='function')return;
+    try{
+      if(window.speechSynthesis.speaking||window.speechSynthesis.pending)return;
+      const voices=window.speechSynthesis.getVoices?.()||[];
+      const zh=voices.find(v=>/^zh[-_]CN/i.test(v.lang))||voices.find(v=>/^zh/i.test(v.lang));
+      const msg=stage==='stop'?'请靠边停车，配合检查。':stage==='refusal'?'前方车辆，请立即停车。':'前方车辆，请安全停车。';
+      const u=new SpeechSynthesisUtterance(msg);
+      u.lang='zh-CN';if(zh)u.voice=zh;u.volume=.40;u.rate=.94;u.pitch=.94;
+      hailUtterance=u;hailKey=key;hailAt=p.time;hailStatus='requested';hailCount++;
+      u.onstart=()=>{if(hailUtterance===u)hailStatus='playing';};
+      u.onend=()=>{if(hailUtterance===u){hailStatus='ended';hailUtterance=null;}};
+      u.onerror=()=>{if(hailUtterance===u){hailStatus='unavailable';hailUtterance=null;}};
+      window.speechSynthesis.speak(u);
+    }catch{hailStatus='unavailable';hailUtterance=null;hailKey=key;hailAt=p.time;}
+  }
+
   try{enabled=localStorage.getItem(KEY)!=='off';}catch{}
   const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
   const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
@@ -422,6 +452,7 @@ const r40PoliceAudio=(()=>{
     if(immediate)disconnect(v);
   }
   function stop(hard=false,why='stop'){
+    cancelHail();
     for(const v of channels.values())closeVoice(v,hard);
     channels.clear();lastMix=[];lastWhy=why;
     if(hard&&bus){try{bus.gain.cancelScheduledValues(0);bus.gain.value=0;busMuted=true;}catch{}}
@@ -487,16 +518,17 @@ const r40PoliceAudio=(()=>{
   }
   function tick(p,isPaused=false,external=false,at){
     if(!enabled||muted||isPaused||document.hidden||!p?.go||p.finish||trip?.ended||typeof showingTour!=='undefined'&&showingTour){
-      if(channels.size)stop(true,!enabled?'disabled':trip?.ended?'ended':isPaused?'paused':muted?'muted':'inactive');
+      if(channels.size||hailUtterance)stop(true,!enabled?'disabled':trip?.ended?'ended':isPaused?'paused':muted?'muted':'inactive');
       return;
     }
     let poses=activePoses(p);
     if(!poses.length){
-      if(channels.size)stop(true,'no-active-police');
+      if(channels.size||hailUtterance)stop(true,'no-active-police');
       else {lastMix=[];lastWhy='no-active-police';}
       return;
     }
-    if(!ensure()){if(channels.size)stop(true,'audio-unavailable');return;}
+    if(!ensure()){if(channels.size||hailUtterance)stop(true,'audio-unavailable');return;}
+    hail(p,poses);
     const t=ctx.currentTime;
     // Do not rely on AudioParam.value reflecting previous scheduled events.
     // Reopen the bus explicitly after a stop, including same-context recontact.
@@ -534,7 +566,7 @@ const r40PoliceAudio=(()=>{
   function syncUI(){
     const box=document.getElementById('r40SirenEnabled'),hint=document.getElementById('r40SirenHint');
     if(box)box.checked=enabled;
-    if(hint)hint.textContent=enabled?'警车越近越响；不调低背景音乐。':'仅关闭警笛，音乐和其他游戏声音保留。';
+    if(hint)hint.textContent=enabled?'警车越近越响；系统语音可用时有喊话，不调低背景音乐。':'仅关闭警笛和喊话，音乐和其他游戏声音保留。';
   }
   function setEnabled(v){
     enabled=!!v;
@@ -561,7 +593,7 @@ const r40PoliceAudio=(()=>{
     });
     return {enabled,context:ac?.state||'none',why:lastWhy,voices:channels.size,
       sources,totalTarget:sources.reduce((n,x)=>n+x.targetGain,0),
-      totalActual:sources.reduce((n,x)=>n+x.actualGain,0),busGain:bus?.gain.value??0,busMuted,rms:meter(),bgmVolume:bgmAudio?.volume??null};
+      hailStatus,hailCount,totalActual:sources.reduce((n,x)=>n+x.actualGain,0),busGain:bus?.gain.value??0,busMuted,rms:meter(),bgmVolume:bgmAudio?.volume??null};
   }
   return {tick,stop,setEnabled,getEnabled:()=>enabled,stats};
 })();

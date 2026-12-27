@@ -67,7 +67,7 @@ const hillMeetR24=(()=>{
     const lat=sameRoad?lateral(d,p.s):99;
     const clearance=abs(lat+car.dir*1.45)-(.98+car.mesh.halfW);
     const conflict=sameRoad&&clearance<.23&&forward>-3.8;
-    let wanted=min(4.1,hillSpeed(car.d)*.84);
+    let wanted=min(4.1,legacyHillSpeed(car.d)*.84);
     if(sameRoad&&abs(forward)<26)wanted=min(wanted,mix(1.85,3.55,ease((abs(forward)-7)/18)));
     let limit=Infinity;
     if(conflict&&forward>0&&forward<28){

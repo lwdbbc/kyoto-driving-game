@@ -74,7 +74,7 @@ function lineS(d) {
   return hillS(d) + laneOffset(d)-1.35*bWiden(d)*Math.hypot(1,slope(d));
 }
 function downLineS(d){return centerS(d)+(.7+1.22*bWiden(d))*Math.hypot(1,slope(d));}
-function guideDown(p){let d=-p.x,k=max(3.2,abs(p.v)*.85)/Math.hypot(1,slope(d)),z=d-k,s=hillMeetR24.assistLine(p,z,downLineS(z),-1),delta=angleDiff(Math.atan2(-k,s-p.s),p.a);return {goal:hillSpeed(d),steer:Math.atan(5.94*sin(delta)/max(3,Math.hypot(k,s-p.s)))};}
+function guideDown(p){let d=-p.x,k=max(3.2,abs(p.v)*.85)/Math.hypot(1,slope(d)),z=d-k,s=hillMeetR24.assistLine(p,z,downLineS(z),-1),delta=angleDiff(Math.atan2(-k,s-p.s),p.a);return {goal:hillSpeed(d,-1),steer:Math.atan(5.94*sin(delta)/max(3,Math.hypot(k,s-p.s)))};}
 function roadSpan(d) {
   return roadHalf(d) * Math.hypot(1, slope(d));
 }
@@ -96,12 +96,36 @@ function sectionName(d) {
 }
 // Reserved open highland corridor; preserve parking and heritage sites.
 function r28OpenHill(d){return d>=270&&d<390&&abs(d-330)>25||d>=495&&d<616&&abs(d-550)>22||d>=725&&d<865;}
-function hillSpeed(d) {
+function legacyHillSpeed(d) {
   let bend = abs(angleDiff(bearing(d + 9), bearing(d - 3)));
   let scenic = (d > 390 && d < 489) || (d > 620 && d < 711);
   // Posted 40 is a ceiling, not permission to take blind hill bends at 40.
   if(r28OpenHill(d)){let q=max(bend,abs(angleDiff(bearing(d+16),bearing(d-16))));return min(9.35,9.35-6.2*min(1,q*1.75),d>LOT-28?3.26:9.35);}
   return min(scenic ? 4.29 : 5.03, 5.35 - 2.78 * min(0.89, bend), d > LOT - 28 ? 3.26 : 6);
+}
+// R45 actual lane curvature and braking preview instead of scenic-section speed.
+function r45CurvePace(heading,at,dir,metres,ceiling,comfort=1.25){
+  let target=ceiling;
+  for(const ahead of [0,4,9,16,24,35,48]){
+    const q=at+dir*ahead,span=3;
+    const da=abs(angleDiff(heading(q+span),heading(q-span)));
+    const curvature=da/max(.1,metres(q-span,q+span));
+    const curve=curvature<.001?ceiling:sqrt(comfort/curvature);
+    target=min(target,sqrt(curve*curve+2*.95*max(0,metres(at,q)-4)));
+  }
+  return target;
+}
+const r45HillCache=[new Map(),new Map()];
+function hillSpeed(d,dir=1){
+  const cache=r45HillCache[dir>0?0:1],q=Math.round(d);
+  if(!cache.has(q)){
+    const hd=z=>{const line=dir>0?lineS:downLineS;return Math.atan2(2,line(z+1)-line(z-1));};
+    let pace=r45CurvePace(hd,q,dir,(a,b)=>Math.hypot(b-a,hillS(b)-hillS(a)),40/3.6-.16,1.10);
+    if(q>LOT-38&&dir>0)pace=min(pace,sqrt(2.7**2+2*.95*max(0,LOT-10-q)));
+    if(q>=LOT-10)pace=min(pace,2.7);
+    cache.set(q,pace);
+  }
+  return cache.get(q);
 }
 function guideHill(x, s, a, v) {
   const d = -x,

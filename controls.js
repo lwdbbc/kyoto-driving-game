@@ -20,7 +20,6 @@ const extraActions = {
   G: '停车引导',
   H: '加油',
   T: '返程引导',
-  L: '重看照片',
   J: '旅行日志',
   F: '视线回正',
 };
@@ -134,6 +133,8 @@ function keyLabel(k, p) {
       return p.gear < 0 ? '前进挡' : '倒车挡';
     case 'I':
       return p.engine ? '熄火' : '点火';
+    case 'Y':
+      return '重新启动离场';
     case 'G':
       return p.entry && !p.parked ? '取消引导' : p.parked ? '出场' : '停车引导';
     case 'T':
@@ -193,13 +194,13 @@ function showGuidance(p, nav) {
   if (bar.hidden || paused) openKeys(false);
   let next = el('nextAction');
   const parkingAction = parkingHint?.action;
-  const action = parkingAction==='L'&&tourR18.firstOpen(parkingHint.b) ? 'L' : parkingAction==='G' && (!key||key==='W') ? 'G' : 'PBIHGTLJ'.includes(key) && key ? key : p.gear === 0 ? 'P' : p.hand ? 'B' : 'R';
+  const action = parkingAction==='G' && (!key||key==='W') ? 'G' : 'PBIHGTLJ'.includes(key) && key ? key : p.gear === 0 ? 'P' : p.hand ? 'B' : 'R';
   const waiting =
     p.hand && p.gear === 0 && p.stopTime > 0 && p.stopTime < 3 && nav.icon === 'done' && !key;
   next.disabled = waiting;
   next.dataset.code = action;
   changeText(next.firstElementChild, waiting ? String(Math.ceil(3 - p.stopTime)) : action);
-  changeText(next.lastElementChild, waiting ? '秒停稳' : action==='L'?'下车赏景':keyLabel(action, p));
+  changeText(next.lastElementChild, waiting ? '秒停稳' : keyLabel(action, p));
   changeText(bar.children[0].lastElementChild, p.gear === -1 ? '倒车' : '加速');
   for (let b of bar.children) {
     const k = b.dataset.code;

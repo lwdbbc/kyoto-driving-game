@@ -18,11 +18,12 @@ const tourR18=(()=>{
     if(!p.go||p.finish||trip.ended||trip.mode==='demo'||showingTour||auto||nav.icon==='stop'&&!(p.entry&&!p.leaving))return null;
     const bay=bayAt(p),local=spotBy(p.entry)||bay||inLot(p);
     if(p.leaving)return null;
+    if(bay&&r31Autopilot.canDepart(p))return status('settled','重新启动离场 · '+name(bay), '赏景自愿 · 点击后按引导驶回主路','Y',bay);
     if(local&&local.id!=='gas'){
       const b=local;
       if(b.id==='peak'&&!p.reverseOK)return null; // original reverse parking instructions have priority
       if(tourR17.legal(b,p,trip)){
-        return status('settled',name(b)+' · '+(tourR17.has(b.id)?'已打卡':'停车已结算'),tourR17.has(b.id)?'点此重温 · 松手刹继续驾驶':'点此下车 · 赏景、讲解、打卡','L',b);
+        return status('hold',name(b)+' · '+(tourR17.has(b.id)?'已打卡':'停车已结算'),'赏景自愿 · 燃油不足时请加油','',b);
       }
       if(bay&&p.gear===0&&p.hand&&Math.abs(p.v)<.001){
         const seconds=Math.ceil(Math.max(0,3-p.stopTime));
@@ -34,14 +35,14 @@ const tourR18=(()=>{
         if(!p.hand)return status('setup',name(b)+' · 已挂 P 挡','点此拉手刹 · 停稳 3 秒','B',b);
       }
       if(p.entry&&p.r31ParkWait)return status('entering',name(b)+' · 礼让来车','待安全再转入 · 保持原车道','',b);
-      if(p.entry)return status('entering',name(b)+' · 正在驶入','按住油门 · 随时手动接管','',b);
+      if(p.entry)return status('entering',name(b)+' · 正在驶入',(r31Autopilot.enabled?'自动驶入 · 操作即接管':'按住油门 · 随时手动接管'),'',b);
       return null;
     }
     if(p.gear!==1||p.hand||!p.engine||p.entry||p.v<-.04)return null;
     if(ready&&spot){
       const row=f.trace.stations.find(o=>o.b.id===spot.id);
       const d=row?Math.max(0,row.m-f.m):Math.abs(atU(p,spot));
-      return status('available','点击停车引导 · '+name(spot),metres(d)+' 到车位 · '+rate(spot)+' · 沿引导慢行','G',spot);
+      return status('available','点击停车引导 · '+name(spot),metres(d)+' 到车位 · '+rate(spot)+(r31Autopilot.enabled?' · 自动入位':' · 沿引导慢行'),'G',spot);
     }
     const row=nextStation(f);
     if(!row)return null;

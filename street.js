@@ -440,6 +440,7 @@ for (let side of [-1, 1]) {
   }
   for (let s of [31, 67, 106, 148]) {
     let x = side * 5.4;
+    r45SolidPost(mark,x,.1,-s,.104,"lamp");
     rod(mark, 0x493b35, [x, 0.1, -s], [x, 5.23, -s], 0.104, 0.07);
     box(mark, 0x43342c, x, 5.25, -s, 0.62, 0.12, 0.62);
     box(mark, lit, x, 5.68, -s, 0.48, 0.78, 0.48);
@@ -720,6 +721,7 @@ function vendingMachine(g, x, z, ry, redTheme = false) {
 }
 function busStop(g, x, z, ry, name) {
   let s = group(g, x, 0.16, z, ry);
+  r45SolidPost(s,0,0,0,.20,"sign");
   rod(s, 0xdfe4e2, [0, 0, 0], [0, 2.38, 0], 0.042, 0.042, 8);
   box(s, 0x1a5b88, 0, 0.14, 0, 0.38, 0.28, 0.38);
   disk(s, 0x1a5b88, 0, 2.42, 0, 0.32, 0.05, 18);
@@ -745,7 +747,7 @@ function shop(g, x, z, ry, w, idx, detail) {
     h = rand(5.55, 6.75);
   sceneDetails.facade(g,x,z,ry,w,idx);
   gionPilot.registerShop(g,x,z,ry,w,idx % businesses.length);
-  if(x!==0||z!==0)routeLife.registerShop(x,0,z,ry,w,idx);
+  if(x!==0||z!==0){routeLife.registerShop(x,0,z,ry,w,idx);r45Solid.building(b,0,0,-3.8,w,8.4);}
   box(b, wallMat(wall), 0, (h + 3.38) * 0.5, -4, w, h - 3.38, 8);
   // A new photographed upper story is integrated into the existing facade;
   // roof and original storefront/door remain fully three dimensional.
@@ -1018,8 +1020,10 @@ for (let d of [-1, 1]) {
   for (let s of [-18, 0, 19]) tree(props, d === -1 ? -15.6 : 6.11, -s, rand(7, 9));
   for (let j = 0; j < 7; j++) {
     let x = d * 7.19,
-      s = 158 + j * 25;
+      s = j===3?247:158+j*25;
+    const nextS=j===2?247:158+(j+1)*25,wireSpan=nextS-s;
     if(d<0&&s>257&&s<310)continue;
+    r45SolidPost(props,x,.14,-s,.151,"utility");
     rod(props, 0x797975, [x, 0.14, -s], [x, 9, -s], 0.151, 0.094);
     for (let y of [7, 8.23]) box(props, 0x534d43, x, y, -s, 2.38, 0.11, 0.13);
     if(context)streetAtmosR15.decoratePole(props,x,s,j,d);
@@ -1039,14 +1043,14 @@ for (let d of [-1, 1]) {
         0,
       );
     }
-    for (let k of [-0.87, 0.72, 1.05])
+    if(j<6&&!(d<0&&nextS>257&&nextS<310))for (let k of [-0.87, 0.72, 1.05])
       path(
         props,
         0x373836,
         [
           [x + k, 8.35, -s],
-          [x + k, 7.64, -s - 12.5],
-          [x + k, 8.35, -s - 25],
+          [x + k, 8.64-Math.min(1.22,wireSpan*.037), -s-wireSpan*.5],
+          [x + k, 8.35, -nextS],
         ],
         0.019,
         8,
@@ -1073,6 +1077,7 @@ japanPostbox(props, -18.5, -225.6, PI / 2);
 // 祇园与四条商店街路侧和风木格立式行灯（带暖色辉光晕，黄昏/暮蓝/烟雨氛围更浓郁）
 function streetAndon(g, x, z) {
   let a = group(g, x, 0.16, z);
+  r45SolidPost(a,0,0,0,.21,"lamp");
   box(a, 0x3b2c22, 0, 0.24, 0, 0.42, 0.48, 0.42);
   box(a, lit, 0, 0.84, 0, 0.34, 0.68, 0.34);
   for (let cx of [-0.17, 0.17])
@@ -1093,6 +1098,7 @@ for (let x of [-24, -44, -96, -118]) {
 // 祇园与四条商店街路侧弧形现代京都大道灯（优雅探向车道，黄昏/暮蓝/烟雨暖光纵深拉满）
 function avenueLamp(g, x, z, dirX) {
   let l = group(g, x, 0.16, z);
+  r45SolidPost(l,0,0,0,.095,"lamp");
   rod(l, 0x3b4042, [0, 0, 0], [0, 6.25, 0], 0.095, 0.068, 8);
   path(
     l,
@@ -1140,16 +1146,18 @@ bake(props);
 const boards = group();
 function board(x, z, ry, txt) {
   let b = group(boards, x, 0, z, ry);
-  rod(b, 0x555658, [0, 0.15, 0], [0, 3.7, 0], 0.071);
+  r45SolidPost(b,0,0,0,.071,"sign");
+  rod(b, 0x555658, [0,-.30,0], [0, 3.7, 0], 0.071);
   box(b, 0xe5e8df, 0, 3.3, 0, 2.77, 1.04, 0.1);
   plane(b, label(txt, '#215580', '#f2f3e7', 448, 160, 54, 'sans-serif'), 0, 3.3, 0.059, 2.68, 0.96);
 }
-board(-5.75, -28, 0.19, '四条　大橋');
-board(-5.64, -203, 0.13, '← 東山　↑ 清水寺');
-board(-89, -226, PI / 2, '東 山　↑');
+board(-6.25, -28, 0.19, '四条　大橋');
+board(-6.20, -203, 0.13, '← 東山　↑ 清水寺');
+board(-89, -225.6, PI / 2, '東 山　↑');
 // 四条路口前方高架悬臂式日本蓝色指路龙门牌（不阻挡行车视线，一眼正宗日本街景）
 {
   const g = group(boards, -5.85, 0, -196, 0);
+  r45SolidPost(g,0,.15,0,.14,"sign");
   rod(g, 0x676b6c, [0, 0.15, 0], [0, 5.85, 0], 0.14, 0.11, 10);
   rod(g, 0x676b6c, [0, 5.55, 0], [4.6, 5.55, 0], 0.085, 0.07, 8);
   rod(g, 0x676b6c, [0, 4.75, 0], [2.4, 5.55, 0], 0.055, 0.055, 6);
@@ -1261,6 +1269,7 @@ function roadClosedGate(x, z, ry, spanW = 4.2, withOverhead = false) {
 }
 function roadsideUTurnSign(x, z, ry) {
   const g = group(boards, x, 0.16, z, ry);
+  r45SolidPost(g,0,0,0,.06,"sign");
   rod(g, 0x54585c, [0, 0, 0], [0, 3.35, 0], 0.06, 0.06, 8);
   box(g, 0xf2f0e8, 0, 2.95, 0, 1.65, 0.78, 0.08);
   plane(g, deadEndMat, 0, 2.95, 0.05, 1.58, 0.72);
@@ -1269,7 +1278,7 @@ function roadsideUTurnSign(x, z, ry) {
 }
 // 1) 东岸街口北向正式开放，旧横栏和断头提示移除。
 // R27C: north is an open, legal second route to Kiyomizu.
-board(-5.8, -247, 0, '↑ 三年坂・清水寺');
+board(-6.25, -247, 0, '↑ 三年坂・清水寺');
 // 2) 东岸街口误右转向东（x=+45 断头）：x=+15 入口预告掉头牌 + x=+49.2 全宽双车道实体路障（避开 x=46 东行车流折返点不穿模）
 roadsideUTurnSign(14.5, -226.4, -PI / 2 + 0.15);
 roadClosedGate(49.2, -232, -PI / 2, 8.6, false);

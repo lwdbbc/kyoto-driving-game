@@ -239,6 +239,7 @@ function navParking(p, b, make) {
     const photos =
       (typeof localSet === 'function' && localSet(b.id).length) ||
       (typeof albums !== 'undefined' && albums[b.id]?.length);
+    if(r31Autopilot.canDepart(p))return show('已停稳 · 自由停留','可选择重新启动离场，或下车赏景','','done');
     if (!p.engine) return show('发动机已关闭', '按 I 启动发动机', 'I');
     if (p.hand)
       return show(

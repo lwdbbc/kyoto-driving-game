@@ -8,13 +8,13 @@ for (let s = 262; s < 266.7; s += 0.4) wp(-934, s, 2.54);
 for (let a = 0; a < PI / 2; a += 0.0625) wp(-928 - 6 * cos(a), 266.7 + 6 * sin(a), 2.54);
 for (let d = 928; d >= 714; d -= 0.5) {
   let s = d >= 168 ? hillS(d) + 0.7 : centerS(d) + 0.7 + 1.3 * (1 - ease((d - 130) / 38));
-  wp(-d, s, d > 905 ? 2.58 : d > 130 ? min(4.89, hillSpeed(d)) : d > 38 ? 7 : 3.72);
+  wp(-d, s, d > 905 ? 2.58 : d > 130 ? min(4.89, legacyHillSpeed(d)) : d > 38 ? 7 : 3.72);
 }
 const homeOldRoute=homeRoute.slice();
 function oldWp(x,s,limit){homeOldRoute.push([x,s,limit]);}
 for(let d=713.5;d>=130;d-=.5){
  let lane=mix(hillS(d)+.7,downLineS(d),ease((714-d)/14));
- oldWp(-d,lane,min(4.89,hillSpeed(d)));
+ oldWp(-d,lane,min(4.89,legacyHillSpeed(d)));
 }
 for(let d=129.5;d>=8.65;d-=.5){
  let s=mix(downLineS(130),234.15,ease((130-d)/22));
@@ -60,6 +60,29 @@ function activateHome(p) {
   p.guided = false;
   flash('返程引导 · 按住 W，经'+(p.r29HomeRoute==='old'?'八幡与原路':'二年坂、三年坂')+'返回起点');
 }
+// R45 return speed profile: static curvature and braking envelope.
+const r45ReturnPaces=new WeakMap();
+function r45ReturnPace(route,top){
+ let packed=r45ReturnPaces.get(route);
+ if(!packed){
+  const n=route.length,m=new Float32Array(n),v=new Float32Array(n),ceiling=40/3.6-.16;
+  for(let i=1;i<n;i++)m[i]=m[i-1]+Math.hypot(route[i][0]-route[i-1][0],route[i][1]-route[i-1][1]);
+  for(let i=0;i<n;i++){
+   let a=i,b=i;while(a>0&&m[i]-m[a]<3)a--;while(b<n-1&&m[b]-m[i]<3)b++;
+   const h0=Math.atan2(route[a][0]-route[i][0],route[i][1]-route[a][1]),h1=Math.atan2(route[i][0]-route[b][0],route[b][1]-route[i][1]);
+   const k=a===i||b===i?0:abs(angleDiff(h1,h0))/max(.1,(m[b]-m[a])*.5);
+   const [x,s,legacy]=route[i],d=-x;
+   let g=min(ceiling,k<.001?ceiling:sqrt(1.05/k));
+   if(d>905||s<34&&abs(x)<15)g=min(g,legacy);
+   if(abs(x+700)<20&&s<291&&s>249)g=min(g,4.5);
+   if(abs(x)<13&&s>=218&&s<=250)g=min(g,3.2);
+   v[i]=g;
+  }
+  for(let i=n-2;i>=0;i--)v[i]=min(v[i],sqrt(v[i+1]**2+2*.85*max(0,m[i+1]-m[i])));
+  packed=v;r45ReturnPaces.set(route,packed);
+ }
+ return packed[top];
+}
 function homeDrive(p, c, manual, full = false) {
   if (manual || p.gear < 0) {
     p.home = false;
@@ -85,6 +108,7 @@ function homeDrive(p, c, manual, full = false) {
     look += Math.hypot(a[0] - b[0], a[1] - b[1]);
   }
   let [x, s, goal] = route[next];
+  goal=r45ReturnPace(route,top);
   if(-x>(p.r29HomeRoute==='old'?145:714)&&-x<906)s=hillMeetR24.assistLine(p,-x,s,-1);
   goal=loopR26.capFor(p,goal);
   const yielding=r29Tour.yieldGap(p);if(yielding)goal=min(goal,sqrt(3.2*yielding.gap),yielding.gap*.8);

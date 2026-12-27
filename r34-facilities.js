@@ -67,6 +67,7 @@ const r34Facilities=(()=>{
   markFoot(b,'P-wayfinding',dx-.35,dx+.35,s-.35,s+.35);
   const o=at(g,b,dx,s,ry);
   box(o,stone,0,.12,0,.47,.24,.47);
+  r45SolidPost(o,0,0,0,.235,"sign");
   rod(o,timber,[0,.24,0],[0,3.12,0],.095,.085,8);
   box(o,inkDark,0,2.55,0,2.65,.95,.12);
   const m=plaque(b.id+'p','P　駐車場','#285c67','#fff6d9',b.name+'　¥'+b.rate+'/回');
@@ -78,6 +79,7 @@ const r34Facilities=(()=>{
   plane(o,dir,0,1.92,.055,2.11,.31);plane(o,dir,0,1.92,-.055,2.11,.31,PI);
  }
  function lantern(g,x,y,z,shape='wood'){
+  r45SolidPost(g,x,y,z,shape==='stone'?.25:.15,'lamp');
   if(shape==='stone'){
    box(g,0x888477,x,y+.17,z,.52,.34,.52);
    box(g,0x9a9585,x,y+.57,z,.18,.68,.18);

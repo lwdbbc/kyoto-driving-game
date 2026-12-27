@@ -272,6 +272,7 @@ const r37BShops=(()=>{
   for(let i=k;i<k+2;i++){
    const b=specs[i];if(!safe(b)){stats.rejected.push(b.id);continue;}
    pavement(g,b);const p=group(g,b.x,gradeY(-b.x)+.12,-b.s,b.a),q=group(d,b.x,gradeY(-b.x)+.12,-b.s,b.a);
+   r45Solid.building(p,0,0,-b.d*.5+.18,b.w,b.d+.36);
    shell(p,b,i);prop(q,b,i);count++;stats.built++;stats.types.push({id:b.id,name:b.name,kind:b.kind,roof:b.roof,width:b.w,height:b.h});
   }
   if(!count){root.remove(g);root.remove(d);return;}

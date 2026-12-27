@@ -484,6 +484,7 @@ window.KyotoControls = {
         'KeyB',
         'KeyI',
         'KeyG',
+        'KeyY',
         'KeyT',
         'KeyH',
         'KeyR',

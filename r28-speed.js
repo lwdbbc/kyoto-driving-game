@@ -2,17 +2,19 @@
 // R28 ordinary touring limits, separate from physical corner/traffic speeds.
 // The open-road reserve is not another active racing mode.
 const r28Speed=(()=>{
- let signMats=new Map(),stoneMats=new Map();
+ let signMats=new Map(),stoneMats=new Map();const signAudit=[];
  function signMaterial(k){if(!signMats.has(k))signMats.set(k,ink(canvas(256,256,(a,w,h)=>{
   a.clearRect(0,0,w,h);a.fillStyle='#f4f0df';a.beginPath();a.arc(128,128,122,0,PI*2);a.fill();
   a.strokeStyle='#bd352d';a.lineWidth=25;a.beginPath();a.arc(128,128,108,0,PI*2);a.stroke();
   a.fillStyle='#223c62';a.textAlign='center';a.textBaseline='middle';a.font='bold 107px sans-serif';a.fillText(String(k),128,133);
  }),true,{transparent:true,depthWrite:false}));return signMats.get(k);}
- function sign(g,x,s,a,k,y=gradeY(-x)){
+ function sign(g,x,s,a,k,y=gradeY(-x)-.025){
   const pole=group(g,x,y,-s,a);
-  rod(pole,0x9d9d92,[0,.01,0],[0,2.75,0],.055);
+  r45SolidPost(pole,0,.01,0,.055,"sign");
+  rod(pole,0x9d9d92,[0,-.24,0],[0,2.75,0],.055);
   disk(pole,0x92978d,0,2.52,0,.49,.065,28);
   plane(pole,signMaterial(k),0,2.52,.085,1.0,1.0);
+  signAudit.push({x,s,y,a,k,warning:false,w:1});
   return pole;
  }
  function stone(type){if(!stoneMats.has(type)){
@@ -79,8 +81,8 @@ const r28Speed=(()=>{
   return c;
  }
  let warningMat=null;
- function warning(g,x,s,a,k=20,y=gradeY(-x)){
-  const pole=sign(g,x,s,a,k,y);
+ function warning(g,x,s,a,k=20,y=gradeY(-x)-.025){
+  const pole=sign(g,x,s,a,k,y);Object.assign(signAudit.at(-1),{warning:true,w:1.44});
   if(!warningMat)warningMat=ink(canvas(256,96,(ctx,w,h)=>{
    ctx.fillStyle='#fff8e7';ctx.fillRect(0,0,w,h);
    ctx.lineWidth=9;ctx.strokeStyle='#685d46';ctx.strokeRect(4,4,w-8,h-8);
@@ -98,11 +100,11 @@ const r28Speed=(()=>{
     const g=group();sign(g,x,s,a,40,x<-129?gradeY(-x):0);mainSigns.push({g,x,s});
    }
    for(let d of [180,275,385,503,617,747,854])for(let dir of [1,-1]){
-    let a=bearing(d)+(dir<0?PI:0),side=dir>0?-1:1,s=centerS(d)+side*(roadSpan(d)+1.4);
+    let a=bearing(d)+(dir<0?PI:0),side=dir>0?-1:1,s=centerS(d)+side*(roadSpan(d)+.76*Math.hypot(1,slope(d)));
     const g=group();sign(g,-d,s,a,40);mainSigns.push({g,x:-d,s});
    }
   }
   for(const q of mainSigns)q.g.visible=Math.hypot(p.x-q.x,p.s-q.s)<105&&!loopR26.branch(p);
  }
- return {sign,warning,noticeM,approachCurve,assistedMode,stone,cap,govern,update};
+ return {signPositions:()=>signAudit,sign,warning,noticeM,approachCurve,assistedMode,stone,cap,govern,update};
 })();

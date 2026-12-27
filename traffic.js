@@ -8,6 +8,7 @@ const hardware = group();
 for (let i = 0; i < 4; i++) {
   let node = group(scene, 0, 0, -232, (i * PI) / 2),
     g = group(node);
+  r45SolidPost(g,-6.19,.1,-6.2,.124,"signal");
   rod(g, 0x666762, [-6.19, 0.1, -6.2], [-6.19, 6.19, -6.2], 0.124, 0.086);
   rod(g, 0x656963, [-6.19, 5.9, -6.2], [-1.01, 5.9, -6.2], 0.063);
   rod(g, 0x656963, [-6.19, 5.08, -6.2], [-3.31, 5.9, -6.2], 0.046);
@@ -22,6 +23,7 @@ for (let i = 0; i < 4; i++) {
 }
 for (let d of [-1, 1]) {
   let g = group(hardware, d * 5.68, 0, -222.18, -d * 0.87);
+  r45SolidPost(g,0,.12,0,.073,"signal");
   rod(g, 0x676965, [0, 0.12, 0], [0, 3.88, 0], 0.073);
   box(g, 0x313739, 0, 2.83, 0.04, 0.46, 1.04, 0.25);
   for (let k of [-1, 1]) {
@@ -798,6 +800,8 @@ function setTraffic(elapsed, clock) {
       if(m.limbs?.length){const arm=m.limbs[i%2];arm.shoulder.rotation.x+=.19*talk;arm.elbow.rotation.x+=.34*talk;}
       m.upper.rotation.z=.028*sin(elapsed*.9+i);
     }
+    const loc=m.root.position,clear=r45Solid.safeWalker(loc.x,loc.y,loc.z,pItem.x0,-pItem.s0);
+    if(clear){loc.x=clear.x;loc.z=clear.z;}else m.root.visible=false;
   });
   for (let bs of bridgeStrollers) {
     const phase = elapsed * 0.042 * bs.dir + bs.s0 * 0.05;
@@ -813,7 +817,9 @@ function setTraffic(elapsed, clock) {
     bs.m.root.visible = Math.abs(sNow - state.s) < 95 && Math.abs(xNow - state.x) < 42;
     if (!bs.m.root.visible) continue;
     bs.walkPhase += (abs(ds) * tau) / 0.68;
-    bs.m.root.position.set(xNow, 0.162, -sNow);
+    const clear=r45Solid.safeWalker(xNow,.162,-sNow,bs.x,-bs.s0);
+    if(!clear){bs.m.root.visible=false;continue;}
+    bs.m.root.position.set(clear.x,.162,clear.z);
     const velSign = cos(phase) * bs.dir;
     bs.m.root.rotation.y = out.pushed
       ? Math.atan2(-(state.x - xNow), state.s - sNow)

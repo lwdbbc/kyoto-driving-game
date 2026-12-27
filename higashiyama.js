@@ -217,6 +217,7 @@ const lanternWood = 0x734732,
   redBeam = 0x9c3821,
   inkTile = typeof tileMat !== 'undefined' ? tileMat : 0x393b3c;
 function lamp(g, x, y, z, h = 1.52, wooden = false) {
+  r45SolidPost(g,x,y,z,.16,"lamp");
   let col = wooden ? lanternWood : 0x8e8a7d;
   box(g, col, x, y + h * 0.13, z, 0.25, 0.26 * h, 0.25);
   box(g, col, x, y + h * 0.39, z, 0.143, 0.54 * h, 0.143);
@@ -271,6 +272,7 @@ function roofG(g, x, y, z, w, d, h = 1.15) {
 }
 function gateGarden(kind) {
   let g = group();
+  g.userData.r45Prototype=true;g.userData.r45TreeX=kind===1?2.93:-3.48;
   box(g, 0x928b76, 0, -0.53, -4.98, 11.7, 1.1, 10.7);
   floor(g, gravel, 0, 0.061, -4.91, 11.8, 10.73);
   for (let s of [-1, 1]) {
@@ -366,6 +368,7 @@ function gardenSide(g, proto, d, sign, extra = 1.37) {
   obj.rotation.y = -Math.atan(slope(d)) + (sign < 0 ? PI : 0);
   obj.position.set(-d, gradeY(d) + 0.07, -centerS(d) - sign * width);
   g.add(obj);
+  if(obj.userData.r45Prototype)r45SolidPost(obj,obj.userData.r45TreeX,.06,-4.38,6.25*.046,"tree");
   return obj;
 }
 function strip(g, col, d0, d1, start, end, steps = 10) {
@@ -376,6 +379,7 @@ function strip(g, col, d0, d1, start, end, steps = 10) {
   });
 }
 function roadside(g, d0, d1, sign, style) {
+  d1=min(d1,LOT-1.1);if(d1<=d0)return;
   // R26 physical junction: remove right-side walls, shop shells, vegetation.
   if(d0>=680&&d0<725)return;
   if(sign>0&&loopR26.nearby(-(d0+d1)/2,centerS((d0+d1)/2)+8,10))return;
@@ -469,6 +473,7 @@ function roadside(g, d0, d1, sign, style) {
   } else if (style === 'house') {
     const id=(Math.floor(d / 10) + (sign === 1 ? 2 : 5)) % 6;
     const building=gardenSide(g, houses[id], d, sign, 1.51);
+    r45Solid.building(building,0,0,-3.8,9.75,8.4);
     routeLife.registerShop(building.position.x,building.position.y,building.position.z,building.rotation.y,9.75,id,true);
   } else {
     gardenStops.push([d, sign]);
@@ -544,8 +549,8 @@ const terrace = hillPart(group(scene, -LOT, gradeY(LOT), -LOT_S), LOT + 9, 174);
 const lotTrim = group(terrace),
   targetPaint = unlit(0xffd274),
   lotLines = 0xfffae8;
-floor(lotTrim, stretch(asphaltCanvas, 32, 26, 5), -16, 0, 1.75, 32, 26);
-box(lotTrim, gardenStone, -16, -2.75, 1.75, 32, 5.49, 26);
+floor(lotTrim, stretch(asphaltCanvas, 33, 26, 5), -15.5, 0, 1.75, 33, 26);
+box(lotTrim, gardenStone, -15.5, -2.75, 1.75, 33, 5.49, 26);
 for (let i = 0; i < 7; i++) {
   let u = 3.2 + 3.6 * i;
 
@@ -603,6 +608,7 @@ for (let [u, v] of [
   [24.74, 1.92],
 ]) {
   let b = group(lotTrim, -u, 0, -v, u > 21 ? PI / 2 : PI);
+  r45SolidPost(b,0,0,0,.059,"sign");
   rod(b, wood, [0, 0, 0], [0, 1.67, 0], 0.059);
   plane(
     b,
@@ -788,7 +794,8 @@ toriiGate(164, 1);
 toriiGate(612, 1);
 // 日本山道经典橙罩弯道凸面镜（カーブミラー），立于弯道外侧路肩不侵占车道
 function curveMirror(d, sign) {
-  const g = group(scene, -d, gradeY(d) + 0.08, -centerS(d) - sign * (roadSpan(d) + 0.95), bearing(d) + (sign > 0 ? 0.55 : PI - 0.55));
+  const g = group(scene, -d, gradeY(d) - 0.025, -centerS(d) - sign * (roadSpan(d) + .76*Math.hypot(1,slope(d))), bearing(d) + (sign > 0 ? 0.55 : PI - 0.55));
+  r45SolidPost(g,0,0,0,.055,"sign");
   rod(g, 0xe8a428, [0, 0, 0], [0, 3.1, 0], 0.055, 0.05, 8);
   rod(g, 0x26282a, [0, 0.55, 0], [0, 0.95, 0], 0.058, 0.058, 8);
   rod(g, 0x26282a, [0, 1.35, 0], [0, 1.75, 0], 0.058, 0.058, 8);
@@ -802,7 +809,7 @@ function curveMirror(d, sign) {
 }
 for (let [d, sgn] of [
   [205, 1],
-  [345, -1],
+  [358, -1],
   [485, 1],
   [645, 1],
   [785, -1],
@@ -811,15 +818,16 @@ for (let [d, sgn] of [
 }
 const hillSigns = group();
 for (let [d, msg] of [
-  [146, '東 山'],
-  [327, '石 畳'],
-  [478, '竹の径'],
-  [628, '山 門'],
+  [175, '東 山'],
+  [303, '石 畳'],
+  [499, '竹の径'],
+  [610, '山 門'],
   [811, '展望台'],
   [879, 'P　駐車場'],
 ]) {
-  let stem = group(hillSigns, -d, gradeY(d), -centerS(d) + roadSpan(d) + 0.747, bearing(d) - 0.28);
-  rod(stem, wood, [0, 0.05, 0], [0, 2.72, 0], 0.082);
+  let stem = group(hillSigns, -d, gradeY(d)-.025, -centerS(d) + roadSpan(d) + .79*Math.hypot(1,slope(d)), bearing(d));
+  r45SolidPost(stem,0,0,0,.082,"sign");
+  rod(stem, wood, [0, 0, 0], [0, 2.72, 0], 0.082);
   box(stem, 0x463525, 0, 2.4, 0, 1.37, 0.628, 0.14);
   plane(stem, label(msg, '#514233', '#f5ebc9', 384, 150, 72), 0, 2.4, 0.076, 1.29, 0.564);
 }

@@ -627,7 +627,7 @@ function pushOutOfCar(px, ps, car, halfW = 1.48, halfL = 3.08) {
     pushed: true,
   };
 }
-function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0) {
+function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true) {
   const { person, d, delay, z } = w;
   const baseS = -z;
   const reset = w.lastT === undefined || elapsed < w.lastT;
@@ -640,7 +640,7 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0) {
   // Green opens at 6s; start only in the first four seconds, then
   // keep walking to the far curb even if the pedestrian lamp turns red.
   // A blocked walker must never reverse in mid-road at the next cycle.
-  if(!w.crossing&&clock>=0&&t>=6+delay&&t<10.15&&w.lastCrossCycle!==cycle
+  if(allowStart&&!w.crossing&&clock>=0&&t>=6+delay&&t<10.15&&w.lastCrossCycle!==cycle
       &&abs(w.wx-w.side*5.82)<.18&&abs(w.ws-baseS)<.24){
     w.crossing=true;w.lastCrossCycle=cycle;
   }
@@ -658,6 +658,7 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0) {
   if(typeof state!=='undefined'&&!state.passPending)blockers.push({x:2.15,s:passingS(state),a:PI,v:state.passSpeed??8.62});
   if (typeof impoundScene !== 'undefined' && impoundScene.active && impoundCar?.root?.visible)
     blockers.push(impoundScene);
+  const support=window.r40SupportPolicePose?.();if(support)blockers.push(support);
   for (let car of blockers) {
     const loc = carLocalOffset(w.wx, w.ws, car);
     const carNearCross = abs(car.s - w.ws) < 3.7 && abs(car.x) < 5.5;
@@ -732,20 +733,33 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0) {
     if (person.head) person.head.rotation.y = 0.34 * sin(elapsed * 0.65 + delay);
   }
 }
-const signalState = { phase: 0, walk: false, time: 0, cycle: 0 };
+const signalState = { phase: 0, crossPhase:2, walk: false, time: 0, cycle: 0, priority:false };
+// This is a game-only intersection scheduler. Emergency vehicles are
+// independent of the ordinary red light; actual scene occupancy still matters.
+function r57PriorityUnits(){return typeof r35Enforcement==='undefined'?[]:r35Enforcement.priorityUnits();}
+function r57APriority(){
+ return r57PriorityUnits().some(q=>{
+  const dx=-q.x,ds=232-q.s,dist=Math.hypot(dx,ds);
+  if(dist<14)return true;
+  return dist<34&&abs(q.v)>.35&&ds*cos(q.a)-dx*sin(q.a)>0;
+ });
+}
 function crossingBusy(){return walkers.some(w=>w.crossing&&abs(w.wx)<5.35);}
 function setTraffic(elapsed, clock) {
   let t = clock < 0 ? 0 : clock % 42,
     cycle = max(0, Math.floor(clock / 42)),
     phase = clock < 0 || t >= 22 ? 0 : t < 3 ? 1 : 2;
-  let walk = phase === 2 && t >= 6 && t < 18.1;
+  const priority=r57APriority();
+  let crossPhase=t>=4&&t<18?0:t>=18&&t<20?1:2;
+  if(priority){phase=2;crossPhase=2;}
+  let walk = !priority&&phase === 2 && t >= 6 && t < 18.1;
   for (let item of lights) {
-    let a = item.other ? (t >= 4 && t < 18 ? 0 : t >= 18 && t < 20 ? 1 : 2) : phase;
+    let a = item.other ? crossPhase : phase;
     item.lamp.material = item.aspect === a ? bulbs[a] : dim;
   }
   for (let item of walkingLamps)
     item.m.color.set(item.walk === walk ? (walk ? 0x37f09c : 0xff4b38) : 0x24302e);
-  for (let w of walkers) updateCrosswalkWalker(w, elapsed, t, cycle, clock);
+  for (let w of walkers) updateCrosswalkWalker(w, elapsed, t, cycle, clock, !priority);
   for (let m of bikes) m(elapsed);
   updateAlleyBikeR23(elapsed);
   idlePeople.forEach((pItem, i) => {
@@ -843,7 +857,7 @@ function setTraffic(elapsed, clock) {
     rb.m.root.rotation.y = -PI / 2 + PI * ease((0.16 - velSign) / 0.32);
     rb.m.walk(rb.walkPhase, sat(speed / 0.85, 0, 1));
   }
-  Object.assign(signalState, { phase, walk, time: t, cycle });
+  Object.assign(signalState, { phase, crossPhase, walk, time: t, cycle, priority });
 }
 
 // 多元京都车流：京都市营巴士、京都出租车、轻型小货车（均接入动态环境反射、车灯辉光与真实滚动车轮，守车道看信号灯不穿模）
@@ -1121,6 +1135,7 @@ function bridgeFlowPlan(p,s,halfL,speed,desired,kind){
       plan.follow(-c.s,c.mesh.halfL,c.v);
   if((p.unit??106)>-31)plan.follow(-(p.unit??106),2.47,p.unitSpeed??8.27);
   if(abs(p.x-2.15)<2.45)plan.follow(-p.s,2.45,max(0,-(p.v||0)*cos(p.a||0)));
+  for(const u of r57PriorityUnits())if(abs(u.x-2.15)<2.45)plan.follow(-u.s,2.45,max(0,-u.v*cos(u.a)));
   if(signalState.phase!==0)plan.stopAt(-(kind==='bus'?245.5:249));
   // A vehicle already inside the junction must yield at the zebra too.
   if(crossingBusy()&&s>228.5+halfL)plan.stopAt(-(228.5+halfL));
@@ -1132,6 +1147,7 @@ function trafficSpawnClear(p,lane,axis,halfL,kind){
   // their field of travel). A queued spawn retries at the physical portal.
   if(Math.hypot(x-p.x,s-p.s)<48)return false;
   const clear=(pos,l)=>abs(pos-axis)>halfL+l+8;
+  if(r57PriorityUnits().some(u=>Math.hypot(u.x-x,u.s-s)<halfL+12))return false;
   for(const c of extraTraffic)if(c.kind!==kind&&c.lane===lane&&!c.pending){
     if(!clear(lane==='bridge'?-c.s:c.x,c.mesh.halfL))return false;
   }
@@ -1210,7 +1226,8 @@ function updateExtraTraffic(p,dt){
       const plan=flowPlan(c.x,c.mesh.halfL,c.v,desired);
       for(const o of extraTraffic)if(o!==c&&o.lane==='cross'&&!o.pending)plan.follow(o.x,o.mesh.halfL,o.v);
       if(abs(p.s-c.s)<2.45)plan.follow(p.x,2.45,max(0,-(p.v||0)*sin(p.a||0)));
-      const crossGreen=signalState.time>=4&&signalState.time<18;
+      for(const u of r57PriorityUnits())if(abs(u.s-c.s)<2.45)plan.follow(u.x,2.45,max(0,-u.v*sin(u.a)));
+      const crossGreen=signalState.crossPhase===0;
       if(!crossGreen)plan.stopAt(-13.75-c.mesh.halfL);
       if(typeof trafficR14!=='undefined'&&c.kind==='taxi'&&!c.serviceDone&&c.x>-111&&c.x<-98.0){
         c.stopPhase='approach';c.signalSide=1;c.s=toward(c.s,235.34,dt*.35);plan.stopAt(-98.15);

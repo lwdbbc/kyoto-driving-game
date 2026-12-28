@@ -115,7 +115,7 @@ function homeDrive(p, c, manual, full = false) {
   if (next === route.length - 1) goal = min(2.3, max(0, p.s - 13) * 1.15);
   let time = signalState.time;
   if (!p.r26Complete && !p.r26Active && p.x > -34 && p.x < -15.25 && !p.commitCross && p.s<245) {
-    if (time >= 4 && time <= 13.8 && p.x > -20) p.commitCross = true;
+    if (signalState.crossPhase===0 && time <= 13.8 && p.x > -20) p.commitCross = true;
     if (!p.commitCross) {
       let gap = -p.x - 18.27;
       goal = min(goal, sqrt(max(0, gap) * 2.45), max(0, gap) * 1.4);

@@ -238,6 +238,10 @@ function driveAI(dt) {
   let ahead = -(p.x - ai.x) * sin(ai.a) + (p.s - ai.s) * cos(ai.a),
     lat = (p.x - ai.x) * cos(ai.a) + (p.s - ai.s) * sin(ai.a);
   if (ahead > 0 && abs(lat) < 2.15 && ahead < 31) gap = min(gap, ahead - 6.9);
+  for(const u of r57PriorityUnits()){
+    const dx=u.x-ai.x,ds=u.s-ai.s,f=ds*cos(ai.a)-dx*sin(ai.a),l=dx*cos(ai.a)+ds*sin(ai.a);
+    if(f>0&&f<31&&abs(l)<2.15)gap=min(gap,f-6.9);
+  }
   let target = min(
     ai.d < 179 ? max(0, (p.s + 24 - ai.d) * 0.97) : Infinity,
     ai.d < 204 ? 9.2 : 7.8,
@@ -405,7 +409,7 @@ function checkBlocked(p,prev,dt){
  // button. Actual physical contact can still have a clear backward path.
  const waiting=(!p.contact&&(loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p)||lawfulParkingYield(p)))||
    (!p.contact&&abs(p.x)<6&&p.s>163&&p.s<219&&signalState.phase!==0)||
-   (!p.contact&&p.x>-40&&p.x<-14&&p.s>227&&p.s<237&&(signalState.time<4||signalState.time>=18));
+   (!p.contact&&p.x>-40&&p.x<-14&&p.s>227&&p.s<237&&signalState.crossPhase!==0);
  const invalid=!roadFits(p),blocked=p.contact||invalid;
  const stuck=asking&&!waiting&&blocked&&moved<dt*.20;
  if(!stuck)p.blockTime=0;

@@ -84,7 +84,7 @@ const hillMeetR24=(()=>{
     // Prevent the moving NPC from driving into a stationary car. Check
     // the proposed position in its own local coordinate frame.
     const loc=carLocalOffset(p.x,p.s,q);
-    if(sameRoad&&abs(loc.fwd)<4.65&&abs(loc.lat)<1.94){
+    if(sameRoad&&abs(loc.fwd)<4.65&&abs(loc.lat)<1.94||r57PriorityUnits().some(u=>carContactDepth(q,u)>-.08)){
       v=0;
     }else{
       car.d=nextD;Object.assign(car,q);

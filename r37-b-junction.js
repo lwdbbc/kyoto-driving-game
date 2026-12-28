@@ -66,8 +66,7 @@ const r37BJunction=(()=>{
   const l=layouts[a.dir],pole=place(...l.pole,a.a,false),board=place(...l.board,a.a,true);
   if(!pole){stats.buildFailures.push('signal '+a.dir);return false;}
   // Each signal has a protected foundation outside the road and a high
-  // mast arm. The three existing dynamic material slots still drive both
-  // the overhead and lower head; no fifth timer/phase.
+  // mast arm. Exactly one vehicle head per approach, controlled by B.
   island(parent,pole,.70);
   const n=group(parent,pole.x,gradeY(-pole.x)+.18,-pole.s,a.a),arm=l.arm+pole.shift;
   r45SolidPost(n,0,0,0,.11,"signal");
@@ -76,18 +75,17 @@ const r37BJunction=(()=>{
   rod(n,0x68777c,[0,4.76,0],[1.05,4.65,0],.045);
   const steel=0x242e32;
   box(n,steel,arm,4.61,0,1.94,.69,.30);
-  box(n,steel,0,2.58,.03,.62,1.40,.30);
   const list=[];
   for(let i=0;i<3;i++){
-    const m=unlit(0x29332e),x=arm-.60+i*.60,y=3.02-i*.44;
-    disk(n,m,x,4.61,.18,.226,.04,14);disk(n,m,0,y,.22,.183,.04,12);
-    box(n,steel,x,4.89,.27,.47,.09,.33);box(n,steel,0,y+.20,.28,.40,.07,.26);
+    const m=unlit(0x29332e),x=arm-.60+i*.60;
+    disk(n,m,x,4.61,.18,.226,.04,14);
+    box(n,steel,x,4.89,.27,.47,.09,.33);
     list.push(m);
   }
   bake(n);
   lamps.push({dir:a.dir,list});
   stats.footprints.push({type:'pole',dir:a.dir,x:pole.x,s:pole.s,r:.70});
-  const main=world(pole.x,pole.s,a.a,arm,0);stats.heads.push({dir:a.dir,...main,height:4.79});
+  const main=world(pole.x,pole.s,a.a,arm,0);stats.heads.push({dir:a.dir,...main,height:4.79,vehicleHeadCount:1});
   if(board){
    island(parent,board,.53);
    const g=group(parent,board.x,gradeY(-board.x)+.17,-board.s,a.a);
@@ -376,13 +374,13 @@ const r37BJunction=(()=>{
   const walk=aspect===0;
   // A tiny texture per existing mast, refreshed only on a whole-second change.
   for(const v of vehicleTimers){
-   const a=loopR26.aspect(p,v.dir),time=loopR26.signalRemainingB(p,v.dir),key=a+':'+time;
+   const a=loopR26.aspect(p,v.dir),mode=loopR26.signalAuditB(p).kind,time=loopR26.signalRemainingB(p,v.dir),key=a+':'+mode+':'+time;
    if(v.last===key)continue;v.last=key;
    const c=v.cv.getContext('2d');c.fillStyle='#17262c';c.fillRect(0,0,192,64);
    c.strokeStyle='#68777b';c.lineWidth=3;c.strokeRect(2,2,188,60);
    c.fillStyle=['#48f6b0','#ffc348','#ff746c'][a];c.textAlign='center';c.textBaseline='middle';
-   c.font='bold 36px sans-serif';c.fillText(['GO','WAIT','STOP'][a],57,33);
-   c.font='bold 46px monospace';c.fillText(String(time).padStart(2,'0'),148,33);v.map.needsUpdate=true;
+   c.font='bold 36px sans-serif';c.fillText(mode==='priority'?'YIELD':['GO','WAIT','STOP'][a],time==null?96:57,33);
+   if(time!=null){c.font='bold 46px monospace';c.fillText(String(time).padStart(2,'0'),148,33);}v.map.needsUpdate=true;
   }
   // Both icons have a faint unlit inactive state; the green icon is
   // never active if a vehicle movement can legally be green.

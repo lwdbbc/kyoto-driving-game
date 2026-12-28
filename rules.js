@@ -447,7 +447,7 @@ function illegalParkingInfo(p, lot) {
   const queue = Math.hypot(ai.x - p.x, ai.s - p.s) < 17;
   if (queue && !wrongLane) return null;
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;
-  const waitRedCross = p.x < -14 && p.x > -42 && p.s > 226 && p.s < 237 && (signalState.time < 4 || signalState.time >= 18);
+  const waitRedCross = p.x < -14 && p.x > -42 && p.s > 226 && p.s < 237 && signalState.crossPhase!==0;
   const legalRedWait = (waitRedBridge || waitRedCross) && !(p.gear === 0 && p.hand);
   if (legalRedWait && !wrongLane) return null;
   if (inIntersection) {
@@ -708,7 +708,7 @@ function ruleStep(p, dt, prev) {
     p.x >= -15.05 &&
     p.s > 227 &&
     p.s < 237 &&
-    (signalState.time < 4 || signalState.time >= 20)
+    signalState.crossPhase===2
   )
     incident('red');
 }
@@ -718,6 +718,7 @@ function mobilePatrol(p, dt) {
   let target = 8.27;
   let obstacle = p.unit - p.s;
   if (obstacle > 0 && abs(p.x - 2.17) < 2.16) target = min(target, sqrt(3 * max(0, obstacle - 7)));
+  for(const u of r57PriorityUnits())if(abs(u.x-2.17)<2.16&&p.unit>u.s&&p.unit-u.s<31)target=min(target,sqrt(3*max(0,p.unit-u.s-7)));
   p.unitSpeed = toward(p.unitSpeed ?? 8.27, target, dt * 4.6);
   p.unit -= dt * p.unitSpeed;
 }

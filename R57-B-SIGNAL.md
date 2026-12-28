@@ -1,0 +1,20 @@
+# R57 B-junction demand, display and safety audit
+
+## Why the previous B adjustment did not solve waiting
+B was still a rigid four-arm exclusive cycle: four six-second slots including unused arms, followed by a twelve-second protected walk interval. Its old low vehicle heads and mast heads displayed the same aspect (not independent red-light clocks), but doubled the driver-facing signals. A's separate original signal at the beginning of the route is geographically distinct, and continues to serve A, not B.
+
+## Single B authority
+* B now actuates only for vehicles physically approaching the relevant stop line. Empty arms do not consume slots. A newly requested arm is next after the current movement and a one-second yellow plus one-second all-red clearance, subject to actual occupancy and competing demand.
+* Four vehicle movements remain exclusive because the player can choose arbitrary legal turns. A real occupied vehicle footprint prevents a new entry; a stopped vehicle on the upstream side of its line is not a reservation inside B.
+* The protected pedestrian phase still gives ten seconds of WALK followed by two all-red seconds. A pedestrian grant is not issued through an occupied intersection and cannot silently resume partway through a revoked interval.
+* Active emergency patrols in B or actually approaching within 22 m seize a civilian all-red interval; a stationary upstream or hidden/inactive car cannot hold the signal. A one-second clearance precedes restored normal demand service.
+* B's four mast heads, pedestrian heads, HUD/navigation, assisted control, civilian vehicle entry and violation checks query the same game state. The four duplicate low vehicle lamp clusters and the redundant fixed-cycle countdown are gone. Yellow displays a true end-of-phase timer; red and green show status instead of an unreliable countdown. A legitimate red/occupied-box wait is not parking misconduct.
+* Ring-route civilian vehicles account for the actual active patrol geometry, including oriented contact margins. Police priority does not change player pedals or directly end the chase.
+
+## Regression evidence
+`deploy/tests/r57-b-demand.py`: actual game entry/mobile viewport Chromium, controlled prior green and start pose on each physical approach. Four separate demand-switch fixtures changed to their requested green in 4.00 game seconds. Four real manual crossing runs (west/east/north/south) received green in 4.05 seconds from a prior phase and came to a stop for 0.20 seconds on the measured 8-metre approach; all entered on green, with zero collisions, road-boundary violations, traffic fines, conflicting greens or page errors. A full pedestrian interval delayed a newly arriving arm by 12.00 seconds and did not overlap a vehicle green. Controlled actual emergency-pose fixture showed all-red/no WALK when moving toward B, no priority when stationary upstream, and normal green after clearance.
+These timings describe those fixtures, not a blanket maximum in the presence of real queues or police occupation. Actual iPhone behaviour still requires device validation.
+
+Earlier fixed-cycle-specific `r38-b-crosswalk.py`, `r52-b-junction.py`, and `r56-b-junction.py` retain historical expectations (period and absolute phase offsets); their exact old timer assertions are intentionally superseded by the demand/clearance checks in `r57-b-demand.py`. Preserve the continuous route and independent pursuit regressions.
+
+Final full-route check on the combined R57 working tree, `deploy/tests/r31-auto-continuous.py`: original outbound/new return and new outbound/original return both completed the full circuit, including actual reverse parking at 清水寺. Total journey times were 550.95 and 551.40 game seconds respectively (recorded A-to-A circuit times 448.30 and 475.80 seconds). Both had zero overspeed frames, contacts, traffic infractions, and page/script errors. Actual stopped B waits summed 1.90 and 2.55 seconds respectively; both outbound crossings had zero stopped B wait. This is an actual-browser controlled regression, not device acceptance or a guaranteed delay under every queue.

@@ -109,6 +109,7 @@ const r31Stops=(()=>{
   for(const c of cars)if(!c.pending&&c!==bus)list.push(c);
   for(const c of extraTraffic)if(!c.pending)list.push(c);
   list.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,mesh:sedanDimensions},{x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,mesh:sedanDimensions});
+  list.push(...r57PriorityUnits());
   return list;
  }
  function conflict(q,obs,margin=.55){return obs.some(c=>{const dx=c.x-q.x,ds=c.s-q.s;return abs(ds*cos(q.a)-dx*sin(q.a))<4.1+(c.mesh?.halfL??2.47)+margin&&abs(dx*cos(q.a)+ds*sin(q.a))<1.32+(c.mesh?.halfW??.98)+margin;});}

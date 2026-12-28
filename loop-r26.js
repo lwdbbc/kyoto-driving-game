@@ -69,60 +69,140 @@ const loopR26=(()=>{
    else r29Tour.complete(p,trip);
   }
  }
- // R56: 36-second four-arm cycle, with the same safety clearance.
- // Manual drivers may turn across the opposite approach, so do not pair
- // vehicle greens. Each arm gets 4s green, 1s yellow and 1s all-red;
- // keep the full 12s protected pedestrian interval and occupancy gate.
- const signalSlot=6,signalGreen=4,walkStart=signalSlot*4,signalPeriod=walkStart+12,phase=p=>((p.time%signalPeriod)+signalPeriod)%signalPeriod;
- const movement=v=>v===true?1:v===false?0:Number(v);
- function aspect(p,dir){const dt=phase(p)-signalSlot*movement(dir);return dt>=0&&dt<signalGreen?0:dt>=signalGreen&&dt<signalGreen+1?1:2;}
- const green=(p,dir)=>aspect(p,dir)===0;
- function greenInB(p,dir){if(green(p,dir))return 0;return Math.ceil((signalSlot*movement(dir)-phase(p)+signalPeriod)%signalPeriod);}
- function signalRemainingB(p,dir){const dt=phase(p)-signalSlot*movement(dir),a=aspect(p,dir);return a===0?Math.ceil(signalGreen-dt):a===1?Math.ceil(signalGreen+1-dt):greenInB(p,dir);}
- function inConflictB(v){return !!v&&Number.isFinite(v.x+v.s)&&abs(v.x+700)<13&&abs(v.s-270)<13;}
+ // R57: one demand-actuated controller for B. Empty arms no longer
+ // consume green slots. All display, driving rules, NPCs and HUD query the
+ // same state. A's independent signal remains geographically confined.
+ const signalPeriod=36; // historical report compatibility; B is no longer periodic
+ const bSignals=new WeakMap(),movement=v=>v===true?1:v===false?0:Number(v);
+ const greenMax=6,yellowTime=1,clearTime=1,walkTime=10,walkClear=2,pedSpacing=28;
+ function activePoliceB(){
+  // Only an actually dispatched emergency vehicle can request priority.
+  // A distant/stationary patrol or ordinary traffic never changes B's lights.
+  const units=typeof r35Enforcement!=='undefined'&&r35Enforcement.priorityUnits?r35Enforcement.priorityUnits():[];
+  return units.some(v=>{
+   if(!v||!Number.isFinite(v.x+v.s))return false;
+   if(inConflictB(v))return true;
+   const dx=-700-v.x,ds=270-v.s,d=Math.hypot(dx,ds);
+   return d<22&&abs(v.v||0)>.3&&(ds*cos(v.a||0)-dx*sin(v.a||0))>0;
+  });
+ }
+ function inConflictB(v){
+  if(!v||!Number.isFinite(v.x+v.s))return false;
+  // Actual physical vehicle footprint, not a broad centre-only reservation
+  // that could include a car legally waiting upstream of a painted line.
+  const a=v.a||0,L=v.mesh?.halfL??2.42,W=v.mesh?.halfW??1.05;
+  if(abs(v.x+700)>13+L||abs(v.s-270)>16+L)return false;
+  for(const f of [-L,0,L])for(const w of [-W,0,W]){
+   const x=v.x+w*cos(a)-f*sin(a),s=v.s+w*sin(a)+f*cos(a);
+   if(x>-711.8&&x<-688.8&&s>254.8&&s<285.2)return true;
+  }
+  return false;
+ }
+ function boxVehicles(p){
+  return [p,...cars.filter(c=>!c.pending&&c.mesh?.root.visible),typeof r31Stops!=='undefined'?r31Stops.current():null,
+   typeof impoundScene!=='undefined'&&impoundScene.active&&typeof impoundCar!=='undefined'&&impoundCar.root.visible&&impoundScene.phase!=='evaded'?impoundScene:null,window.r40SupportPolicePose?.()];
+ }
  function protectedBWait(p){
-  // Covers all four actual approaches, including queue/blocked movement
-  // and brief stops for turning, whether the driver is manual or assisted.
   return abs(p.x+700)<45&&abs(p.s-270)<52&&(roadPointClear(p.x,p.s)||p.contact||p.stuckReady||p.blockTime>0);
+ }
+ function signalDemand(p){
+  const out=new Map();
+  for(const v of [p,...cars.filter(c=>!c.pending),typeof r31Stops!=='undefined'?r31Stops.current():null]){
+   if(!v||!Number.isFinite(v.x+v.s+v.a))continue;
+   const a=bApproach(v===p?v:{...v,gear:1});
+   if(a&&a.gap<Math.max(18,abs(v.v||0)*4.5)&&a.gap>=-4){
+    // Driver is served next, unless a real competing queue has already
+    // waited unusually long. Do not reserve an arm based on past routes.
+    const score=v===p?2:1,old=out.get(a.dir)||0;out.set(a.dir,Math.max(score,old));
+   }
+  }
+  return out;
+ }
+ function controller(p){
+  const t=Number.isFinite(p.time)?p.time:0;
+  let c=bSignals.get(p);
+  if(!c||t<c.last-1e-6){
+   c={kind:'idle',dir:-1,at:t,end:t,last:t-1,serial:0,pedAt:t,grant:false,queued:new Map(),demand:new Map()};
+   bSignals.set(p,c);
+  }
+  // step(), rendered lamps, dashboard and rule checks in one game tick
+  // observe exactly the same decision; queries never run another phase.
+  if(t<=c.last+1e-7)return c;
+  c.last=t;const demand=signalDemand(p);c.demand=demand;
+  for(const d of [...c.queued.keys()])if(!demand.has(d))c.queued.delete(d);
+  for(const d of demand.keys())if(!c.queued.has(d))c.queued.set(d,t);
+  const priority=activePoliceB(),busy=boxVehicles(p).some(inConflictB);
+  const change=(kind,d=-1,duration=0)=>{
+   c.kind=kind;c.dir=d;c.at=t;c.end=t+duration;c.serial++;c.grant=false;
+   if(kind==='green')c.queued.set(d,t);
+   if(kind==='walk'){c.pedAt=t;c.grant=!busy;}
+  };
+  function choose(){
+   const pending=[...demand.keys()].sort((a,b)=>{
+    const qa=t-(c.queued.get(a)??t),qb=t-(c.queued.get(b)??t);
+    return (qb>=15?100:0)-(qa>=15?100:0)||demand.get(b)-demand.get(a)||qb-qa||a-b;
+   });
+   // Keep a real protected 12-second pedestrian interval. When possible
+   // deliver it while no vehicle is waiting, instead of delaying the driver.
+   if(!busy&&((!pending.length&&t-c.pedAt>=12)||t-c.pedAt>=pedSpacing)){change('walk',-1,walkTime);return;}
+   if(pending.length){change('green',pending[0],greenMax);return;}
+   change('idle');
+  }
+  if(priority){if(c.kind!=='priority')change('priority');return c;}
+  if(c.kind==='priority'){change('clear',-1,clearTime);return c;}
+  if(c.kind==='idle'){choose();return c;}
+  if(c.kind==='walk'){
+   if(busy)c.grant=false; // do not regrant partway through an occupied crossing
+   if(t>=c.end)change('pedClear',-1,walkClear);
+   return c;
+  }
+  if(c.kind==='pedClear'||c.kind==='clear'){
+   if(t>=c.end)choose();
+   return c;
+  }
+  if(c.kind==='yellow'){
+   if(t>=c.end)change('clear',-1,clearTime);
+   return c;
+  }
+  const other=[...demand.keys()].some(d=>d!==c.dir);
+  if(t-c.at>=2&&!demand.has(c.dir)||t>=c.end&&(other||t-c.pedAt>=pedSpacing)){
+   change('yellow',c.dir,yellowTime);
+  }else if(t>=c.end&&demand.has(c.dir)){c.end=t+greenMax;}
+  return c;
+ }
+ function aspect(p,dir){const c=controller(p),d=movement(dir);return c.dir===d?(c.kind==='green'?0:c.kind==='yellow'?1:2):2;}
+ const green=(p,dir)=>aspect(p,dir)===0;
+ function greenInB(p,dir){
+  const c=controller(p),d=movement(dir),t=p.time;
+  if(c.kind==='green'&&c.dir===d)return 0;
+  // Estimate the next switch, not a fabricated fixed cycle. A real
+  // occupied box and priority interruption are explicitly unbounded.
+  if(c.kind==='priority')return null;
+  const remain=Math.max(0,c.end-t);
+  if(c.kind==='idle')return 1;
+  if(c.kind==='walk')return Math.ceil(remain+walkClear);
+  if(c.kind==='pedClear'||c.kind==='clear')return Math.max(1,Math.ceil(remain));
+  if(c.kind==='yellow')return Math.ceil(remain+clearTime);
+  return Math.ceil(Math.min(greenMax,remain)+yellowTime+clearTime);
+ }
+ function signalRemainingB(p,dir){
+  const c=controller(p),a=aspect(p,dir);
+  if(a===1)return Math.max(1,Math.ceil(c.end-p.time));
+  return null; // actuated greens and reds have no unconditional countdown
+ }
+ function signalStatusB(p,dir){
+  const c=controller(p),a=aspect(p,dir);
+  if(c.kind==='priority')return '警车通行 · 请让行';
+  if(c.kind==='walk'||c.kind==='pedClear')return '行人通行 · 短时等候';
+  if(a===0)return canEnterB(p,dir)?'绿灯通行':'前车尚未驶离 · 请让行';
+  return a===1?'黄灯减速':'车辆感应 · 即将调度';
  }
  function canEnterB(p,dir,subject=p){
   if(!green(p,dir))return false;
-  const bus=typeof r31Stops!=='undefined'?r31Stops.current():null;
-  const patrol=typeof impoundScene!=='undefined'&&impoundScene.active?impoundScene:null;
-  const support=window.r40SupportPolicePose?.();
-  // Occupied box yields to the vehicle already inside, independently of
-  // the lamp timing. Never treat a reservation before the stop line as
-  // actual occupancy. The traffic solver still checks car collisions.
-  return ![p,...cars.filter(c=>!c.pending),bus,patrol,support].some(v=>v&&v!==subject&&inConflictB(v));
+  return !boxVehicles(p).some(v=>v&&v!==subject&&inConflictB(v));
  }
- // Walk starts only in the first two seconds of its dedicated interval,
- // with the junction clear. Do not admit late crossings. Four vehicle
- // greens are still controlled solely by aspect(). No extra NPC paths.
- const walkGrants=new WeakMap();
- function pedestrianAspect(p){
-  const t=phase(p),cycle=Math.floor(p.time/signalPeriod);
-  let grant=walkGrants.get(p);
-  if(!grant||grant.cycle!==cycle){grant={cycle,allowed:false,revoked:false};walkGrants.set(p,grant);}
-  if(t<walkStart||t>=signalPeriod-2)return 2;
-  // A vehicle already committed to the intersection may clear it, but
-  // pedestrians do not receive WALK while any crossing is occupied.
-  const inside=(v,half=1.05)=>{
-   if(!v||!Number.isFinite(v.x)||!Number.isFinite(v.s))return false;
-   const a=v.a||0,L=v.mesh?.halfL??2.42,W=v.mesh?.halfW??half;
-   for(const f of [-L,0,L])for(const w of [-W,W]){
-    const x=v.x+w*cos(a)-f*sin(a),s=v.s+w*sin(a)+f*cos(a);
-    if(x>-713&&x<-689&&s>254.8&&s<285.2)return true;
-   }
-   return false;
-  };
-  const occupied=inside(p)||cars.some(c=>!c.pending&&inside(c))||
-   (typeof r31Stops!=='undefined'&&inside(r31Stops.current()))||
-   (typeof impoundScene!=='undefined'&&impoundScene.active&&inside(impoundScene))||
-   inside(window.r40SupportPolicePose?.());
-  if(occupied){if(grant.allowed)grant.revoked=true;grant.allowed=false;return 2;}
-  if(t<walkStart+2&&!grant.revoked)grant.allowed=true;
-  return grant.allowed&&!grant.revoked?0:2;
- }
+ function pedestrianAspect(p){const c=controller(p);return c.kind==='walk'&&c.grant?0:2;}
+ function signalAuditB(p){const c=controller(p);return {kind:c.kind,dir:c.dir,at:c.at,end:c.end,serial:c.serial,pedAt:c.pedAt,queued:[...c.queued.keys()],priority:c.kind==='priority'};}
  const northStop=289.1, northLine=286;
  function bApproach(p){
   let d=-p.x,down=sin(p.a)<-.5;
@@ -231,7 +311,7 @@ const loopR26=(()=>{
   const prior=p.r27BMovement,wasRed=dir>=0&&aspect(p,dir)===2;
   if(dir>=0)p.r27BMovement=dir;
   if(wasRed&&prior==null){
-   trip.flags.r27Red='B'+Math.floor(p.time/signalPeriod)+':'+dir;
+   trip.flags.r27Red='B'+controller(p).serial+':'+dir;
    offense('red','十字路口闯红灯',PRICES.penalties.red,{speed:Math.max(abs(prev.v||0),abs(p.v||0))*3.6});error('红灯，请停车');
   }
   if(branch(p)&&prev.s>246&&p.s<=246&&abs(p.x)<5&&signalState.phase===2){incident('red');error('红灯，请停车');}
@@ -239,7 +319,7 @@ const loopR26=(()=>{
  function nav(p,make){const f=frame(p),b=spotBy(p.entry)||bayAt(p)||inLot(p),q=point(f.m+11),turn=angleDiff(q.a,f.heading);
   if(b?.r26)return navParking(p,b,make);
   if(p.hand)return make('park','手刹已拉起','按 B 松开手刹','B');if(!p.gear)return make('park','当前为 P 挡','按 P 切回前进挡','P');if(!p.engine)return make('park','发动机已关闭','按 I 点火','I');
-  const bc=bApproach(p);if(bc?.dir===2){if(!canEnterB(p,2))return make('stop',green(p,2)?'B 十字路口 · 前车尚未驶离':'B 十字路口 · 回程来车红灯',green(p,2)?'前车未驶离 · 请让行':'预计 '+greenInB(p,2)+' 秒绿灯 · 等候不计违停','S');return make('bendR','B 十字路口 · 右转清水寺','双向回程来车 · 八幡方向亦可左转','W');}
+  const bc=bApproach(p);if(bc?.dir===2){if(!canEnterB(p,2))return make('stop',green(p,2)?'B 十字路口 · 前车尚未驶离':'B 十字路口 · 回程来车红灯',signalStatusB(p,2)+' · 等候不计违停','S');return make('bendR','B 十字路口 · 右转清水寺','双向回程来车 · 八幡方向亦可左转','W');}
   const prox=project(p.x,p.s,true),against=prox&&abs(angleDiff(p.a,prox.heading))>PI/2;
   if(p.r27NorthTurn)return make('bendR','B 十字路口 · 右转清水寺','绿灯通行 · 靠左驶上原清水寺短段','W',stage(p));
   if(against){const z=laneGoal(prox,-1,18),a=angleDiff(z.a,p.a);return make(abs(a)>.20?(a>0?'bendL':'bendR'):'straight','直行去清水寺 · '+stage(p),'靠左 · '+metres(prox.m)+' 后到 B 右转 · 双向停车口转弯让行','W',stage(p));}
@@ -340,13 +420,11 @@ const loopR26=(()=>{
    if(!upgraded){
    const node=group(hardware,a.headX,gradeY(-a.headX),-a.headS,a.a);
    rod(node,0x696a62,[0,0,0],[0,4.2,0],.10);
-   // Main head is easy to read: green, amber, red. A lower synchronized
-   // head is visible below the iPhone HUD.
+   // One vehicle head per approach; the legacy low duplicate is retired.
    rod(node,0x696a62,[0,4.1,0],[2.3,4.1,0],.08);
    box(node,0x232e31,2.3,4.1,0,1.74,.58,.22);
-   box(node,0x232e31,0,2.4,.01,.53,1.28,.25);
    const list=[];
-   for(let i=0;i<3;i++){const m=unlit(0x29332e);disk(node,m,1.76+i*.54,4.1,.14,.205,.03,12);disk(node,m,0,2.81-i*.39,.17,.16,.03,12);list.push(m);}
+   for(let i=0;i<3;i++){const m=unlit(0x29332e);disk(node,m,1.76+i*.54,4.1,.14,.205,.03,12);list.push(m);}
    lamps.push({dir:a.dir,list});
    }
    if(typeof r37BJunction==='undefined'||!r37BJunction.buildCrossings){
@@ -499,6 +577,15 @@ const loopR26=(()=>{
     // invades the lane; normal opposing lanes give ~2m clearance.
     let dx=p.x-c.x,ds=p.s-c.s,along=ds*cos(c.a)-dx*sin(c.a),lat=dx*cos(c.a)+ds*sin(c.a);
     if(along>0&&along<35&&abs(lat)<2.2)want=min(want,max(0,(along-8)*.7),sqrt(3.2*max(0,along-8)));
+    // Civilian ring traffic yields to actual emergency car bodies while
+    // continuing to use its own legal lane and signal. No phantom roadblock.
+    for(const u of r57PriorityUnits()){
+     const dx=u.x-c.x,ds=u.s-c.s,along=ds*cos(c.a)-dx*sin(c.a),lat=dx*cos(c.a)+ds*sin(c.a),da=angleDiff(u.a,c.a);
+     const w=1.02*abs(cos(da))+2.45*abs(sin(da)),l=2.45*abs(cos(da))+1.02*abs(sin(da));
+     if(along>0&&along<36&&abs(lat)<c.mesh.halfW+w+.30){
+      const gap=max(0,along-c.mesh.halfL-l-1.4);want=min(want,sqrt(3.2*gap)+max(0,(u.v||0)*cos(da)));
+     }
+    }
     const bus=typeof r31Stops!=='undefined'?r31Stops.current():null;
     if(bus){const bx=bus.x-c.x,bs=bus.s-c.s,ba=bs*cos(c.a)-bx*sin(c.a),bl=bx*cos(c.a)+bs*sin(c.a);if(ba>0&&ba<35&&abs(bl)<2.8){const gap=max(0,ba-c.mesh.halfL-4.1-1.5);want=min(want,max(0,gap*.65)+(abs(angleDiff(bus.a,c.a))<.8?bus.v:0));}}
     const opposing=abs(angleDiff(p.a,c.a))>2.60&&abs(lat)<8;
@@ -523,7 +610,11 @@ const loopR26=(()=>{
     let dx=p.x-q.x,ds=p.s-q.s;
     const b=typeof r31Stops!=='undefined'?r31Stops.current():null;
     const busConflict=b&&abs((b.s-q.s)*cos(q.a)-(b.x-q.x)*sin(q.a))<c.mesh.halfL+4.1+.38&&abs((b.x-q.x)*cos(q.a)+(b.s-q.s)*sin(q.a))<c.mesh.halfW+1.32+.20;
-    if(busConflict||abs(ds*cos(q.a)-dx*sin(q.a))<2.45+c.mesh.halfL&&abs(dx*cos(q.a)+ds*sin(q.a))<1.0+c.mesh.halfW){c.v=0;c.m=oldM;c.n=oldN;c.phase=oldPhase;}else Object.assign(c,q);
+    const policeConflict=r57PriorityUnits().some(u=>{
+     const dx=u.x-q.x,ds=u.s-q.s,da=angleDiff(u.a,q.a),f=ds*cos(q.a)-dx*sin(q.a),l=dx*cos(q.a)+ds*sin(q.a);
+     return abs(f)<c.mesh.halfL+2.45*abs(cos(da))+1.02*abs(sin(da))+.20&&abs(l)<c.mesh.halfW+1.02*abs(cos(da))+2.45*abs(sin(da))+.16;
+    });
+    if(policeConflict||busConflict||abs(ds*cos(q.a)-dx*sin(q.a))<2.45+c.mesh.halfL&&abs(dx*cos(q.a)+ds*sin(q.a))<1.0+c.mesh.halfW){c.v=0;c.m=oldM;c.n=oldN;c.phase=oldPhase;}else Object.assign(c,q);
    }
    if(!c.stopped&&c.v<.07&&prevV>.15)trafficStats.stops++;c.stopped=c.v<.07;
    syncExtraTrafficVisual(c,p,dt,c.v<prevV-.025||c.v<.07);
@@ -556,5 +647,5 @@ const loopR26=(()=>{
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
+ return {signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,signalStatusB,signalAuditB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
 })();

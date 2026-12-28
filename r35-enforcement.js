@@ -117,9 +117,9 @@ const r35Enforcement=(()=>{
    let best=-1,d=Infinity;for(let i=0;i<trail.length;i++){const q=trail[i],n=Math.hypot(q.x-support.x,q.s-support.s);if(n<d){best=i;d=n;}}
    if(best>=0){const t=trail[min(trail.length-1,best+3)],dx=t.x-support.x,ds=t.s-support.s,dist=Math.hypot(dx,ds);
     if(dist>.06){const v=toward(support.v,min(22,max(2,abs(p.v)+3)),dt*5),k=min(dist,v*dt)/dist,q={x:support.x+dx*k,s:support.s+ds*k,a:support.a+angleDiff(Math.atan2(-dx,ds),support.a)*min(1,dt*3)};
-     if(supportClear(q,p,list)){Object.assign(support,q,{v});positionCar(supportCar,q.x,q.s,q.a);moveCar(supportCar,v,0,v<.5,0,dt);}
-    }
-   }
+     if(supportClear(q,p,list)){Object.assign(support,q,{v});positionCar(supportCar,q.x,q.s,q.a);moveCar(supportCar,v,0,v<.5,0,dt);}else support.v=0;
+    }else support.v=0;
+   }else support.v=0;
    const h=frame(support);if(g&&h&&g.key===h.key&&g.dir===h.dir){const ll=closestLane(h,support);if(ll.d<.7){support.key=h.key;support.dir=h.dir;support.m=h.m;support.lane=ll.lane;}}
    return;
   }
@@ -442,6 +442,11 @@ const r35Enforcement=(()=>{
  function roadRules(p,dt,prev,lot,limit){resetTransient(p);trace(p);accidentStep(p,dt);speedStep(p,dt,limit);wrongStep(p,dt,prev,lot);dispatchPending(p,lot);}
  function safePose(q){
   if(!q||!roadFits(q))return false;
+  // Priority skips signal timing, never an actual pedestrian already
+  // crossing. Give that walker room to clear without getting pushed by
+  // the generic NPC collision resolution. An empty zebra is unrestricted.
+  if(abs(q.x)<5.3&&q.s>215&&q.s<232&&walkers.some(w=>w.crossing&&
+      Number.isFinite(w.wx+w.ws)&&abs(w.wx)<5.35&&abs(q.s-w.ws)<4.6))return false;
   const y=gradeY(-q.x)+garageDepth(-q.x,q.s);
   return !r45Solid.near(q.x,q.s,y,4).some(o=>fixtureContactDepth(q,o)>1e-6);
  }
@@ -822,9 +827,9 @@ const r35Enforcement=(()=>{
   // parallel old hill when the player is on the new return road.
   let best=-1,err=Infinity;
   for(let i=0;i<trail.length;i++){const q=trail[i],e=Math.hypot(q.x-impoundScene.x,q.s-impoundScene.s);if(e<err){best=i;err=e;}}
-  if(best<0)return;
+  if(best<0){impoundScene.v=0;return;}
   let i=min(trail.length-1,best+3),q=trail[i],dx=q.x-impoundScene.x,ds=q.s-impoundScene.s,d=Math.hypot(dx,ds);
-  if(d<.01)return;
+  if(d<.01){impoundScene.v=0;return;}
   const v=min(24,max(2,abs(p.v)+3.5)),step=min(d,v*dt),a=impoundScene.a+angleDiff(Math.atan2(-dx,ds),impoundScene.a)*min(1,dt*5);
   const z={x:impoundScene.x+dx/d*step,s:impoundScene.s+ds/d*step,a};
   const list=cars(p),n=max(1,Math.ceil(step/.55));let clear=true;
@@ -832,7 +837,7 @@ const r35Enforcement=(()=>{
    const u=j/n,r={x:mix(impoundScene.x,z.x,u),s:mix(impoundScene.s,z.s,u),a:impoundScene.a+angleDiff(z.a,impoundScene.a)*u};
    clear=safePose(r)&&trafficClearPose(r,list)&&(!support||carContactDepth(r,support)<=0)&&Math.hypot(r.x-p.x,r.s-p.s)>6.5;
   }
-  if(clear)placePolice(z,v,dt);
+  if(clear)placePolice(z,v,dt);else impoundScene.v=0;
  }
  function policeStep(p,dt){
   const f=trip.flags,c=f.r35Case;

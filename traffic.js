@@ -741,7 +741,7 @@ function r57APriority(){
  return r57PriorityUnits().some(q=>{
   const dx=-q.x,ds=232-q.s,dist=Math.hypot(dx,ds);
   if(dist<14)return true;
-  return dist<34&&abs(q.v)>.35&&ds*cos(q.a)-dx*sin(q.a)>0;
+  return dist<34&&(abs(q.v)>.35||dist<23&&crossingBusy())&&ds*cos(q.a)-dx*sin(q.a)>0;
  });
 }
 function crossingBusy(){return walkers.some(w=>w.crossing&&abs(w.wx)<5.35);}

@@ -32,3 +32,17 @@ during development still pointed at R55. R56 fixes remain in the branch.
   deploy/tests/r57-priority.py starts controlled cases on the real map and
   steps the game entry. These are Chromium results; iPhone Safari remains
   real-device acceptance.
+
+## R57b pre-deployment check: already-crossing walker
+The controlled A fixture places one existing walker in mid-crossing before
+the dispatched primary cruiser reaches it. Priority prevents new walk
+starts; the cruiser holds for the actual crossing body rather than the
+ordinary phase. Breadcrumb and support routing now report zero velocity
+on rejected movement (previously a stopped pose retained a stale speed).
+The walker reached the opposite curb, no capsule overlap, the cruiser
+continued across the zebra and beyond s=233; priority remained throughout
+the real obstruction. A controlled case release restored normal signal
+selection. Regression: actual in-game 577 m rural enclosure (26.05 s), A
+and B moving-priority cases (4.90/9.10 s) passed again, no script errors.
+See deploy/tests/r57-priority-crosswalk.py. These are browser checks, not
+iPhone acceptance.

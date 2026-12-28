@@ -128,3 +128,7 @@ html body[data-r36-alert=fine] #impoundBanner[data-r47=yes][data-r36-pulse=live]
 @media(max-width:740px) and (orientation:landscape){
  #r47Contest{max-width:35%;padding:2px 4px}
 }
+
+/* R58: designer-only telemetry must never become a player HUD panel.
+   Actual patrol meshes, lights, siren and rear camera remain the cues. */
+html body #r47Contest{display:none!important;visibility:hidden!important;pointer-events:none!important}

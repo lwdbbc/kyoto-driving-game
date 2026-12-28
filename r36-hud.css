@@ -345,3 +345,73 @@ html body[data-r36-alert=police] #impoundBanner[data-r36-pulse=live]{
 html body[data-r36-alert=police] #impoundBanner[data-r38-tone=ok][data-r36-pulse=live]{
   background:#215b49b8!important;border-color:#d7ebbc99!important;
 }
+
+/* R58: one-line quiet edge toasts. No centre-road overlays, no status
+   counters. Right rail below toolbar/spot indicator; never part of controls. */
+html body #notice,html body #notice[data-r36-pulse=live],
+html body #violationBanner,html body #violationBanner[data-r36-pulse=live],
+html body #violationBanner.show[data-r36-pulse=live],
+html body #impoundBanner,html body #impoundBanner[data-r35=yes],
+html body[data-r36-alert=police] #impoundBanner[data-r36-pulse=live],
+html body[data-r36-alert=police] #impoundBanner[data-r35=yes][data-r36-pulse=live],
+html body:has(#r40-rear-preview:not([hidden])) #notice[data-r36-pulse=live],
+html body:has(#r40-rear-preview:not([hidden])) #violationBanner[data-r36-pulse=live],
+html body[data-r36-alert=police]:has(#r40-rear-preview:not([hidden])) #impoundBanner[data-r36-pulse=live] {
+ position:fixed!important;top:91px!important;left:auto!important;
+ right:max(8px,env(safe-area-inset-right))!important;bottom:auto!important;
+ transform:none!important;width:max-content!important;max-width:min(148px,26%)!important;
+ min-width:0!important;max-height:23px!important;padding:3px 6px!important;margin:0!important;
+ border:1px solid #f5eacb5c!important;border-radius:5px!important;
+ font-size:11px!important;font-weight:600;line-height:1.15!important;
+ white-space:nowrap!important;text-overflow:ellipsis;overflow:hidden!important;
+ background:#162b2dc2!important;color:#fff7e6;box-shadow:none!important;
+ text-align:left!important;gap:0!important;pointer-events:none!important;z-index:4!important;
+ text-shadow:none!important;animation:none!important;transition:none!important;
+}
+html body #violationBanner[data-r36-pulse=live] .vb-body,
+html body #violationBanner .vb-body strong{
+ display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ font-size:11px!important;line-height:1.15!important;
+}
+html body #violationBanner .vb-badge,html body #violationBanner .vb-bar,
+html body #violationBanner .vb-body span,html body #impoundBanner .ib-row,
+html body #impoundBanner .ib-track{display:none!important}
+html body #impoundBanner[data-r36-pulse=live]::before{
+ content:attr(data-r58-cue)!important;
+ display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+html body #impoundBanner:not([data-r36-pulse=live]),html body #impoundBanner[data-r36-pulse=icon],
+html body #violationBanner:not([data-r36-pulse=live]),html body #notice:not([data-r36-pulse=live]){
+ visibility:hidden!important;opacity:0!important
+}
+html body[data-r36-alert=fine] #impoundBanner{visibility:hidden!important}
+html body[data-r36-alert=fine] #notice,html body[data-r36-alert=police] #notice{visibility:hidden!important}
+html.force-landscape body #notice,html.force-landscape body #violationBanner,
+html.force-landscape body #impoundBanner{right:var(--R,12px)!important}
+body.album-open #notice,body.album-open #violationBanner,body.album-open #impoundBanner,
+body:has(dialog[open]) #notice,body:has(dialog[open]) #violationBanner,body:has(dialog[open]) #impoundBanner{visibility:hidden!important}
+/* A permanent gear button, separate from contextual actions. More opens
+   ABOVE the control rail; it never consumes the gear's touch target. */
+#driverBar #nextAction{
+ min-width:72px!important;min-height:44px!important;
+ background:#173e36e7!important;border:1px solid #c9e1c5a8!important;
+ font-weight:700;color:#fff9ec!important
+}
+#driverBar #contextAction{min-height:44px}
+#driverBar #nextAction[aria-label="切换前进挡"]{border-color:#ffe0a2!important;background:#5d491fe3!important}
+#driverBar{z-index:6!important}
+#quickKeys{z-index:5!important}
+@media (orientation:landscape) and (any-pointer:coarse){
+ #driverBar{--r58-rail-bottom:calc(var(--B) + clamp(78px,22vh,110px) + 6px);bottom:var(--r58-rail-bottom)!important}
+ #driverBar button{min-height:44px!important;height:44px!important}
+ #quickKeys{bottom:calc(var(--B) + clamp(78px,22vh,110px) + 60px)!important;
+   max-height:max(82px,calc(100vh - var(--B) - clamp(78px,22vh,110px) - 140px))!important;
+   width:min(325px,51vw);grid-template-columns:repeat(2,minmax(0,1fr));padding:5px;overflow:auto}
+ #quickKeys button{min-height:40px;padding:5px;white-space:normal}
+}
+html.force-landscape #driverBar{bottom:calc(var(--B) + clamp(78px,22vw,110px) + 6px)!important}
+html.force-landscape #driverBar button{min-height:44px!important;height:44px!important}
+html.force-landscape #quickKeys{bottom:calc(var(--B) + clamp(78px,22vw,110px) + 60px)!important;
+ max-height:max(82px,calc(var(--fl-h,100dvw) - var(--B) - clamp(78px,22vw,110px) - 140px))!important;
+ width:min(325px,51%);grid-template-columns:repeat(2,minmax(0,1fr));padding:5px;overflow:auto}
+html.force-landscape #quickKeys button{min-height:40px;padding:5px;white-space:normal}

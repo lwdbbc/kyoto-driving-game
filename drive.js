@@ -320,8 +320,8 @@ function roadFits(p){
 function r54CollisionCars(p){
  const rows=[];
  if(ai&&!ai.gone)rows.push(ai);
- if((p.unit??106)>-31&&p.s<212&&p.x>-80)rows.push({x:2.17,s:p.unit??106,a:PI});
- if(!p.passPending&&passingS(p)>-31)rows.push({x:2.15,s:passingS(p),a:PI});
+ if((p.unit??106)>-31&&p.s<212&&p.x>-80)rows.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27});
+ if(!p.passPending&&passingS(p)>-31)rows.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62});
  if(typeof impoundScene!=='undefined'&&impoundScene.active&&typeof impoundCar!=='undefined'&&impoundCar.root.visible&&impoundScene.phase!=='evaded')
    rows.push({x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,isPolice:true});
  const supportPolice=r35Enforcement.supportPose();if(supportPolice)rows.push({...supportPolice,isPolice:true});
@@ -573,7 +573,10 @@ function constraints(p, prev) {
       const gameContact=!!hit?.isPolice&&!!trip.flags?.r35Case&&!trip.flags.r35Case.done;
       if(gameContact&&abs(p.v)>.73&&p.cool<=0){p.cool=2.2;flash('警车接触 · 对抗中');}
       if(!gameContact&&abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
-        incident('hit',abs(p.v),{cause:roadHit?'road':hit?.r?'fixture':'vehicle',actualImpact:!roadHit&&!hit?.r&&!hit?.isPolice,impactX:hit?.x,impactS:hit?.s});
+        const actualImpact=!roadHit&&!hit?.r&&!hit?.isPolice;
+        const hv=Number.isFinite(hit?.v)?hit.v:0,ha=hit?.a??0;
+        const relativeSpeed=actualImpact?3.6*Math.hypot(-p.v*sin(p.a)+hv*sin(ha),p.v*cos(p.a)-hv*cos(ha)):abs(p.v)*3.6;
+        incident('hit',abs(p.v),{cause:roadHit?'road':hit?.r?'fixture':'vehicle',actualImpact,impactX:hit?.x,impactS:hit?.s,relativeSpeed});
         error(roadHit?'轻擦路沿，请缓行':hit?.r?'碰擦路边设施，请缓行':'碰擦车辆，请留车距');
       }
       resolveScrape(p,prev,near,gameContact);

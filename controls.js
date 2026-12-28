@@ -45,12 +45,15 @@ el('driverBar').innerHTML =
   ]
     .map(([k, t]) => keyHTML(k, t))
     .join('') +
-  keyHTML('R', '倒挡', 'nextAction') +
+  keyHTML('G', '停车引导', 'contextAction') +
+  keyHTML('R', '倒车挡', 'nextAction') +
   keyHTML('K', '更多', 'allKeys');
 el('quickKeys').innerHTML = Object.entries(extraActions)
   .map(([k, t]) => keyHTML(k, t))
   .join('');
 el('allKeys').setAttribute('aria-controls', 'quickKeys');
+el('contextAction').hidden=true;
+el('nextAction').setAttribute('aria-label','切换前进倒车挡');
 const heldButtons = new Map();
 function releaseDriveKeys() {
   for (let code of heldButtons.values()) keys['Key' + code] = false;
@@ -192,20 +195,31 @@ function showGuidance(p, nav) {
     quick = el('quickKeys');
   bar.hidden = !!(p.finish || trip.ended);
   if (bar.hidden || paused) openKeys(false);
-  let next = el('nextAction');
+  // R58: navigation no longer consumes the gear selector. Keep a
+  // permanent R action and a separate contextual action for parking,
+  // return guidance or the journal. During pursuit these suggestions
+  // stay in More instead of distracting from the physical controls.
+  let next = el('nextAction'), contextAction=el('contextAction');
   const parkingAction = parkingHint?.action;
   const action = parkingAction==='G' && (!key||key==='W') ? 'G' : 'PBIHGTLJ'.includes(key) && key ? key : p.gear === 0 ? 'P' : p.hand ? 'B' : 'R';
   const waiting =
     p.hand && p.gear === 0 && p.stopTime > 0 && p.stopTime < 3 && nav.icon === 'done' && !key;
-  next.disabled = waiting;
-  next.dataset.code = action;
-  changeText(next.firstElementChild, waiting ? String(Math.ceil(3 - p.stopTime)) : action);
-  changeText(next.lastElementChild, waiting ? '秒停稳' : keyLabel(action, p));
+  next.disabled=false;
+  next.dataset.code='R';
+  changeText(next.firstElementChild,'R');
+  changeText(next.lastElementChild,keyLabel('R',p));
+  next.setAttribute('aria-label',p.gear<0?'切换前进挡':'切换倒车挡');
+  const pursuing=r35Enforcement.activeChase();
+  contextAction.hidden=pursuing||action==='R';
+  contextAction.disabled=waiting;
+  contextAction.dataset.code=action;
+  changeText(contextAction.firstElementChild,waiting?String(Math.ceil(3-p.stopTime)):action);
+  changeText(contextAction.lastElementChild,waiting?'秒停稳':keyLabel(action,p));
   changeText(bar.children[0].lastElementChild, p.gear === -1 ? '倒车' : '加速');
   for (let b of bar.children) {
     const k = b.dataset.code;
     b.classList.toggle('pressed', !!keys['Key' + k] || (k === 'K' && !quick.hidden));
-    b.classList.toggle('suggested', key === k || (b===next&&!!parkingAction&&action===parkingAction));
+    b.classList.toggle('suggested', key === k || (b===contextAction&&!!parkingAction&&action===parkingAction));
     b.classList.toggle('braking', k === 'S' && key === k);
   }
   if (!quick.hidden) {
@@ -315,7 +329,7 @@ function travelHUD(p, nav) {
       : f.parkingLock && f.anchor
         ? '请驶离禁停区'
         : f.anchor && f.parking >= 2
-          ? '禁停 · ' + Math.ceil(PRICES.grace + 2 - f.parking) + ' 秒内驶离'
+          ? '请驶离禁停区'
           : trafficWarning
             ? trafficWarning
             : trip.fuel < PRICES.tank * 0.1

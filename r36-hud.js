@@ -1,5 +1,5 @@
 'use strict';
-// R38 presentation: traffic warnings appear at screen center, never capture input.
+// R58: tiny transient edge cues only; no player-visible chase telemetry.
 // A transient has both a game-time and a wall-clock
 // deadline. Re-rendering a continuing condition must not restart its timer.
 const r36Hud=(()=>{
@@ -25,7 +25,7 @@ const r36Hud=(()=>{
    return;
   }
   if(old?.timer)clearTimeout(old.timer);
-  const ttl=Math.max(.5,Math.min(sec,center?1.6:3.2)),row={key,rest,gameStart:clock(),wallStart:now(),expired:false};
+  const ttl=Math.max(.5,Math.min(sec,id==='autoTourR33'?3.2:1.2)),row={key,rest,gameStart:clock(),wallStart:now(),expired:false};
   row.gameEnd=row.gameStart+ttl;row.wallEnd=row.wallStart+ttl*1000;
   rows.set(id,row);e.dataset.r36Pulse='live';if(center)e.dataset.r38Center='yes';else delete e.dataset.r38Center;
   if(id==='notice')e.style.opacity='1';
@@ -39,39 +39,51 @@ const r36Hud=(()=>{
   if(document.body.dataset.r36Alert!==alert)document.body.dataset.r36Alert=alert;
  }
  function begin(p){if(owner===p)return;owner=p;const contest=byId('r47Contest');if(contest)contest.hidden=true;for(const id of [...rows.keys()])clear(id);const n=byId('notice');if(n)n.style.opacity='0';syncPriority();}
- // Generic navigation, parking payment, and tour notices remain at the edge.
- // Only specific traffic warnings or police cues pulse in the middle.
+ // Keep physical feedback, not the designer's risk calculations. Short
+ // action wording also collapses duplicate stage transitions to one cue.
+ function concise(str){
+  const msg=String(str||'');
+  if(/检查完毕/.test(msg))return '检查完毕，可继续';
+  if(/请驶离禁停区|禁停区.{0,5}请驶离/.test(msg))return '请驶离禁停区';
+  if(/警车|追逃|追逐|追捕|警戒|围停|对抗|逃逸|危险驾驶|重点拦截/.test(msg))return '请安全停车';
+  if(/配合.{0,6}检查|等待.{0,6}检查|等候.{0,6}检查|交通事故|肇事后/.test(msg))return '请安全停车';
+  if(/请减速|危险超速|超速/.test(msg))return '请减速';
+  if(/逆向|请回左侧|请靠左/.test(msg))return '请靠左行驶';
+  if(/闯红灯|红灯[，,·： ]?请停车/.test(msg))return '红灯，请停车';
+  return msg;
+ }
  function notice(str,sec){
-  begin(state);const e=byId('notice'),center=/^[⚠🚨🚔]|闯红灯|逆向行驶|严重违规|超速|请减速|请回左侧|请靠左|红灯[，,·： ]?请停车|警车.{0,8}(拦截|追逐|追踪|靠近)|请配合.{0,4}检查|请立即停车|请停车配合检查|交通事故|肇事后/.test(str);
-  if(e)e.dataset.r38Tone=/🚨|🚔|警车|严重违规|闯红灯|逆向行驶/.test(str)?'red':'amber';
-  pulse('notice',str,sec,'off',true,center);
+  begin(state);const e=byId('notice'),msg=concise(str);
+  if(e){e.textContent=msg;e.dataset.r38Tone=/🚨|🚔|警车|闯红灯|逆向行驶/.test(str)?'red':'amber';}
+  // These are gameplay event cues, never a persistent centered status.
+  pulse('notice',msg,sec,'off',true,false);
  }
  function fine(code){
   begin(state);
-  // The same monetary event first calls charge()/flash(); suppress its
-  // redundant toast instead of showing it again after the fine disappears.
   const n=rows.get('notice');if(n&&!n.expired)expiry('notice',n);
-  const e=byId('violationBanner'),last=trip?.infractions?.[trip.infractions.length-1];
-  if(e&&last?.code===code){const serious=typeof r38TrafficRow==='function'?r38TrafficRow(last).major:last.severity==='major';e.dataset.r38Severity=serious?'major':'minor';if(serious)byId('vbBadge').textContent='严重违规';}
-  pulse('violationBanner',code+'@'+clock(),2.8,'off',false,true);
+  pulse('violationBanner',code+'@'+clock(),1.15,'off',false,false);
  }
  function police(key,active=true){
   begin(state);
-  const e=byId('impoundBanner'),status=trip?.flags?.r38Pursuit||{},c=trip?.flags?.r35Case;
+  const e=byId('impoundBanner'),c=trip?.flags?.r35Case;
+  const k=String(key),stage=c?.stage||'';
+  const released=/released|检查完毕/.test(k);
+  const parking=/old-parking-(warn|urgent)/.test(k);
+  const checking=/review|intercept|enforcing|trapped/.test(stage+' '+k);
+  const cue=released?'检查完毕，可继续':parking?'请驶离禁停区':checking?'请配合检查':'请安全停车';
   if(e){
-   const stage=c?.stage||'',accident=trip?.flags?.r52Crash;
-   const k=String(key);
-   e.dataset.r38Tone=/released|检查完毕/.test(k)?'ok':'police';
-   const searching=/evad|search|lost|cooldown|reacquire/.test(stage+' '+k);
-   const checking=/review|intercept|trapped/.test(stage+' '+k),checkpoint=/checkpoint|block|pass/.test(stage+' '+k);
-   const bounded=Math.max(0,Math.min(5,Number(status.level)||0));
-   e.dataset.r38Status=checking?'检查中':searching?'巡逻搜索':checkpoint?'前方拦截':accident&&accident.phase!=='fled'&&accident.phase!=='resolved'?'事故现场检查':c?.severe||c?.refusalMarked?('追逐中'+(bounded?' '+bounded+'级':'')):'交通检查';
+   e.dataset.r38Tone=released?'ok':'police';
+   e.dataset.r38Status=cue;
+   e.dataset.r58Cue=cue;
+   e.setAttribute('aria-label',cue);
   }
-  pulse('impoundBanner',key,c?.accident&&['front-lock','review'].includes(c.stage)?1.15:2.8,active?'icon':'off',false,true);
+  // No per-round timers, dispatch counts, distance, pressure or ranks.
+  pulse('impoundBanner',cue,1.15,'off',false,false);
  }
  function auto(q){begin(state);pulse('autoTourR33',q.kind+':'+q.action,2.8,'compact');}
  function tick(p){
   begin(p);
+  const contest=byId('r47Contest');if(contest)contest.hidden=true;
   const b=byId('impoundBanner');if(b?.hidden&&rows.has('impoundBanner'))clear('impoundBanner');
   for(const[id,row]of rows)if(!row.expired&&(clock()>=row.gameEnd||now()>=row.wallEnd))expiry(id,row);
   const n=byId('notice');if(n)n.style.opacity=rows.get('notice')&&!rows.get('notice').expired?'1':'0';

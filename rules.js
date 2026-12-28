@@ -4,53 +4,26 @@ function speedLimit(p) {
   return inLot(p)?z.lot:loopR26.limit(p)??(p.x<-140?z.hill:p.s<153?z.bridge:z.city);
 }
 let vbTimer = 0;
+// R58: a brief driving cue, not the internal rule/fee ledger.
 function showViolationAlert(code, what, amount, where = '', depositPart = 0, row=null) {
-  const box = document.getElementById('violationBanner');
-  if (!box) return;
-  const isHit = ['hit', 'pedestrianHit', 'cyclistHit'].includes(code);
-  const isHorn = code === 'horn';
-  document.getElementById('vbBadge').textContent = depositPart > 0
-    ? '保证金扣除'
-    : isHit
-      ? '车辆维修'
-      : isHorn
-        ? '请勿鸣笛'
-        : '交通提醒';
-  document.getElementById('vbTitle').textContent = what;
-  const feeText = unlimited()
-    ? '自由观光 · 免费'
-    : depositPart > 0 && amount > 0
-      ? '扣费 −¥' + amount.toLocaleString() + ' · 扣保证金 −¥' + depositPart.toLocaleString()
-      : depositPart > 0
-        ? '扣保证金 −¥' + depositPart.toLocaleString()
-        : amount > 0
-          ? '扣费 −¥' + amount.toLocaleString()
-          : '免扣费';
-  const tally=typeof r38ReportStats==='function'?r38ReportStats(trip):null;
-  const record=row||trip.infractions.at(-1),category=typeof r54Category==='function'?r54Category(record,trip):'driving';
-  document.getElementById('vbSub').textContent = feeText + (where ? ' · ' + where : '') + (category==='driving'&&tally?.major?' · 高风险驾驶记录 '+tally.major+' 次':' · 游戏记录');
-  box.dataset.kind = isHit || depositPart > 0 ? 'hit' : isHorn ? 'horn' : 'rule';
+  const box=document.getElementById('violationBanner');if(!box)return;
+  const cues={red:'红灯，请停车',wrong:'请靠左行驶',fast:'请减速',
+    hit:'碰擦，请注意车距',pedestrianHit:'注意行人',cyclistHit:'注意自行车',
+    hitAndRun:'请靠边停车',parking:'请驶离禁停区',crosswalk:'请让出斑马线',
+    priority:'请礼让行人',horn:'请按需鸣笛',impound:'请停稳车辆'};
+  const isHit=['hit','pedestrianHit','cyclistHit'].includes(code);
+  document.getElementById('vbBadge').textContent='';
+  document.getElementById('vbTitle').textContent=cues[code]||'请安全驾驶';
+  document.getElementById('vbSub').textContent='';
+  box.dataset.kind=isHit?'hit':code==='horn'?'horn':'rule';
+  // Stylistic polarity only, never an exposed gameplay tier.
   box.dataset.severity=(row||trip.infractions.at(-1))?.severity||'minor';
-  box.hidden = false;
-  box.classList.remove('show');
-  const bar = document.getElementById('vbBar');
-  if (bar) {
-    bar.classList.remove('run');
-    void bar.offsetWidth;
-    bar.classList.add('run');
-  }
-  void box.offsetWidth;
-  box.classList.add('show');
+  box.dataset.r38Severity=box.dataset.severity;
+  box.hidden=false;box.classList.add('show');
+  if(vbTimer){clearTimeout(vbTimer);vbTimer=0;}
+  // Single wall/game-time deadline owned by r36Hud; no second timer or
+  // animation that might hide a newer cue.
   r36Hud.fine(code);
-  const major=box.dataset.severity==='major';box.dataset.r38Severity=major?'major':'minor';
-  document.getElementById('vbBadge').textContent=category==='plot'?'事故剧情':category==='expense'?'维修费用':category==='driving'?(major?'高风险驾驶表现':'驾驶表现提醒'):'游戏挑战记录';
-  if (vbTimer) clearTimeout(vbTimer);
-  vbTimer = setTimeout(() => {
-    box.classList.remove('show');
-    vbTimer = setTimeout(() => {
-      box.hidden = true;
-    }, 280);
-  }, 2800);
 }
 function hasHornEmergency(p) {
   if (!p) return true;
@@ -110,19 +83,14 @@ function triggerHorn(p = state) {
 }
 // R38: values are game scoring/fictional currency, not real penalties.
 function r38OffenseMeta(code,amount,detail={}){
- // R51 game categories, not real-world law. A single low-speed signal
- // mistake is a ticket; dangerous speed, repeated signal offences and
- // sustained wrong-way driving trigger the police system.
- const speed=detail.speed??abs(state?.v||0)*3.6;
- const repeat=code==='red'&&trip.infractions.some(r=>r.code==='red');
+ // R58: all severity is a game rating from measured episode evidence.
+ const speed=detail.speed??abs(state?.v||0)*3.6,limit=detail.limit??speedLimit(state);
+ const r58Risk=r58GameRisk.event(code,{...detail,speed,limit});
+ const priorRed=code==='red'?trip.infractions.filter(r=>r.code==='red').reduce((v,r)=>v+(Number.isFinite(r.r58Risk)?r.r58Risk:r58GameRisk.event('red',r))*Math.exp(-Math.max(0,trip.time-r.at)/(551.175/6)),0):0;
  const major=detail.severity?detail.severity==='major':
-  ['wrong','refusal','escape','hitAndRun','impound','unresolved'].includes(code)||
-  ['pedestrianHit','cyclistHit'].includes(code)&&detail.actualImpact===true||
-  code==='red'&&(speed>=35||repeat)||
-  code==='fast'&&amount>=PRICES.penalties.veryFast||
-  code==='hit'&&detail.actualImpact===true&&detail.cause==='vehicle'&&speed>=30;
+  r58Risk+priorRed>=1||['hitAndRun','impound'].includes(code);
  const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,horn:5})[code]||0;
- return {severity:major?'major':'minor',points};
+ return {severity:major?'major':'minor',points,r58Risk,limit};
 }
 function offense(code, what, amount, detail={}) {
   if (trip.mode === 'demo' || trip.ended) return;
@@ -135,8 +103,10 @@ function offense(code, what, amount, detail={}) {
     if(typeof saveTrip==='function')saveTrip();
     return item;
   }
+  const crash=trip.flags.r52Crash,limit=detail.limit??speedLimit(state);
+  const plotEvidence=code==='hitAndRun'&&crash?.phase==='fled'&&crash.travel>(crash.departureDistance??r58GameRisk.departDistance(limit))&&crash.moving>(crash.departureSeconds??r58GameRisk.departSeconds(limit));
+  if(plotEvidence)detail={...detail,plotEvidence:true,departureTravel:crash.travel,departureDistance:crash.departureDistance??r58GameRisk.departDistance(limit)};
   const meta=r38OffenseMeta(code,amount,detail);
-  const plotEvidence=code==='hitAndRun'&&trip.flags.r52Crash?.phase==='fled'&&trip.flags.r52Crash.travel>14&&trip.flags.r52Crash.moving>2.2;
   // A bare departure marker without observed accident evidence is only a
   // challenge record, never a fabricated charge or incident.
   if(code==='hitAndRun'&&!plotEvidence){
@@ -164,6 +134,10 @@ function offense(code, what, amount, detail={}) {
     ...meta,
     ...(plotEvidence?{plotEvidence:true}:{}),
     speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
+    ...(Number.isFinite(detail.relativeSpeed)?{relativeSpeed:detail.relativeSpeed}:{}),
+    ...(Number.isFinite(detail.exposure)?{exposure:detail.exposure}:{}),
+    ...(Number.isFinite(detail.distance)?{distance:detail.distance}:{}),
+    ...(plotEvidence?{departureTravel:detail.departureTravel,departureDistance:detail.departureDistance}:{}),
     ...(detail.actualImpact?{actualImpact:true,impactX:detail.impactX,impactS:detail.impactS,cause:detail.cause}:{}),
   };
   trip.infractions.push(item);
@@ -175,11 +149,11 @@ function offense(code, what, amount, detail={}) {
     for (let k = 0; k < 2; k++) tone(650 + k * 175, 0.19, 0.19, ac.currentTime + 0.23 * k);
   return item;
 }
-function upgradeSpeedOffense(row,limit){
+function upgradeSpeedOffense(row,limit,evidence={}){
  if(!row||row.code!=='fast'||row.severity==='major'||trip.ended)return;
  const total=trip.mode==='master'?Math.round(PRICES.penalties.veryFast*1.5):PRICES.penalties.veryFast;
  const diff=Math.max(0,total-(row.nominal||0)),paid=unlimited()?0:min(diff,trip.amount),dep=unlimited()?0:max(0,diff-paid);
- row.severity='major';row.points=14;row.what='危险超速 · 限 '+limit;row.amount+=paid;row.deposit+=dep;row.nominal=total;row.speed=Math.round(abs(state.v)*36)/10;
+ row.severity='major';row.points=14;row.what='超速';row.limit=limit;row.exposure=evidence.exposure??row.exposure;row.r58Risk=r58GameRisk.event('fast',{...evidence,limit,speed:abs(state.v)*3.6});row.amount+=paid;row.deposit+=dep;row.nominal=total;row.speed=Math.round(abs(state.v)*36)/10;
  charge(row.what+' · 补扣差额',diff,row.where,'upgrade/'+(trip.infractions.indexOf(row)+1));
  showViolationAlert('fast',row.what,paid,row.where,dep,row);r35Enforcement.registerOffense(row);if(typeof saveTrip==='function')saveTrip();
 }
@@ -193,7 +167,11 @@ function incident(code, speed = 0, detail={}) {
       offense('red', '闯红灯', PRICES.penalties.red,{speed:abs(state.v)*3.6});
     }
   } else if (code === 'hit') {
-    if (!f.hitLock) offense('hit',detail.actualImpact&&detail.cause==='vehicle'&&speed>=30/3.6?'交通事故 · 车辆碰撞':'碰撞维修',PRICES.repair[speed >= 8 ? 2 : speed >= 4 ? 1 : 0],{...detail,speed:abs(speed)*3.6});
+    if (!f.hitLock){
+      const evidence={...detail,speed:abs(speed)*3.6,limit:speedLimit(state)};
+      const impact=detail.relativeSpeed??evidence.speed;
+      offense('hit',r58GameRisk.event('hit',evidence)>=1?'车辆碰撞':'碰撞维修',PRICES.repair[impact/3.6>=8?2:impact/3.6>=4?1:0],evidence);
+    }
     f.hitLock = true;
     f.touch = trip.time;
     f.clear = 0;
@@ -293,8 +271,6 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   r53ClearEndingAlerts();mod.dataset.r35='yes';
   const f = trip.flags || {};
   const moving=!!(f.r35Case?.done&&f.r35Case.stage==='detained');
-  const escapeCount = max(isWanted ? 1 : 0, f.escapeCount || 0);
-  const hitCount = f.hitCount || 0;
   const depTotal = trip.depositDeducted || 0;
   const fineCash = trip.infractions.reduce((sum, x) => sum + (x.code === 'impound' ? 0 : x.amount || 0), 0);
   const fineDep = trip.infractions.reduce((sum, x) => sum + (x.code === 'impound' ? 0 : x.deposit || 0), 0);
@@ -314,7 +290,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   if (badgeEl) badgeEl.textContent = '🚔 游戏挑战 · 行程结算';
   if (headEl) headEl.textContent = customTitle || '行程中止';
   if (stampEl) stampEl.textContent = '停车检查';
-  if (camLoc) camLoc.textContent = 'CAM-04 · ' + where;
+  if (camLoc) camLoc.textContent = where;
 
   if (snapImg) {
     if (window._arrestSnapshotUrl) {
@@ -325,27 +301,10 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
     }
   }
   if (detTitle) {
-    detTitle.textContent = verdict?verdict.sanction:'车辆暂停使用';
+    detTitle.textContent = '车辆暂停使用';
   }
-  if (detSub) {
-    detSub.textContent = verdict?verdict.qualified+' · 可重新出发':moving?'本次行程结束，可重新出发；收藏照片保留':isWanted
-      ? '未按指示停车' +
-        (escapeCount > 1 ? '（' + escapeCount + ' 次）' : '') +
-        (hitCount > 0 ? ' · 途中碰撞 ' + hitCount + ' 次' : '') +
-        ' · 本次行程结束'
-      : '未驶离禁停区 · 本次行程结束';
-  }
-  if (descEl) {
-    descEl.textContent =
-      (customDesc?customDesc.replace(/严重交通违规/g,'挑战结束').replace(/交通违法/g,'驾驶表现'):null) ||
-      (isWanted
-        ? '在「' +
-          where +
-          '」未按停车指示配合，车辆被拦停' +
-          (hitCount > 0 ? '，途中发生碰撞' : '') +
-          '。本次行程结束，可重新出发。'
-        : '你在「' + where + '」' + reasonDesc + '，未能及时驶离。车辆暂停使用，可重新出发。');
-  }
+  if(detSub)detSub.textContent='本次行程结束，可以重新出发';
+  if(descEl)descEl.textContent=moving||isWanted?'本次驾驶挑战已结束。车辆暂停使用，已收藏的照片仍保留。':'本次行程结束，可重新出发。';
   if (gridEl) {
     const fineVal = unlimited() ? '自由观光免扣' : '−¥' + totalRoadFine.toLocaleString();
     const depVal = unlimited() ? '免扣' : depTotal > 0 ? '−¥' + depTotal.toLocaleString() : '¥0';
@@ -362,9 +321,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
       '<div class="im-kpi"><span>停驶费用</span><strong>' +
       impVal +
       '</strong></div>' +
-      '<div class="im-kpi"><span>挑战流程</span><strong>' +
-      (moving?'挑战检查记录':isWanted ? '脱离追逐 ' + escapeCount + ' 次 · 碰撞 ' + hitCount + ' 次' : where + ' · ' + activeVisitCount() + '/' + sights.length + ' 景') +
-      '</strong></div>';
+      '<div class="im-kpi"><span>行程结果</span><strong>本次行程结束</strong></div>';
   }
   // Put the judgment before the incident photograph so it is immediately
   // visible in landscape, and keep the existing itemized settlement below.

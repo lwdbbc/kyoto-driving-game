@@ -69,9 +69,11 @@ const loopR26=(()=>{
    else r29Tour.complete(p,trip);
   }
  }
- // R52: 44-second compact four-arm cycle. Keep each movement exclusive
- // and retain the full 12-second protected pedestrian interval.
- const signalSlot=8,signalGreen=6,walkStart=32,signalPeriod=44,phase=p=>((p.time%signalPeriod)+signalPeriod)%signalPeriod;
+ // R56: 36-second four-arm cycle, with the same safety clearance.
+ // Manual drivers may turn across the opposite approach, so do not pair
+ // vehicle greens. Each arm gets 4s green, 1s yellow and 1s all-red;
+ // keep the full 12s protected pedestrian interval and occupancy gate.
+ const signalSlot=6,signalGreen=4,walkStart=signalSlot*4,signalPeriod=walkStart+12,phase=p=>((p.time%signalPeriod)+signalPeriod)%signalPeriod;
  const movement=v=>v===true?1:v===false?0:Number(v);
  function aspect(p,dir){const dt=phase(p)-signalSlot*movement(dir);return dt>=0&&dt<signalGreen?0:dt>=signalGreen&&dt<signalGreen+1?1:2;}
  const green=(p,dir)=>aspect(p,dir)===0;
@@ -115,7 +117,8 @@ const loopR26=(()=>{
   };
   const occupied=inside(p)||cars.some(c=>!c.pending&&inside(c))||
    (typeof r31Stops!=='undefined'&&inside(r31Stops.current()))||
-   (typeof impoundScene!=='undefined'&&impoundScene.active&&inside(impoundScene));
+   (typeof impoundScene!=='undefined'&&impoundScene.active&&inside(impoundScene))||
+   inside(window.r40SupportPolicePose?.());
   if(occupied){if(grant.allowed)grant.revoked=true;grant.allowed=false;return 2;}
   if(t<walkStart+2&&!grant.revoked)grant.allowed=true;
   return grant.allowed&&!grant.revoked?0:2;

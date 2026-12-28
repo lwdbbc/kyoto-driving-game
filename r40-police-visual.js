@@ -289,7 +289,7 @@ const r40PoliceVisual=(()=>{
     }else left=Math.round(left+(right-left-w)/2);
     w=Math.max(100,Math.floor(w));let h=Math.round(w*112/384)+4;
     const box={x:left,y:top,w,h};metrics.previewBox=box;const key=[left,top,w,h].join('/');
-    if(key!==layoutKey){preview.style.left=left+'px';preview.style.top=top+'px';preview.style.width=w+'px';preview.style.height=h+'px';layoutKey=key;}
+    if(key!==layoutKey){preview.style.left=left+'px';preview.style.top=top+'px';preview.style.width=w+'px';preview.style.height=h+'px';document.body.style.setProperty('--r56-rear-bottom',(top+h+4)+'px');layoutKey=key;}
   }
   function refreshExterior(p,root,frame,cadence){
     if(!metrics.exteriorPreview||!context||context.isContextLost()||previewDisabled){preview.hidden=true;return;}

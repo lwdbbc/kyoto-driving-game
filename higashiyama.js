@@ -357,6 +357,7 @@ for (let g of courtyards) scene.remove(g);
 const houses = [];
 for (let i = 0; i < 6; i++) {
   let g = group();
+  g.userData.r45Prototype=true;
   shop(g, 0, 0, 0, 9.75, i, true);
   bake(g);
   houses.push(g);
@@ -368,7 +369,8 @@ function gardenSide(g, proto, d, sign, extra = 1.37) {
   obj.rotation.y = -Math.atan(slope(d)) + (sign < 0 ? PI : 0);
   obj.position.set(-d, gradeY(d) + 0.07, -centerS(d) - sign * width);
   g.add(obj);
-  if(obj.userData.r45Prototype)r45SolidPost(obj,obj.userData.r45TreeX,.06,-4.38,6.25*.046,"tree");
+  r45Solid.instantiate(obj);
+  if(Number.isFinite(obj.userData.r45TreeX))r45SolidPost(obj,obj.userData.r45TreeX,.06,-4.38,6.25*.046,"tree");
   return obj;
 }
 function strip(g, col, d0, d1, start, end, steps = 10) {

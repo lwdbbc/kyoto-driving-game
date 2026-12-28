@@ -199,12 +199,33 @@ const r45Solid=(()=>{
  function add(g,x,y,z,r,kind,w=0,d=0){
   g.updateWorldMatrix(true,false);
   const q=V(x,y,z).applyMatrix4(g.matrixWorld),axis=V(1,0,0).transformDirection(g.matrixWorld);
+  // R56: a reusable garden/shop template is built at the scene origin
+  // and removed before display. Record its footprints in template-local
+  // space; registering them in world space creates invisible obstacles
+  // in the Kamogawa departure lane.
+  let proto=g;while(proto&&!proto.userData?.r45Prototype)proto=proto.parent;
+  if(proto){proto.updateWorldMatrix(true,false);const inv=proto.matrixWorld.clone().invert();
+   q.applyMatrix4(inv);axis.transformDirection(inv);
+   (proto.userData.r56SolidLocal||(proto.userData.r56SolidLocal=[])).push({x:q.x,y:q.y,z:q.z,r,kind,a:Math.atan2(-axis.z,axis.x),w,d});
+   return;
+  }
+  register(q,axis,r,kind,w,d);
+ }
+ function register(q,axis,r,kind,w,d){
   const o={x:q.x,s:-q.z,y:q.y,r,kind,a:Math.atan2(-axis.z,axis.x),w,d};
   if(!Number.isFinite(q.x+q.y+q.z)||r<=0)return;
   const k=[kind,Math.round(q.x*100),Math.round(q.y*100),Math.round(q.z*100),Math.round(w*100),Math.round(d*100)].join('/');
   if(keys.has(k))return;keys.add(k);records.push(o);
   const id=key(o.x,o.s);if(!buckets.has(id))buckets.set(id,[]);buckets.get(id).push(o);
   if(kind==='building')stats.buildings++;else if(w&&d)stats.fixtures++;else stats.posts++;
+ }
+ function instantiate(g){
+  g.updateWorldMatrix(true,false);
+  for(const o of g.userData.r56SolidLocal||[]){
+   const q=V(o.x,o.y,o.z).applyMatrix4(g.matrixWorld),axis=V(cos(o.a),0,-sin(o.a)).transformDirection(g.matrixWorld);
+   register(q,axis,o.r,o.kind,o.w,o.d);
+  }
+  delete g.userData.r45Prototype;delete g.userData.r56SolidLocal;
  }
  function near(x,s,y,range=5,buildings=false){
   stats.queries++;const r=range+(buildings?8:2),out=[];
@@ -257,7 +278,7 @@ const r45Solid=(()=>{
   }
   stats.walkerBlocked++;if(prev&&walkerClear(prev.x,y,prev.z,margin))return {x:prev.x,z:prev.z,y};return null;
  }
- return {post,building,fixture,near,pointDepth,walkerClear,sweptWalker,safeWalker,records,stats};
+ return {post,building,fixture,instantiate,near,pointDepth,walkerClear,sweptWalker,safeWalker,records,stats};
 })();
 const r45SolidPost=(g,x,y,z,r,kind)=>r45Solid.post(g,x,y,z,r,kind);
 function mesh(p, geo, c, x = 0, y = 0, z = 0) {

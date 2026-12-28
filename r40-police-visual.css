@@ -101,3 +101,30 @@ body.album-open #r47Contest,body:has(dialog[open]) #r47Contest{display:none!impo
 #r47Contest[data-r53-level="5"] .r47-meter i{background:linear-gradient(90deg,#e9bd57,#ee7257,#ff496f)}
 #r47ContestAction[data-ready=yes]{outline:2px solid #f8e09c;outline-offset:-2px}
 @media(max-width:740px) and (orientation:landscape){#r53HeatPips i{width:9px;height:6px}#r53HeatLabel{font-size:9px}}
+
+/* R56: pursuit state is a quiet two-line edge strip rather than a red card.
+   Retain the live chase stage, round, escalation and distance/time/pressure
+   text, and the existing pressure bar without obstructing the roadway. */
+#r47Contest{
+  grid-template-columns:minmax(0,1fr) auto;gap:1px 6px;
+  padding:3px 5px;border-radius:5px;top:88px;
+  width:max-content;max-width:min(232px,35%);
+  background:#20334b9c;border-color:#ffb98b79;
+}
+#r47Contest .r53-heat{grid-row:1;grid-column:2;gap:2px}
+#r47Contest #r53HeatPips{display:none}
+#r47Contest #r53HeatLabel{font-size:9px;line-height:1.15;white-space:nowrap}
+#r47Contest #r47ContestLabel{grid-row:1;grid-column:1;font-size:10px;line-height:1.18;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#r47Contest #r47ContestDetail{grid-row:2;grid-column:1/-1;font-size:9px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#r47Contest .r47-meter{grid-row:3;grid-column:1/-1;height:2px;border-radius:1px}
+#r47Contest[data-r51-heat=severe]{background:#482923a6!important}
+#r47Contest[data-r53-level="3"]{background:#453326a6!important}
+#r47Contest[data-r53-level="4"]{background:#512a29a6!important}
+#r47Contest[data-r53-level="5"]{background:#591f30a6!important}
+html.force-landscape #r47Contest{right:var(--R,14px)}
+/* The compact legacy icon is redundant when this chase strip exists.
+   Hide the duplicate even when a fine momentarily has display priority. */
+html body[data-r36-alert=fine] #impoundBanner[data-r47=yes][data-r36-pulse=live]{visibility:hidden!important}
+@media(max-width:740px) and (orientation:landscape){
+ #r47Contest{max-width:35%;padding:2px 4px}
+}

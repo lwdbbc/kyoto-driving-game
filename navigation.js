@@ -298,6 +298,8 @@ function navigate(p) {
       p.gear === 0 ? '按 I 点火' : '先按 P 驻车',
       p.gear === 0 ? 'I' : 'P',
     );
+  if(r35Enforcement.activeChase()&&abs(p.x)<5&&p.s<30&&cos(p.a)<-.35)
+    return make('stop','前方道路尽头','操控有效 · 可倒车或掉头',stopped?'R':'S','鸭川河畔');
   if(local&&local.id!=='peak'&&(selected||bay||lot))return navParking(p,local,make);
   const pedestrianB=loopR26.bApproach(p);
   if(pedestrianB&&!local&&!loopR26.green(p,pedestrianB.dir)&&loopR26.pedestrianAspect?.(p)===0)return make('stop','B 路口 · 行人通行','行人通行 · 预计 '+loopR26.greenInB(p,pedestrianB.dir)+' 秒绿灯','S','B · 十字路口');

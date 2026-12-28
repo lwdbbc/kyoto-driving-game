@@ -749,6 +749,7 @@ function shop(g, x, z, ry, w, idx, detail) {
   sceneDetails.facade(g,x,z,ry,w,idx);
   gionPilot.registerShop(g,x,z,ry,w,idx % businesses.length);
   if(x!==0||z!==0){routeLife.registerShop(x,0,z,ry,w,idx);r45Solid.building(b,0,0,-3.8,w,8.4);}
+  else if(g.userData.r45Prototype)r45Solid.building(b,0,0,-3.8,w,8.4);
   box(b, wallMat(wall), 0, (h + 3.38) * 0.5, -4, w, h - 3.38, 8);
   // A new photographed upper story is integrated into the existing facade;
   // roof and original storefront/door remain fully three dimensional.
@@ -1283,8 +1284,8 @@ board(-6.25, -247, 0, '↑ 三年坂・清水寺');
 // 2) 东岸街口误右转向东（x=+45 断头）：x=+15 入口预告掉头牌 + x=+49.2 全宽双车道实体路障（避开 x=46 东行车流折返点不穿模）
 roadsideUTurnSign(14.5, -226.4, -PI / 2 + 0.15);
 roadClosedGate(49.2, -232, -PI / 2, 8.6, false);
-// 3) 鸭川起点后方向南尽头（s=-15 断头）：z=+16.6 覆盖南行车道与鸭川停车场南端，面向北侧来车提示掉头
-roadClosedGate(-5.6, 16.6, PI, 10.6, false);
+// 3) 鸭川起点后方向南尽头（s=-15 断头）：z=+15.15 覆盖双向车道与鸭川停车场南端，面向北侧来车提示掉头
+roadClosedGate(-5.03, 15.15, PI, 19.54, false);
 bake(boards);
 // 补齐东岸街口直行尽头与东侧延伸远景，复用带窗格的京都建筑立面贴图，告别空白灰盒
 const farVista = group();

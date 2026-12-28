@@ -288,8 +288,8 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const gridEl = document.getElementById('impoundGrid');
 
   if (badgeEl) badgeEl.textContent = '🚔 游戏挑战 · 行程结算';
-  if (headEl) headEl.textContent = customTitle || '行程中止';
-  if (stampEl) stampEl.textContent = '停车检查';
+  if (headEl) headEl.textContent = moving?'拦截完成 · 行程结束':customTitle || '行程中止';
+  if (stampEl) stampEl.textContent = moving?'现场检查完毕':'停车检查';
   if (camLoc) camLoc.textContent = where;
 
   if (snapImg) {
@@ -332,6 +332,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
 }
 function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = '', customDesc = '', isWanted = false) {
   const f = trip.flags;
+  if(f.impounded||trip.ended)return; // only one disposition per trip
   f.impounded = true;
   // Fixed game vehicle-service cost. Challenge success/refusal counts
   // never add a charge or increase the fictional outcome.
@@ -375,6 +376,7 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   keys = {};
   if (typeof saveTrip === 'function') saveTrip();
   showImpoundEnding(where, reasonTitle, reasonDesc, scaled, customTitle, customDesc, isWanted);
+  if(f.r35Case?.stage==='detained'&&!window._arrestSnapshotUrl)window._captureArrestSnap=true;
 }
 function lockInterceptedPlayer(p) {
   // R55: migrate the old timed chase to the live geometry-driven game.

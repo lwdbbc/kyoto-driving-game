@@ -248,7 +248,7 @@ const r40PoliceVisual=(()=>{
   function interceptionShot(p,cam,root,dt){
     const c=trip.flags.r35Case;
     if(shotOwner!==p){shotOwner=p;shotWeight=0;shotTime=p.time;}
-    const ready=!!(c&&!c.done&&['front-lock','intercept','review'].includes(c.stage)&&abs(p.v)<.8&&!reducedPref.matches&&!paused);
+    const ready=!!(c&&!c.done&&c.stage==='review'&&abs(p.v)<.8&&!reducedPref.matches&&!paused);
     const units=ready?activeUnits(p):[],q=units.sort((a,b)=>Math.hypot(a.x-p.x,a.s-p.s)-Math.hypot(b.x-p.x,b.s-p.s))[0];
     let chosen=null;
     if(q&&Math.hypot(q.x-p.x,q.s-p.s)<20){
@@ -260,6 +260,23 @@ const r40PoliceVisual=(()=>{
         if(clear&&r45Solid.near(ax,as,gradeY(-ax),1.3,true).some(o=>r45Solid.pointDepth(ax,as,o,.65)>0))clear=false;
         if(clear){chosen={ax,as,y:max(root.y+(box?6.6:4.8),gradeY(-ax)+(box?6.4:4.6)),targetX:box?p.x:mix(p.x,q.x,.48),targetS:box?p.s:mix(p.s,q.s,.48)};break;}
       }
+    }
+    // At tight junction corners use a shorter elevated composition
+    // over the roadway. The existing camera follows the actual officer;
+    // no overlay movie or replacement road scene.
+    if(ready&&!chosen&&c.r59Proof){
+      for(const lateral of [0,1.7,-1.7])for(const back of [5.2,3.8]){
+        const ax=p.x+back*sin(p.a)+lateral*cos(p.a),as=p.s-back*cos(p.a)+lateral*sin(p.a);
+        if(!roadPointClear(ax,as)||r45Solid.near(ax,as,gradeY(-ax),1.1,true).some(o=>r45Solid.pointDepth(ax,as,o,.45)>0))continue;
+        chosen={ax,as,y:root.y+5.1,targetX:p.x,targetS:p.s};break;
+      }
+    }
+    if(chosen&&impoundOfficer.root.visible){
+      const focus=c.r59Proof?.at!=null?.44*(1-Math.exp(-Math.max(0,c.review||0)*1.5)):0;
+      chosen.ax=mix(chosen.ax,p.x,focus);chosen.as=mix(chosen.as,p.s,focus);
+      chosen.y=mix(chosen.y,root.y+2.8,focus);
+      chosen.targetX=mix(chosen.targetX,impoundScene.offX,.30+focus*.40);
+      chosen.targetS=mix(chosen.targetS,impoundScene.offS,.30+focus*.40);
     }
     const target=chosen?1:0;
     if(!ready){shotTime=p.time;shotWeight=0;metrics.interceptionShot=false;return;}

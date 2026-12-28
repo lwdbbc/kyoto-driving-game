@@ -2511,3 +2511,23 @@ body:has(#journal[open] .r53-verdict) #notice{display:none!important}
 .r54-summary .r38-pursuit{padding:5px 7px;border:1px solid #84989155;border-radius:5px;background:#8fa9a015}
 #impoundModal .r54-summary .r54-group-title{color:#bbd9c5}
 @media(max-height:460px){.r54-summary .r54-group-title{margin:6px 0 3px}.r54-summary .r54-group-title small{font-size:9px}}
+
+/* R59: result card only after the 3D officer scene has completed. */
+.r59-decision{display:flex;flex-direction:column;gap:3px;padding:7px 9px;margin:6px 0;background:#30453b33;border:1px solid #8caa9970;border-radius:7px}
+.r59-decision>b,.r59-lines>b{font-size:12px;letter-spacing:.04em}
+.r59-decision>span{font-size:13px;font-weight:650;line-height:1.4}
+.r59-lines ul{list-style:none;padding:0;margin:4px 0}
+.r59-lines li{display:flex;justify-content:space-between;gap:8px;align-items:baseline;border-bottom:1px solid #78968840;padding:4px 0;font-size:12px}
+.r59-lines li strong{text-align:right;white-space:nowrap;font-weight:650}
+#impoundModal:not([hidden]) .im-card{animation:r59-result-in .32s ease-out both}
+@keyframes r59-result-in{from{opacity:.1;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#impoundModal:not([hidden]) .im-card{animation:none}}
+
+@media(max-height:470px){
+ #impoundModal .im-head .im-badge{display:none}
+ #impoundModal .r53-verdict-top{margin-bottom:3px}
+ #impoundModal .r53-verdict-top small{display:none}
+ #impoundModal .r59-decision{padding:4px 7px;margin:3px 0}
+ #impoundModal .r59-decision>span{font-size:12px}
+ #impoundModal .r59-lines li{padding:2px 0}
+}

@@ -119,9 +119,60 @@ const r35Enforcement=(()=>{
    carContactDepth(q,p)<=0&&(!impoundScene.active||carContactDepth(q,impoundScene)<=0)&&
    Math.hypot(q.x-p.x,q.s-p.s)>5.7;
  }
+ // R60: a fictional, preplaced arcade encounter for the confirmed
+ // accident-departure story. Use only existing drivable game geometry,
+ // the ordinary collision bodies and inspection animation; no invisible
+ // wall, change to controls or time-based loss of the game.
+ function r60AccidentStory(c){
+  return !!(c?.accident&&c.severe&&trip.flags.r52Crash?.phase==='fled');
+ }
+ function r60Roadblock(p,c,g,list){
+  if(!r60AccidentStory(c)||!g||support||(c.r60Retry||0)>trip.time)return false;
+  c.r60Retry=trip.time+.35;
+  // These are scene-placement intervals in the fictional map, not
+  // instructions about a real road. Skip any occupied or invalid pose.
+  for(const distance of [42,56,70,34,84]){
+   const m=g.m+g.dir*distance;if(m<g.lo+3||m>g.hi-3)continue;
+   for(const lane of [.5,.43,.57,.35,.65]){
+    const base=pose(g,m,lane),q={...base,a:base.a+PI/2};
+    const z=relative(p,q,p.a);
+    if(z.f<25||Math.hypot(q.x-p.x,q.s-p.s)<29||!supportClear(q,p,list))continue;
+    const car=makeSupport();
+    support={...q,active:true,m,key:g.key,dir:g.dir,lane,v:0,caseRound:c.round,role:'r60-cross',originA:q.a};
+    car.root.visible=true;positionCar(car,q.x,q.s,q.a);moveCar(car,0,0,true,0,0);
+    c.r60BlockAt=trip.time;c.r60BlockCount=(c.r60BlockCount||0)+1;c.supportDispatched=true;
+    // Keep the second visible car across the road instead of making
+    // both cruisers follow in a line. The rear unit keeps its own path.
+    if(['tail','pass','block','escort','checkpoint'].includes(c.stage)&&relative(p,impoundScene,p.a).f<0){
+     c.stage='tail';delete c.passLane;delete c.blockLane;c.sideDuel=0;
+    }
+    flash('前方道路有警车',1.2);return true;
+   }
+  }return false;
+ }
+ function r60ParkedBlock(p,c,g,dt,list){
+  if(support?.role!=='r60-cross')return false;
+  const dist=Math.hypot(p.x-support.x,p.s-support.s);
+  // Keep the existing body and its collision until the scene has been
+  // left well behind. A later encounter is a new offscreen game unit.
+  if(dist>115&&Math.abs(p.v)>2&&(!g||g.key!==support.key||g.dir!==support.dir||(g.m-support.m)*support.dir>100)){
+   clearSupport();c.r60Retry=trip.time+.6;return true;
+  }
+  support.v=0;
+  return true;
+ }
  function supportStep(p,c,g,dt,list){
   if(c.done||c.stage==='review'||c.stage==='intercept'||c.stage==='front-lock'||c.stage==='terminal-close'){if(support)support.v=0;return;}
+  if(r60ParkedBlock(p,c,g,dt,list))return;
   if(!support){
+   // During the accident story prioritize the authored cross-road
+   // encounter; other violations keep their original chase flow.
+   if(r60AccidentStory(c)){
+    if(r60Roadblock(p,c,g,list))return;
+    // A short branch or occupied scene may not have a valid cross-road
+    // pose. Keep the proven ordinary physical encounter as a fallback.
+    if(trip.time-(trip.flags.r52Crash.fledAt??trip.time)<2.2)return;
+   }
    const level=pursuitStats().level,tune=r53Tune();
    if(!g||!(c.round>1||c.severe&&(level>=3||c.refusalMarked)&&c.roundAge>=tune.reinforce))return;
    // Allocate only one extra game car. A distant reinforcement can enter
@@ -138,6 +189,9 @@ const r35Enforcement=(()=>{
     }
    }
    return;
+  }
+  if(r60AccidentStory(c)&&support.role!=='r60-cross'&&Math.hypot(p.x-support.x,p.s-support.s)>115){
+   clearSupport();c.r60Retry=trip.time+.6;return;
   }
   if(!g||g.key!==support.key||g.dir!==support.dir){
    if(support.role==='gate')support.role='tail';
@@ -206,7 +260,7 @@ const r35Enforcement=(()=>{
  function priorityUnits(){
   const c=trip.flags.r35Case;
   if(trip.mode==='free'||!c||c.done||!c.severe||c.stage==='review')return [];
-  return [impoundScene.active&&impoundCar.root.visible?impoundScene:null,support&&support.active&&supportCar.root.visible?support:null].filter(Boolean);
+  return [impoundScene.active&&impoundCar.root.visible?impoundScene:null,support&&support.active&&supportCar.root.visible&&support.role!=='r60-cross'?support:null].filter(Boolean);
  }
  function brakeDirective(){}
  function physicalClosure(p,c){
@@ -478,7 +532,7 @@ const r35Enforcement=(()=>{
  function show(msg,sub){
   const b=document.getElementById('impoundBanner');if(!b)return;b.hidden=false;b.dataset.stage='police';b.dataset.r35='yes';
   const c=trip.flags.r35Case;
-  const cue=c?.stage==='review'?['交警检查','请稍候']:c?.stage==='released'?['检查完毕','可以继续驾驶']:c?.stage==='search'?['警笛渐远','注意路况']:c?.stage==='front-lock'||c?.stage==='checkpoint'||c?.stage==='block'||c?.stage==='terminal-close'||c?.stage==='terminal-wait'?['警车靠近','注意车辆']:c?['警车追来','请安全停车']:['请安全停车','注意路况'];
+  const cue=c?.stage==='review'?['交警检查','请稍候']:c?.stage==='released'?['检查完毕','可以继续驾驶']:support?.role==='r60-cross'&&c?.stage!=='search'?['前方警车','注意车辆']:c?.stage==='search'?['警笛渐远','注意路况']:c?.stage==='front-lock'||c?.stage==='checkpoint'||c?.stage==='block'||c?.stage==='terminal-close'||c?.stage==='terminal-wait'?['警车靠近','注意车辆']:c?['警车追来','请安全停车']:['请安全停车','注意路况'];
   document.getElementById('impoundBanTitle').textContent=cue[0];
   document.getElementById('impoundBanSub').textContent=cue[1];
   document.getElementById('impoundBanFill').style.width='0%';
@@ -957,7 +1011,7 @@ const r35Enforcement=(()=>{
    flash('🚨 请立即停车',2.8);
   }
   const tuning=r53Tune();
-  if(c.severe&&c.stage==='tail'&&c.roundAge>=(c.round>1?min(3,tuning.pass):tuning.pass)&&g?.passable)c.stage='pass';
+  if(c.severe&&c.stage==='tail'&&c.roundAge>=(c.round>1?min(3,tuning.pass):tuning.pass)&&g?.passable&&support?.role!=='r60-cross')c.stage='pass';
   // On the same actual route use longitudinal coordinate + physical lane
   // blend. At route transitions follow the real breadcrumb geometry.
   if(g&&g.key===c.policeKey&&g.dir===c.policeDir){
@@ -1073,12 +1127,15 @@ const r35Enforcement=(()=>{
   // An actual close car is still required before the game can force a stop.
   if(!bProtected&&!c.stopOrder&&contestReady(c)&&front&&c.severe){
    orderStop(p,c,front);
-   if(c.stage==='tail')c.stage=g?.passable?'pass':'escort';
+   if(c.stage==='tail'&&support?.role!=='r60-cross')c.stage=g?.passable?'pass':'escort';
   }
   if(!bProtected&&front&&front.z.f>0&&abs(front.z.l)<2.8&&c.refusalMarked&&
      (contestReady(c)||c.roundAge>=10&&c.stage==='checkpoint'&&speed<5&&front.dist<13)&&
      (c.stage==='checkpoint'||front.id==='support'&&support?.role==='gate'))orderStop(p,c,front);
   if(!bProtected&&c.severe&&stopped&&support&&unit&&unit.dist<17&&frontPlan(p,c,g))return true;
+  if(!bProtected&&r60AccidentStory(c)&&support?.role==='r60-cross'&&stopped&&impoundScene.active&&carContactDepth(p,support)>=-.018&&Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s)<19){
+   if(terminalPlan(p,c))return true;
+  }
   if(!bProtected&&c.severe&&stopped&&c.stop>.8&&(terminalArea(p)||support)&&unit&&unit.dist<19){
    if(physicalClosure(p,c)){c.r54Boxed=true;beginReview(p,c);return true;}
    if(terminalPlan(p,c))return true;

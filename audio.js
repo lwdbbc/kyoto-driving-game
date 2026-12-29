@@ -422,7 +422,7 @@ const r40PoliceAudio=(()=>{
     if(!c||c.done||!poses.some(q=>q.d<55)){if(hailSource||hailPending||hailUtterance)cancelHail();return;}
     if(hailOwner!==c){cancelHail();hailOwner=c;hailPlayed.clear();hailKey='';hailAt=-Infinity;}
     const round=c.round||1,initial=round===1?'initial':'renewed';
-    const desired=(c.stopOrder||c.stage==='checkpoint'||c.stage==='front-lock')?'block':round>1&&!hailPlayed.has(round+':renewed')?'renewed':c.refusalMarked?'refusal':initial;
+    const desired=(c.stopOrder||c.stage==='checkpoint'||c.stage==='front-lock'||c.stage==='terminal-close'||c.stage==='terminal-wait')?'block':round>1&&!hailPlayed.has(round+':renewed')?'renewed':c.refusalMarked?'refusal':initial;
     // First alert is never repeated, and each subsequent round earns its
     // different escalation line. One voice at a time, music untouched.
     const stage=!hailPlayed.has(round+':'+initial)&&desired!=='block'?initial:desired;

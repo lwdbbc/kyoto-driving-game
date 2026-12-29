@@ -130,10 +130,14 @@ const reverseR25=(()=>{
       if(p.time-beepAt>=interval){tone(nearest<=.65?1000:770,.075,.075,ac.currentTime+.006,'sine');beepAt=p.time;}
     }
   }
-  function capture(p){
+  function captureDue(p){
     const mode=qualityMode,settings=modes[mode]||modes.eco;
     const interval=abs(p.v)>.04?settings.interval:.38;
-    if(p.time>=last&&p.time-last<interval&&mode===lastQuality&&snap)return;
+    return !(p.time>=last&&p.time-last<interval&&mode===lastQuality&&snap);
+  }
+  function capture(p){
+    const mode=qualityMode;
+    if(!captureDue(p))return;
     last=p.time;
     snap={x:p.x,s:p.s,a:p.a,steer:p.steer||0,v:p.v};
     updateSensorUI(p,sense(p));
@@ -141,7 +145,7 @@ const reverseR25=(()=>{
       panel.dataset.fallback='true';state.fallback=true;document.getElementById('r25Mode').textContent='兼容模式 · 距障引导';lastQuality=mode;return;
     }
     const oldTarget=renderer.getRenderTarget(),oldViewport=renderer.getViewport(vp).clone(),oldScissor=renderer.getScissor(sc).clone(),oldScissorTest=renderer.getScissorTest();
-    const oldVisible=player.root.visible;
+    const oldVisible=player.root.visible,shadowPending=renderer.shadowMap?.needsUpdate;
     skySave.copy(sky.position);
     try{
       build(mode);
@@ -152,12 +156,15 @@ const reverseR25=(()=>{
       player.root.localToWorld(cameraPosition);player.root.localToWorld(cameraAim);
       cam.position.copy(cameraPosition);cam.lookAt(cameraAim);cam.updateMatrixWorld(true);
       player.root.visible=false;sky.position.copy(cam.position);
+      // Reuse the existing shadow map. The main camera owns shadow updates.
+      if(renderer.shadowMap)renderer.shadowMap.needsUpdate=false;
       renderer.setRenderTarget(target);renderer.setScissorTest(false);renderer.render(scene,cam);
       state.captures++;state.fallback=false;panel.dataset.fallback='false';document.getElementById('r25Mode').textContent='倒车影像 · 实时';
     }catch(e){
       failed=true;state.errors++;state.fallback=true;panel.dataset.fallback='true';document.getElementById('r25Mode').textContent='兼容模式 · 距障引导';console.warn('Reverse camera fallback',e);
     }finally{
       player.root.visible=oldVisible;sky.position.copy(skySave);renderer.setRenderTarget(oldTarget);
+      if(renderer.shadowMap)renderer.shadowMap.needsUpdate=shadowPending;
       renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);
     }
   }
@@ -240,5 +247,5 @@ const reverseR25=(()=>{
   }
   screenEl.addEventListener('webglcontextlost',()=>{failed=true;hide();dispose();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hide();});
-  return {prepare,capture,draw,hide,reset,active,sense,path,state};
+  return {prepare,captureDue,capture,draw,hide,reset,active,sense,path,state};
 })();

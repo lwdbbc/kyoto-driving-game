@@ -39,7 +39,7 @@ function showResume(data) {
   el('restoreSave').hidden = false;
   el('restoreSave').textContent = data.trip.ended ? '上次成绩单' : '继续上次行程';
   el('saveStatus').textContent =
-    modeNames[data.trip.mode] + ' · ' + namedPlace(data.state) + ' · ' + stampTime(data.trip.time)+(r49Memory.recovery?' · 上次在B附近，继续最近保存':'');
+    modeNames[data.trip.mode] + ' · ' + namedPlace(data.state) + ' · ' + stampTime(data.trip.time)+(r49Memory.recovery?' · 上次行程可能被中断，继续最近保存':'');
 }
 // Historical saved text only: preserve all amounts, timestamps, IDs and event codes.
 function r36LegacyCopy(v){

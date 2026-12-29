@@ -268,6 +268,8 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const ban = document.getElementById('impoundBanner');
   if (ban) ban.hidden = true;
   if (!mod) return;
+  // The result gets a visible DOM before any optional summary builders.
+  mod.hidden=false;mod.scrollTop=0;
   r53ClearEndingAlerts();mod.dataset.r35='yes';
   const f = trip.flags || {};
   const moving=!!(f.r35Case?.done&&f.r35Case.stage==='detained');
@@ -275,8 +277,6 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const fineCash = trip.infractions.reduce((sum, x) => sum + (x.code === 'impound' ? 0 : x.amount || 0), 0);
   const fineDep = trip.infractions.reduce((sum, x) => sum + (x.code === 'impound' ? 0 : x.deposit || 0), 0);
   const totalRoadFine = fineCash + fineDep;
-  const verdict=typeof r53Verdict==='function'?r53Verdict(trip):null;
-
   const badgeEl = mod.querySelector('.im-badge');
   const headEl = mod.querySelector('h2');
   const descEl = document.getElementById('impoundDesc');
@@ -330,9 +330,36 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   if(gridEl&&typeof r38EndingSummary==='function')gridEl.insertAdjacentHTML('afterbegin',r38EndingSummary(trip,'驾驶表现与挑战结算',false));
   mod.hidden = false;mod.scrollTop=0;
 }
-function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = '', customDesc = '', isWanted = false) {
+// R61: keep the journey commitment and its result presentation separate.
+// A rendering/summary failure must not stop a committed journey without
+// a panel. The fallback shows the same recorded, fictional game charges.
+function r61ShowCommittedEnding(c){
+  try{showImpoundEnding(c.where,c.reasonTitle,c.reasonDesc,c.fee,c.customTitle,c.customDesc,c.isWanted);}
+  catch(e){
+    console.warn('详细结算显示暂不可用，使用基本结算',e);
+    const mod=document.getElementById('impoundModal');
+    if(!mod)return;
+    mod.dataset.r35='yes';mod.hidden=false;mod.scrollTop=0;
+    const head=mod.querySelector('h2'),desc=document.getElementById('impoundDesc'),grid=document.getElementById('impoundGrid');
+    if(head)head.textContent=trip.flags?.r35Case?.stage==='detained'?'拦截完成 · 行程结束':c.customTitle||'行程中止';
+    if(desc)desc.textContent='本局车辆暂停使用，可查看记录或重新出发。';
+    if(grid){
+     grid.replaceChildren();
+     const title=document.createElement('b');title.textContent='游戏判决 · 本局处罚结果';grid.appendChild(title);
+     const summary=document.createElement('p');const rows=Array.isArray(trip.infractions)?trip.infractions:[];
+     const driving=rows.filter(x=>['red','wrong','fast','priority','parking','crosswalk','horn'].includes(x.code));
+     const points=driving.reduce((n,x)=>n+(Number.isFinite(Number(x.points))&&x.points!=null?Math.max(0,Number(x.points)):R38_TRAFFIC_TYPES[x.code]?.[1]||0),0);
+     summary.textContent='违章行为统计：'+driving.length+' 次 · 游戏扣分 '+points+' 分 · 本局费用 ¥'+rows.reduce((n,x)=>n+(Number(x.amount)||0)+(Number(x.deposit)||0),0).toLocaleString();
+     grid.appendChild(summary);
+     for(const r of rows){const el=document.createElement('div');el.textContent=(r.what||'游戏记录')+' · ¥'+((Number(r.amount)||0)+(Number(r.deposit)||0)).toLocaleString();grid.appendChild(el);}
+     const note=document.createElement('p');note.textContent='以上为虚构游戏剧情和游戏币结算，非现实处罚。';grid.appendChild(note);
+    }
+  }
+}
+function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = '', customDesc = '', isWanted = false, movingCase = null) {
   const f = trip.flags;
-  if(f.impounded||trip.ended)return; // only one disposition per trip
+  // Only one financial disposition per trip, even if the handler is retried.
+  if(f.impounded||trip.ended){if(f.r61Settlement&&!trip.ended)trip.ended=f.r61Settlement.customTitle||'行程中止';if(f.r61Settlement&&document.getElementById('impoundModal')?.hidden)r61ShowCommittedEnding(f.r61Settlement);return;}
   f.impounded = true;
   // Fixed game vehicle-service cost. Challenge success/refusal counts
   // never add a charge or increase the fictional outcome.
@@ -367,15 +394,18 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
       token: 'event/impound',
     });
   }
-  if (typeof finalizeImpoundArrival === 'function') finalizeImpoundArrival();
-  if (typeof playPoliceSiren === 'function') playPoliceSiren(2, 1);
+  // Mark the game result before optional sound, persistence or graphics.
+  f.r61Settlement={where,reasonTitle,reasonDesc,fee:scaled,customTitle,customDesc,isWanted};
+  if(movingCase){movingCase.done=true;movingCase.stage='detained';impoundScene.phase='r35_detained';}
+  else if (typeof finalizeImpoundArrival === 'function') {try{finalizeImpoundArrival();}catch(e){console.warn('现场动作结束不可用',e);}}
   trip.ended = customTitle || '行程中止';
   p.v = p.gas = p.brake = 0;
   p.engine = false;
   p.hand = true;
   keys = {};
-  if (typeof saveTrip === 'function') saveTrip();
-  showImpoundEnding(where, reasonTitle, reasonDesc, scaled, customTitle, customDesc, isWanted);
+  r61ShowCommittedEnding(f.r61Settlement);
+  if (typeof playPoliceSiren === 'function') {try{playPoliceSiren(2,1);}catch(e){console.warn('检查音效不可用',e);}}
+  if (typeof saveTrip === 'function') {try{Promise.resolve(saveTrip()).catch(e=>console.warn('结算暂未保存',e));}catch(e){console.warn('结算暂未保存',e);}}
   if(f.r35Case?.stage==='detained'&&!window._arrestSnapshotUrl)window._captureArrestSnap=true;
 }
 function lockInterceptedPlayer(p) {

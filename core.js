@@ -58,31 +58,48 @@ const r49Memory=(()=>{
  const geos=new Map(),maps=new Map(),materialsSeen=new WeakMap();
  const texProps=['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap','alphaMap'];
  let owner=null,lastT=0,clock=0,frame=0,zone=false,previousZone=false,recovery=false;
+ let chaseBudget=false,chaseUntil=0,lastMarker=-Infinity;
+ // R61: a pursued vehicle traverses several scene-allocation zones, not
+ // merely the original B approach. Keep the admitted Apple GPU budget
+ // until the encounter is over and old scene resources have aged out.
  const KEY='kyoto.r49.lastCorridor';
- const stats={active:false,recovery:false,geoFreed:0,texFreed:0,geoBytes:0,texPixels:0,geoReused:0,texReused:0,trackedGeo:0,trackedTex:0,scaledCanvases:0,canvasOriginal:0,canvasBudget:0,checkpoints:0,compactBakes:0,compactVertices:0,peakCompactBytes:0};
+ const stats={active:false,recovery:false,geoFreed:0,texFreed:0,geoBytes:0,texPixels:0,geoReused:0,texReused:0,trackedGeo:0,trackedTex:0,scaledCanvases:0,canvasOriginal:0,canvasBudget:0,checkpoints:0,compactBakes:0,compactVertices:0,peakCompactBytes:0,chaseBudget:false,chaseFrames:0,markerWrites:0,residentGeoBytes:0,residentTexPixels:0,peakResidentGeoBytes:0,peakResidentTexPixels:0};
  const disposedGeo=new WeakSet(),disposedMap=new WeakSet();
  try{const old=JSON.parse(localStorage.getItem(KEY)||'null');recovery=!!(old&&Date.now()-old.at>=0&&Date.now()-old.at<900000);stats.recovery=recovery;}catch{}
  function begin(p){
   const dt=owner===p?Math.max(0,p.time-lastT):0;
+  if(owner!==p){chaseUntil=0;lastMarker=-Infinity;previousZone=false;}
   owner=p;lastT=p.time;clock+=dt;frame++;
-  zone=apple&&Math.hypot(p.x+700,p.s-270)<330;stats.active=zone;
-  if(apple&&p.go&&!p.finish&&!trip.ended&&zone!==previousZone){
-   try{if(zone){localStorage.setItem(KEY,JSON.stringify({at:Date.now(),x:p.x,s:p.s}));stats.checkpoints++;if(!recording)saveTrip();}else localStorage.removeItem(KEY);}catch{}
+  const c=trip.flags?.r35Case;
+  if(apple&&p.go&&c&&(!c.done&&!trip.ended||trip.ended&&c.stage==='detained'))chaseUntil=clock+12;
+  chaseBudget=apple&&chaseUntil>clock;stats.chaseBudget=chaseBudget;
+  if(chaseBudget)stats.chaseFrames++;
+  zone=apple&&(Math.hypot(p.x+700,p.s-270)<330||chaseBudget);stats.active=zone;
+  if(apple&&p.go&&!p.finish&&!trip.ended){
+   if(zone&&(!previousZone||clock-lastMarker>=12)){
+    // Tiny local diagnostic for OS/process termination (no network, no
+    // history of movements). Latest journey still saved separately.
+    try{localStorage.setItem(KEY,JSON.stringify({at:Date.now(),x:p.x,s:p.s,phase:chaseBudget?'pursuit':'B'}));stats.markerWrites++;if(!previousZone){stats.checkpoints++;if(!recording)saveTrip();}}catch{}
+    lastMarker=clock;
+   }else if(!zone&&previousZone){try{localStorage.removeItem(KEY);}catch{}}
    previousZone=zone;
-  }
+  }else if(apple&&(trip.ended||p.finish)&&previousZone){clearMarker();}
+
  }
  function touch(map,material,geo){
    if(!apple||!context)return;
-   if(geo?.userData?.r49Baked&&geos.get(geo)!==clock){
+   if((geo?.userData?.r49Baked||geo?.userData?.r61StaticAsset)&&geos.get(geo)!==clock){
     if(disposedGeo.has(geo)){stats.geoReused++;disposedGeo.delete(geo);}
     // Move active entry to the tail; sweep examines only oldest entries.
-    geos.delete(geo);geos.set(geo,clock);
+    if(!geos.delete(geo))stats.residentGeoBytes+=bytes(geo);geos.set(geo,clock);
+    stats.peakResidentGeoBytes=Math.max(stats.peakResidentGeoBytes,stats.residentGeoBytes);
    }
    if(material&&materialsSeen.get(material)!==clock){materialsSeen.set(material,clock);
     for(const name of texProps){
      const t=material[name];if(!t?.userData?.r49StaticTexture||t.isRenderTargetTexture||t.isFramebufferTexture||maps.get(t)===clock)continue;
      if(disposedMap.has(t)){stats.texReused++;disposedMap.delete(t);}
-     maps.delete(t);maps.set(t,clock);
+     if(!maps.delete(t))stats.residentTexPixels+=pixels(t);maps.set(t,clock);
+     stats.peakResidentTexPixels=Math.max(stats.peakResidentTexPixels,stats.residentTexPixels);
     }
    }
  }
@@ -93,13 +110,17 @@ const r49Memory=(()=>{
   };
  }
  function bytes(g){let n=g.index?.array?.byteLength||0;for(const x of Object.values(g.attributes||{}))n+=x.array?.byteLength||0;return n;}
+ function pixels(t){const im=t.image;return (im?.width||0)*(im?.height||0);}
  function sweep(){
    if(!apple||!context||frame%3!==0)return;
    // Oldest actual usage only. Never traverse or dispose a currently
    // rendered or shared recently used buffer on the critical draw path.
-   const age=zone?5.5:18;
-   let n=0;for(const [g,t] of geos){if(clock-t<age||n>=3)break;geos.delete(g);stats.geoBytes+=bytes(g);stats.geoFreed++;disposedGeo.add(g);g.dispose();n++;}
-   n=0;for(const [t,when] of maps){if(clock-when<age+2||n>=2)break;maps.delete(t);const im=t.image;stats.texPixels+=(im?.width||0)*(im?.height||0);stats.texFreed++;disposedMap.add(t);t.dispose();n++;}
+   const age=chaseBudget?4.5:zone?5.5:18;
+   // Bound the work per painted frame, including during rapid traversal
+   // between lazy scenery builders. Dispose only GPU caches, retaining
+   // CPU sources for re-upload on a return/turnaround.
+   let n=0;for(const [g,t] of geos){if(clock-t<age||n>=(chaseBudget?10:3))break;geos.delete(g);const b=bytes(g);stats.residentGeoBytes=Math.max(0,stats.residentGeoBytes-b);stats.geoBytes+=b;stats.geoFreed++;disposedGeo.add(g);g.dispose();n++;}
+   n=0;for(const [t,when] of maps){if(clock-when<age+2||n>=(chaseBudget?5:2))break;maps.delete(t);const px=pixels(t);stats.residentTexPixels=Math.max(0,stats.residentTexPixels-px);stats.texPixels+=px;stats.texFreed++;disposedMap.add(t);t.dispose();n++;}
    stats.trackedGeo=geos.size;stats.trackedTex=maps.size;
  }
  function clearMarker(){if(!apple)return;try{localStorage.removeItem(KEY);}catch{}previousZone=false;}
@@ -110,7 +131,7 @@ const r49Memory=(()=>{
    const scale=768/Math.max(cv.width,cv.height),w=Math.max(1,Math.round(cv.width*scale)),h=Math.max(1,Math.round(cv.height*scale));
    try{const c=document.createElement('canvas');c.width=w;c.height=h;const a=c.getContext('2d');a.imageSmoothingEnabled=true;a.imageSmoothingQuality='high';a.drawImage(cv,0,0,w,h);c.__r49Static=true;stats.scaledCanvases++;stats.canvasOriginal+=cv.width*cv.height;stats.canvasBudget+=w*h;return c;}catch{return cv;}
  }
- return {apple,begin,sweep,staticCanvas,clearMarker,stats,get zone(){return zone;},get recovery(){return recovery;}};
+ return {apple,begin,sweep,staticCanvas,clearMarker,stats,get zone(){return zone;},get chaseBudget(){return chaseBudget;},get recovery(){return recovery;}};
 })();
 // R43: B is the first place several independent lazy builders overlap.
 // Permit only one heavy scene-construction job per painted frame when
@@ -118,7 +139,7 @@ const r49Memory=(()=>{
 const r43Budget=(()=>{
  let active=false,used=false,kind=null;
  const stats={frames:0,claimed:0,deferred:0,byKind:{},maxInFrame:0,frameJobs:0};
- function begin(p){active=Math.hypot(p.x+700,p.s-270)<(r49Memory.apple?330:225);used=false;kind=null;stats.frameJobs=0;if(active)stats.frames++;}
+ function begin(p){active=r49Memory.chaseBudget||Math.hypot(p.x+700,p.s-270)<(r49Memory.apple?330:225);used=false;kind=null;stats.frameJobs=0;if(active)stats.frames++;}
  function claim(job){
   if(!active)return true;
   if(used){stats.deferred++;return false;}

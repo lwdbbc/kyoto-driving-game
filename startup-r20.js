@@ -1,7 +1,7 @@
 'use strict';
 // R20: single version key for direct static hosting. The release packer
 // additionally nests all static paths under an immutable release directory.
-const KYOTO_ASSET_VERSION='20261228r60';
+const KYOTO_ASSET_VERSION='20261229r61';
 const startupR20=(()=>{
   const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform||navigator.userAgent));
   const personAsset=input=>/assets\/people\/(?:policeman-in-light-blue-uniform|east-asian-(?:man|woman)-head|southeast-asian-(?:man|woman)-head)\.glb(?:[?#]|$)/.test(String(input));
@@ -13,6 +13,10 @@ const startupR20=(()=>{
   function fitPerson(gltf,person=true,coach=false){
     const sources=new Map();
     for(const scene of gltf.scenes||[gltf.scene])scene?.traverse(o=>{
+      // Imported scenery/vehicle static buffer data is safe to re-upload
+      // after eviction; never retire mutable skinned/morph geometries.
+      if(o.isMesh&&!o.isSkinnedMesh&&o.geometry&&!Object.keys(o.geometry.morphAttributes||{}).length)
+        o.geometry.userData.r61StaticAsset=true;
       for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){
         for(const [prop,limit] of [['map',coach?1536:1024],['normalMap',coach?1024:768],['roughnessMap',512],['metalnessMap',512],['aoMap',512],['emissiveMap',768]]){
           const tex=m[prop],src=tex?.source;if(!src?.data)continue;tex.userData.r49StaticTexture=true;

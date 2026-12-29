@@ -31,7 +31,7 @@ with sync_playwright() as pw:
     touchDrive.axis=sat(angleDiff(want,state.a)*4.5,-.98,.98);
     keys.KeyW=!brake&&state.v<cap/3.6;keys.KeyS=brake||state.v>(cap+2)/3.6;touchDrive.gas=keys.KeyW;step(.05);
     const c=trip.flags.r35Case,a=impoundScene.active?{x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v}:null,u=window.r40SupportPolicePose?.();
-    rows.push({t:trip.time,x:state.x,s:state.s,v:state.v,contact:state.contact,depth:carContactDepth(state,ai),fit:roadFits(state),crash:trip.flags.r52Crash?.phase||null,stage:c?.stage||null,order:!!c?.stopOrder,gas:state.gas,brake:state.brake,askedGas:touchDrive.gas,steer:state.steer,gear:state.gear,trapped:!!trip.flags.trapped,boxed:!!c?.r54Boxed,closure:c?r35Enforcement.physicalClosure(state,c):false,officer:impoundOfficer.root.visible,main:a,dist:a?Math.hypot(a.x-state.x,a.s-state.s):null,policeDepth:a?carContactDepth(state,a):0,supportDepth:u?carContactDepth(state,u):0,support:!!u,supportCar:u?{x:u.x,s:u.s,a:u.a,v:u.v,role:u.role,forward:(u.s-state.s)*cos(state.a)-(u.x-state.x)*sin(state.a),angle:abs(angleDiff(u.a,state.a))}:null,blockAt:c?.r60BlockAt??null,reading:!!impoundOfficer.citationPad?.visible,pressure:c?.contest?.pressure??0,rows:trip.infractions.map(r=>r.code)});
+    rows.push({t:trip.time,x:state.x,s:state.s,v:state.v,contact:state.contact,depth:carContactDepth(state,ai),fit:roadFits(state),crash:trip.flags.r52Crash?.phase||null,stage:c?.stage||null,order:!!c?.stopOrder,gas:state.gas,brake:state.brake,askedGas:touchDrive.gas,steer:state.steer,gear:state.gear,trapped:!!trip.flags.trapped,boxed:!!c?.r54Boxed,closure:c?r35Enforcement.physicalClosure(state,c):false,reviewClosure:c?r35Enforcement.physicalClosure(state,c,true):false,officer:impoundOfficer.root.visible,main:a,dist:a?Math.hypot(a.x-state.x,a.s-state.s):null,policeDepth:a?carContactDepth(state,a):0,supportDepth:u?carContactDepth(state,u):0,support:!!u,supportCar:u?{x:u.x,s:u.s,a:u.a,v:u.v,role:u.role,forward:(u.s-state.s)*cos(state.a)-(u.x-state.x)*sin(state.a),angle:abs(angleDiff(u.a,state.a))}:null,blockAt:c?.r60BlockAt??null,reading:!!impoundOfficer.citationPad?.visible,pressure:c?.contest?.pressure??0,rows:trip.infractions.map(r=>r.code)});
     if(state.contact&&!trip.flags.r52Crash&&goal===0){} 
   }
   keys={};touchDrive.gas=false;touchDrive.axis=0;return rows;
@@ -91,11 +91,12 @@ with sync_playwright() as pw:
  assert blockers and blockers[0]['t']-out['crash']['fledAt']<2.0, (blockers[:1],out['crash'])
  assert blockers[0]['supportCar']['forward']>25 and 1.25<blockers[0]['supportCar']['angle']<1.9,blockers[0]
  assert any(r['supportDepth']>=-.018 and r['supportCar']['role']=='r60-cross' and r['gas']>.8 for r in blockers)
- assert any(r['closure'] and r['reading'] for r in trace),trace[-1]
+ # R61 distinguishes centimeter contact clearance from a usable driving path.
+ assert any((r['closure'] or r['reviewClosure']) and r['reading'] for r in trace),trace[-1]
  ui=p.evaluate("({hidden:document.getElementById('r47Contest').hidden,metricText:document.getElementById('r47ContestDetail').textContent,modal:!document.getElementById('impoundModal').hidden,verdict:document.getElementById('impoundModal').textContent})")
  assert ui['hidden'] and not ui['metricText'] and ui['modal'] and '游戏判决' in ui['verdict'] and '违章行为统计' in ui['verdict']
  result['ui']=ui
- assert any(r['boxed'] and r['closure'] and r['askedGas'] and r['gas']>.8 and r['brake']<.01 for r in trace)
+ assert any(r['boxed'] and (r['closure'] or r['reviewClosure']) and r['askedGas'] and r['gas']>.8 and r['brake']<.01 for r in trace)
  assert any(r['stage']=='review' and abs(r['v'])<.12 and r['officer'] for r in trace)
  assert all(r['fit'] and r['policeDepth']<1e-5 and r['supportDepth']<1e-5 for r in trace)
  # A separate genuinely minor physical contact must not spawn police.

@@ -15,15 +15,51 @@ try {
 // traffic.js uses high to decide whether to refresh sunlight shadows.
 let appliedQuality;
 let r43BRenderZone=false,r43BeforeRatio=null,r43ZoneRatio=null;
+let r61SnapPending=null,r61SnapBlobURL='';
+function r61ClearSnapshot(){
+  r61SnapPending=null;
+  if(r61SnapBlobURL){
+    const image=$('impoundSnapImg');if(image&&image.src===r61SnapBlobURL){image.removeAttribute('src');image.hidden=true;}
+    URL.revokeObjectURL(r61SnapBlobURL);r61SnapBlobURL='';
+  }
+}
+function r61ImpoundSnapshot(p){
+  window._captureArrestSnap=false;
+  const present=url=>{
+    window._arrestSnapshotUrl=url;
+    const image=$('impoundSnapImg');
+    if(image&&trip.ended&&!$('impoundModal').hidden){image.src=url;image.hidden=false;}
+  };
+  if(!r49Memory.apple){try{present(renderer.domElement.toDataURL('image/jpeg',.85));}catch{}return;}
+  // Optional still image, not a precondition for the result modal. Avoid
+  // synchronous base64 encoding and repeated GPU/readback allocation on iOS.
+  const caseOwner=trip.flags?.r35Case,old=r61SnapPending;
+  if(old?.state===p&&old.caseOwner===caseOwner)return;
+  r61ClearSnapshot();
+  const cv=document.createElement('canvas'),src=renderer.domElement,k=Math.min(1,480/src.width);
+  cv.width=Math.max(1,Math.round(src.width*k));cv.height=Math.max(1,Math.round(src.height*k));
+  const pending={state:p,caseOwner};r61SnapPending=pending;
+  const cleanup=()=>{cv.width=cv.height=1;if(r61SnapPending===pending)r61SnapPending=null;};
+  try{
+    if(typeof cv.toBlob!=='function')throw Error('optional capture unavailable');
+    cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height);
+    cv.toBlob(blob=>{
+      try{
+        if(!blob||r61SnapPending!==pending||state!==p||trip.flags?.r35Case!==caseOwner)return;
+        r61SnapBlobURL=URL.createObjectURL(blob);present(r61SnapBlobURL);
+      }catch{}finally{cleanup();}
+    },'image/jpeg',.70);
+  }catch{cleanup();}
+}
 const r43RatioCap=()=>r49Memory.apple?(qualityMode==='high'?1.15:qualityMode==='standard'?.95:.85):(qualityMode==='high'?1.45:qualityMode==='standard'?1.15:.85);
 function r43ApproachBudget(p){
   if(!context||!touchDevice)return;
   const distance=Math.hypot(p.x+700,p.s-270);
-  if(!r43BRenderZone&&distance<(r49Memory.apple?330:235)){
+  if(!r43BRenderZone&&(r49Memory.chaseBudget||distance<(r49Memory.apple?330:235))){
     r43BRenderZone=true;r43BeforeRatio=renderer.getPixelRatio();
     r43ZoneRatio=min(r43BeforeRatio,r43RatioCap());
     if(r43ZoneRatio!==r43BeforeRatio)renderer.setPixelRatio(r43ZoneRatio);
-  }else if(r43BRenderZone&&distance>(r49Memory.apple?370:265)){
+  }else if(r43BRenderZone&&!r49Memory.chaseBudget&&distance>(r49Memory.apple?370:265)){
     const current=renderer.getPixelRatio();r43BRenderZone=false;
     if(current===r43ZoneRatio&&r43BeforeRatio!==null&&current!==r43BeforeRatio)renderer.setPixelRatio(min(r43BeforeRatio,qualityModes[qualityMode].ratio,devicePixelRatio));
     r43BeforeRatio=r43ZoneRatio=null;
@@ -136,6 +172,7 @@ function reset(run = false, begin = 0) {
     parkAssist: false,
   };
   ai = { d: 14, v: 0, x: -2, s: 14, a: 0, stopped: false, departing: false, gone: false };
+  r61ClearSnapshot();
   window._arrestSnapshotUrl = '';
   window._captureArrestSnap = false;
   if (begin) {
@@ -875,8 +912,11 @@ function render(audioTime) {
   // Reserve scheduled mirror frames before lazy scene allocation.
   // Otherwise a prolonged construction queue could starve rear visibility.
   const mirrorCadence=qualityModes[qualityMode].mirror;
-  const r43CabinPass=touchDevice&&r43Budget.active&&!external&&(frames===0||frames%(reversing?24:mirrorCadence)===0);
-  if(r43CabinPass)r43Budget.claim('cabin mirror');
+  const r61ReversePriority=touchDevice&&r43Budget.active&&reversing;
+  const r61ReversePass=r61ReversePriority&&reverseR25.captureDue(p);
+  const r43CabinPass=touchDevice&&r43Budget.active&&!external&&!r61ReversePriority&&(frames===0||frames%(reversing?24:mirrorCadence)===0);
+  if(r61ReversePass)r43Budget.claim('reverse camera');
+  else if(r43CabinPass)r43Budget.claim('cabin mirror');
   else if(touchDevice&&r43Budget.active&&external&&r40PoliceVisual.exteriorPreviewActive()&&frames%(Math.max(6,mirrorCadence*2)*2)===0)r43Budget.claim('exterior mirror');
   streetAtmosR15.tick(p.time,driverCam);
   waterUniforms.clock.value = p.time;
@@ -910,7 +950,7 @@ function render(audioTime) {
   cockpit.visible = true;
   occupant.visible = external;
   if (
-    !external &&
+    !external && !r61ReversePriority &&
     !(touchDevice&&r43Budget.active&&r43Budget.stats.frameJobs&&r43Budget.kind!=='cabin mirror'&&!reversing) &&
     (frames === 0 || (reversing ? frames % 24 === 0 : ((abs(p.v) > 0.03 || r40RearView || frames % 23 === 0) && frames % qualityModes[qualityMode].mirror === 0)))
   ) {
@@ -994,14 +1034,7 @@ function render(audioTime) {
   cinema.draw(cam);
   r40PoliceVisual.drawExterior();
   if(reversing)reverseR25.draw(p);
-  if (window._captureArrestSnap) {
-    window._captureArrestSnap = false;
-    try {
-      if(r49Memory.apple){const cv=document.createElement('canvas'),src=renderer.domElement,k=Math.min(1,640/src.width);cv.width=Math.max(1,Math.round(src.width*k));cv.height=Math.max(1,Math.round(src.height*k));cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height);window._arrestSnapshotUrl=cv.toDataURL('image/jpeg',.72);cv.width=cv.height=1;}else window._arrestSnapshotUrl = renderer.domElement.toDataURL('image/jpeg', 0.85);
-      const snapshot=$('impoundSnapImg');
-      if(snapshot&&trip.ended&&!$('impoundModal').hidden){snapshot.src=window._arrestSnapshotUrl;snapshot.hidden=false;}
-    } catch {}
-  }
+  if (window._captureArrestSnap) r61ImpoundSnapshot(p);
   syncWheelHorn();
   r49Memory.sweep();
   frames++;
@@ -1410,6 +1443,7 @@ let r43Recovering=false,r43RecoveryNotice=null,r43AudioWasRunning=false;
 if(context){
  screenEl.addEventListener('webglcontextlost',e=>{
   e.preventDefault();r43Recovering=true;
+  try{if(r49Memory.apple&&state?.go&&!trip.ended){localStorage.setItem('kyoto.r49.lastCorridor',JSON.stringify({at:Date.now(),x:state.x,s:state.s,phase:'webgl-context-loss'}));saveTrip();}}catch{}
   r43AudioWasRunning=typeof ac!=='undefined'&&ac?.state==='running';
   if(typeof stopAllAudioNow==='function')stopAllAudioNow();
   if(!r43RecoveryNotice){

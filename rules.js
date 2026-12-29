@@ -89,14 +89,14 @@ function r38OffenseMeta(code,amount,detail={}){
  const priorRed=code==='red'?trip.infractions.filter(r=>r.code==='red').reduce((v,r)=>v+(Number.isFinite(r.r58Risk)?r.r58Risk:r58GameRisk.event('red',r))*Math.exp(-Math.max(0,trip.time-r.at)/(551.175/6)),0):0;
  const major=detail.severity?detail.severity==='major':
   r58Risk+priorRed>=1||['hitAndRun','impound'].includes(code);
- const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,horn:5})[code]||0;
+ const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,horn:5,hit:detail.actualImpact?(major?12:6):0,pedestrianHit:detail.actualImpact?25:0,cyclistHit:detail.actualImpact?14:0,hitAndRun:detail.plotEvidence?24:0,refusal:detail.r65Confirmed?16:0,escape:detail.r65Confirmed?22:0})[code]||0;
  return {severity:major?'major':'minor',points,r58Risk,limit};
 }
 function offense(code, what, amount, detail={}) {
   if (trip.mode === 'demo' || trip.ended) return;
   // Chase state transitions and deliberate game challenge button clicks
   // are gameplay telemetry only: no new offense row, points or currency.
-  if(['refusal','escape','unresolved'].includes(code)){
+  if(['refusal','escape','unresolved'].includes(code)&&!detail.r65Confirmed){
     const list=trip.flags.r54ChallengeEvents||(trip.flags.r54ChallengeEvents=[]);
     const item={code,what:({refusal:'停车检查挑战未完成',escape:'挑战脱离追逐',unresolved:'检查流程未完成'})[code],at:trip.time,where:namedPlace(state),x:state.x,s:state.s,category:'challenge'};
     list.push(item);
@@ -133,6 +133,8 @@ function offense(code, what, amount, detail={}) {
     nominal: scaled,
     ...meta,
     ...(plotEvidence?{plotEvidence:true}:{}),
+    ...(detail.r65Confirmed?{r65Confirmed:true}:{}),
+    ...(detail.actualImpact||plotEvidence?{r65Traffic:true}:{}),
     speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
     ...(Number.isFinite(detail.relativeSpeed)?{relativeSpeed:detail.relativeSpeed}:{}),
     ...(Number.isFinite(detail.exposure)?{exposure:detail.exposure}:{}),
@@ -288,7 +290,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const gridEl = document.getElementById('impoundGrid');
 
   if (badgeEl) badgeEl.textContent = '🚔 游戏挑战 · 行程结算';
-  if (headEl) headEl.textContent = moving?(f.r35Case.r62Pedestrian?'抓捕完成 · 行程结束':'拦截完成 · 行程结束'):customTitle || '行程中止';
+  if (headEl) headEl.textContent = moving?(f.r35Case.r65Outcome==='inspection'?'检查完成 · 行程结束':f.r35Case.r62Pedestrian?'抓捕完成 · 行程结束':'拦截完成 · 行程结束'):customTitle || '行程中止';
   if (stampEl) stampEl.textContent = moving?'现场检查完毕':'停车检查';
   if (camLoc) camLoc.textContent = where;
 
@@ -301,10 +303,10 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
     }
   }
   if (detTitle) {
-    detTitle.textContent = '车辆暂停使用';
+    detTitle.textContent = f.r35Case?.r65Outcome==='inspection'?'检查完成':'车辆暂停使用';
   }
   if(detSub)detSub.textContent='本次行程结束，可以重新出发';
-  if(descEl)descEl.textContent=moving||isWanted?'本次驾驶挑战已结束。车辆暂停使用，已收藏的照片仍保留。':'本次行程结束，可重新出发。';
+  if(descEl)descEl.textContent=f.r35Case?.r65Outcome==='inspection'?'本次停车检查完成，游戏记录已结算。':moving||isWanted?'本次驾驶挑战已结束。车辆暂停使用，已收藏的照片仍保留。':'本次行程结束，可重新出发。';
   if (gridEl) {
     const fineVal = unlimited() ? '自由观光免扣' : '−¥' + totalRoadFine.toLocaleString();
     const depVal = unlimited() ? '免扣' : depTotal > 0 ? '−¥' + depTotal.toLocaleString() : '¥0';
@@ -341,13 +343,13 @@ function r61ShowCommittedEnding(c){
     if(!mod)return;
     mod.dataset.r35='yes';mod.hidden=false;mod.scrollTop=0;
     const head=mod.querySelector('h2'),desc=document.getElementById('impoundDesc'),grid=document.getElementById('impoundGrid');
-    if(head)head.textContent=trip.flags?.r35Case?.stage==='detained'?(trip.flags.r35Case.r62Pedestrian?'抓捕完成 · 行程结束':'拦截完成 · 行程结束'):c.customTitle||'行程中止';
+    if(head)head.textContent=trip.flags?.r35Case?.stage==='detained'?(trip.flags.r35Case.r65Outcome==='inspection'?'检查完成 · 行程结束':trip.flags.r35Case.r62Pedestrian?'抓捕完成 · 行程结束':'拦截完成 · 行程结束'):c.customTitle||'行程中止';
     if(desc)desc.textContent='本局车辆暂停使用，可查看记录或重新出发。';
     if(grid){
      grid.replaceChildren();
      const title=document.createElement('b');title.textContent='游戏判决 · 本局处罚结果';grid.appendChild(title);
      const summary=document.createElement('p');const rows=Array.isArray(trip.infractions)?trip.infractions:[];
-     const driving=rows.filter(x=>['red','wrong','fast','priority','parking','crosswalk','horn'].includes(x.code));
+     const driving=rows.filter(x=>['red','wrong','fast','priority','parking','crosswalk','horn'].includes(x.code)||x.r65Confirmed);
      const points=driving.reduce((n,x)=>n+(Number.isFinite(Number(x.points))&&x.points!=null?Math.max(0,Number(x.points)):R38_TRAFFIC_TYPES[x.code]?.[1]||0),0);
      summary.textContent='违章行为统计：'+driving.length+' 次 · 游戏扣分 '+points+' 分 · 本局费用 ¥'+rows.reduce((n,x)=>n+(Number(x.amount)||0)+(Number(x.deposit)||0),0).toLocaleString();
      grid.appendChild(summary);
@@ -363,13 +365,13 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   f.impounded = true;
   // Fixed game vehicle-service cost. Challenge success/refusal counts
   // never add a charge or increase the fictional outcome.
-  const baseFee = PRICES.penalties.impound || 6000;
+  const baseFee = movingCase?.r65Outcome==='inspection'?0:(PRICES.penalties.impound||6000);
   const scaled = trip.mode === 'master' ? Math.round(baseFee * 1.5) : baseFee;
   const paid = unlimited() ? 0 : min(scaled, trip.amount);
   const depPart = unlimited() ? 0 : max(0, scaled - paid);
   trip.infractions.push({
     code: 'impound',
-    what: '本局车辆停驶处置费用',
+    what: movingCase?.r65Outcome==='inspection'?'检查完成（无额外停驶费用）':'本局车辆停驶处置费用',
     at: trip.time,
     where,
     x: p.x,
@@ -473,221 +475,17 @@ function ruleStep(p, dt, prev) {
     if (trip.time - f.touch > 2 && f.clear > 3) f.hitLock = false;
   }
   r35Enforcement.roadRules(p,dt,prev,lot,limit);
-  // 单车与警车追逐主循环：
-  // 1) 常规违停 5s 先罚 ¥500 + 倒计时；倒计时前开走绝不追赶；
-  // 2) 倒计时归零、交警到车旁后再逃逸（>10m），进入低速警车追赶（警车明显慢于玩家，甩开至警笛消失即摆脱）；
-  // 3) 摆脱后只要玩家再次停车，警车从后方再次追来，且玩家在警车真正挡到车前之前可反复再次逃逸；
-  // 4) 仅当警车实际斜横挡在车头正前方才锁车截停，播完现场执法动画后展示「罚款与拘留处置画面」。
-  const maxImpound = PRICES.impoundSec || 27;
-  const grace = PRICES.grace || 5;
-  const enforceDur = 4.5;
-  const parkInfo = kmh < 0.35 ? illegalParkingInfo(p, lot) : null;
-  // A queue can become legal while the vehicle is still stationary. Do
-  // not carry a stale parking countdown or legacy patrol into B.
-  if(kmh<.35&&!parkInfo&&!f.wanted&&!f.trapped&&!f.impounded&&!(f.r35Case&&!f.r35Case.done)){
-   if(f.parking||f.anchor||f.enforcingStarted||f.policeDispatched){
-    if(f.policeDispatched&&typeof clearImpoundPolice==='function')clearImpoundPolice();
-    Object.assign(f,{parking:0,parkingLock:false,parkingWarned:false,anchor:null,policeDispatched:false,officerWalking:false,enforcingStarted:false,enforceElapsed:0});
-    updateImpoundBanner(0,maxImpound,'','warn');
-   }
-  }
-
-  // Saved legacy pursuit sessions also use the collision-only system.
-  if(trip.mode!=='free'&&!f.impounded&&(f.wanted||f.trapped)&&!r35Enforcement.activeChase()){
-    r35Enforcement.parkingPursuit(p,true);
-  }
-  // 状态 A：已被警车物理封堵在车前（锁车截停），等待车前执法动画与取证抓拍后展示罚款与拘留画面
-  if(trip.mode==='free'&&!r35Enforcement.pedestrianStory()){
-    // Ordinary free sightseeing is exempt; an actual pedestrian
-    // accident uses the same independent story regardless of difficulty.
-    r35Enforcement.policeStep(p,dt);
-    if(impoundScene.active)resetImpoundScene();
-    f.wanted=false;f.trapped=false;f.policeDispatched=false;f.enforcingStarted=false;
-    if(parkInfo){f.parking=(f.parking||0)+dt;
-      if(f.parking>=grace&&!f.parkingLock){f.parkingLock=true;offense(parkInfo.code,parkInfo.title,PRICES.penalties[parkInfo.code]||500);flash('⚠ 禁停区，请驶离',2.6);}
-    }else if(kmh>1.2){f.parking=0;f.parkingLock=false;f.anchor=null;}
-  } else if(r35Enforcement.policeStep(p,dt)) {
-    // Moving-traffic enforcement owns its own physical patrol scene.
-  } else if (f.trapped && !f.impounded) {
-    f.trappedElapsed = (f.trappedElapsed || 0) + dt;
-    updateImpoundBanner(0, maxImpound, '', 'trapped');
-    const doneAnim =
-      typeof impoundScene !== 'undefined' &&
-      impoundScene.phase === 'ambush_enforce' &&
-      impoundScene.enforceTime >= 3.0;
-    if (doneAnim || f.trappedElapsed >= 10.5) {
-      const spot = f.trappedSpot || namedPlace(p);
-      finalizeImpoundCase(
-        p,
-        spot,
-        '未按指示停车',
-        '未配合停车检查',
-        '行程中止',
-        '',
-        true,
-      );
-      return;
-    }
-  } else if (f.wanted && !f.impounded) {
-    // 状态 B：逃逸通缉状态 —— 低速追赶 / 摆脱后安静行驶 / 停车后从后方再追（可反复再次逃逸！）
-    const phase = typeof impoundScene !== 'undefined' ? impoundScene.phase : 'evaded';
-    if (phase === 'evaded') {
-      if (!f.countedCurrentEvade) {
-        f.countedCurrentEvade = true;
-        f.escapeCount = (f.escapeCount || 0) + 1;
-        const x=r35Enforcement.pursuitStats();x.escapes=(x.escapes||0)+1;
-        offense('escape','未配合检查 · 追逐脱离',Math.min(5500,2500+(x.escapes-1)*1000));
-        r35Enforcement.updateLevel();
-      }
-      updateImpoundBanner(0, maxImpound, '', 'hidden');
-      if (lot) {
-        f.wantedLot = lot;
-        // 停进景点停车场暂不惊动，驶出后再触发后方追赶
-        if (lot.id === 'peak' && kmh < 0.7) {
-          f.wantedStopSec = (f.wantedStopSec || 0) + dt;
-          if (f.wantedStopSec >= 1.4) {
-            f.wantedStopSec = 0;
-            f.countedCurrentEvade = false;
-            if (typeof startRePursuitFromBehind === 'function'){startRePursuitFromBehind(p);const x=r35Enforcement.pursuitStats();x.reacquisitions=(x.reacquisitions||0)+1;}
-          }
-        } else f.wantedStopSec = 0;
-      } else if (f.wantedLot) {
-        const outOfRamp = typeof garageDepth === 'function' ? garageDepth(-p.x, p.s) > -0.15 : true;
-        if (outOfRamp) {
-          f.wantedLot = null;
-          f.wantedStopSec = 0;
-          f.countedCurrentEvade = false;
-          if (typeof startRePursuitFromBehind === 'function'){startRePursuitFromBehind(p);const x=r35Enforcement.pursuitStats();x.reacquisitions=(x.reacquisitions||0)+1;}
-          updateImpoundBanner(0, maxImpound, '', 'tail');
-        }
-      } else {
-        // 摆脱后只要在路上停车或长时间低速爬行，后方警车就会再次鸣笛追来（此时仍可提速再次逃逸）
-        const isStopped = kmh < 1.2 || (kmh < 2.8 && (p.hand || p.gear === 0));
-        const isCreeping = kmh < (p.x < -130 ? 5.5 : 8.0);
-        if (isStopped || isCreeping) {
-          f.wantedStopSec = (f.wantedStopSec || 0) + dt * (isStopped ? 1 : 0.45);
-          if (f.wantedStopSec >= 1.1) {
-            f.wantedStopSec = 0;
-            f.countedCurrentEvade = false;
-            if (typeof startRePursuitFromBehind === 'function'){startRePursuitFromBehind(p);const x=r35Enforcement.pursuitStats();x.reacquisitions=(x.reacquisitions||0)+1;}
-            updateImpoundBanner(0, maxImpound, '', 'tail');
-          }
-        } else {
-          f.wantedStopSec = 0;
-        }
-      }
-    } else if (phase === 'tailing') {
-      f.countedCurrentEvade = false;
-      updateImpoundBanner(0, maxImpound, '', 'tail');
-      // 追赶中一旦玩家停车或车速明显低于警车（城区 < 17 km/h、山路 < 12 km/h），后方警车果断提速绕前拦停，绝不在后方干等！
-      const slowKmh = p.x < -130 ? 12 : 17;
-      const stoppedNow = kmh < 2.2 || (kmh < 4.0 && (p.hand || p.gear === 0));
-      if (stoppedNow || kmh < slowKmh) {
-        f.wantedStopSec = (f.wantedStopSec || 0) + dt * (stoppedNow ? 1.8 : 1.0);
-        if (f.wantedStopSec >= 1.0) {
-          f.wantedStopSec = 0;
-          const distNow = Math.hypot(impoundScene.x - p.x, impoundScene.s - p.s);
-          if (distNow <= 13.5) {
-            if (typeof startFrontAmbush === 'function') startFrontAmbush(p);
-          } else {
-            impoundScene.phase = 're_pursuit';
-          }
-        }
-      } else {
-        f.wantedStopSec = 0;
-      }
-    } else {
-      // re_pursuit / ambush_approach：保持简短追赶提示，玩家在被挡在车前之前踩油门即可再次甩开！
-      f.countedCurrentEvade = false;
-      f.wantedStopSec = 0;
-      updateImpoundBanner(0, maxImpound, '', 'tail');
-    }
-  } else {
-    // 状态 C：常规违停阶梯流程（先罚 ¥500 → 简短倒计时 → 倒计时前开走绝不追赶 → 倒计时结束后再逃触发追逐战）
-    const distFromAnchor = f.anchor ? Math.hypot(p.x - f.anchor[0], p.s - f.anchor[1]) : 0;
-    const escapedBeforeEnd = f.anchor && !f.enforcingStarted && distFromAnchor > 8;
-    const escapedAfterEnd = f.anchor && f.enforcingStarted && distFromAnchor > 10 && f.officerWalking;
-
-    if (escapedBeforeEnd && !f.impounded) {
-      f.anchor = null;
-      f.ask = false;
-      f.parkingWarned = false;
-      f.parkingLock = false;
-      f.policeDispatched = false;
-      f.officerWalking = false;
-      f.enforcingStarted = false;
-      f.enforceElapsed = 0;
-      f.parking = 0;
-      if (typeof clearImpoundPolice === 'function') clearImpoundPolice();
-      updateImpoundBanner(0, maxImpound, '', 'warn');
-      flash('已驶离禁停区', 2.0);
-    } else if (escapedAfterEnd && !f.impounded) {
-      f.anchor = null;
-      f.ask = false;
-      f.parkingWarned = false;
-      f.parkingLock = false;
-      f.policeDispatched = false;
-      f.officerWalking = false;
-      f.enforcingStarted = false;
-      f.enforceElapsed = 0;
-      f.parking = 0;
-      f.escapeCount = 0;
-      f.countedCurrentEvade = false;
-      f.wantedStopSec = 0;
-      f.wantedLot = null;
-      r35Enforcement.parkingPursuit(p);
-    } else if (parkInfo&&!f.parkingReviewed) {
-      f.parking = (f.parking || 0) + dt;
-      f.parkReason = parkInfo;
-      if (f.parking >= 2.5 && !f.parkingWarned) {
-        f.parkingWarned = true;
-        flash('⚠ 禁停区，请驶离', 2.4);
-      }
-      if (f.parking >= grace && !f.parkingLock) {
-        f.parkingLock = true;
-        f.anchor = [p.x, p.s];
-        offense(parkInfo.code, parkInfo.title, PRICES.penalties[parkInfo.code] || 500);
-        flash('⚠ 请驶离禁停区', 2.8);
-      }
-      if (f.parking >= maxImpound - 12 && !f.policeDispatched) {
-        f.policeDispatched = true;
-        flash('🚔 请配合检查', 2.8);
-        if (typeof dispatchImpoundPolice === 'function') dispatchImpoundPolice(p);
-        if (typeof playPoliceSiren === 'function') playPoliceSiren(2, 1);
-      }
-      if (f.parking >= maxImpound - 6 && !f.officerWalking) {
-        f.officerWalking = true;
-        if (typeof startOfficerWalkToCar === 'function') startOfficerWalkToCar(p);
-      }
-      if (f.parking < maxImpound) {
-        updateImpoundBanner(f.parking, maxImpound, parkInfo.title, f.policeDispatched ? 'police' : 'warn');
-      } else if (!f.impounded) {
-        if (!f.enforcingStarted) {
-          f.enforcingStarted = true;
-          f.enforceElapsed = 0;
-          if (typeof startOfficerEnforcement === 'function') startOfficerEnforcement(p);
-          if (typeof playPoliceSiren === 'function') playPoliceSiren(1, 1);
-          flash('🚔 正在检查', 2.4);
-        }
-        f.enforceElapsed = (f.enforceElapsed || 0) + dt;
-        updateImpoundBanner(maxImpound, maxImpound, parkInfo.title, 'enforcing');
-        if (f.enforceElapsed >= enforceDur) {
-          // Cooperation completes a minor parking check. Only an actual
-          // subsequent refusal can enter the severe pursuit game.
-          f.enforcingStarted=false;f.enforceElapsed=0;f.policeDispatched=false;f.officerWalking=false;f.parkingReviewed=true;f.anchor=null;
-          if(typeof clearImpoundPolice==='function')clearImpoundPolice();
-          updateImpoundBanner(0,maxImpound,'','warn');
-          flash('一般违停检查完毕 · 请驶离',3);return;
-        }
-      }
-    } else if (!f.anchor && kmh > 1.2) {
-      f.parkingReviewed=false;f.parkingLock=false;f.parking = 0;
-      f.parkingWarned = false;
-      updateImpoundBanner(0, maxImpound, '', 'warn');
-    } else if (f.anchor && !f.impounded) {
-      if (f.enforcingStarted) updateImpoundBanner(maxImpound, maxImpound, f.parkReason?.title || '停车提醒', 'enforcing');
-      else updateImpoundBanner(f.parking || 0, maxImpound, f.parkReason?.title || '停车提醒', f.policeDispatched ? 'police' : 'warn');
-    }
+  // R65: a confirmed moving or parking violation has one response
+  // owner. A legal stop/queue/parking bay is not a violation.
+  if(!f.impounded&&(f.wanted||f.trapped)&&!r35Enforcement.r65Response())r35Enforcement.parkingPursuit(p,true);
+  if(r35Enforcement.policeStep(p,dt))return;
+  const parkInfo=kmh<.35?illegalParkingInfo(p,lot):null,grace=PRICES.grace||5;
+  if(!r35Enforcement.r65Response()&&!trip.ended){
+   if(parkInfo){
+    f.parking=(f.parking||0)+dt;
+    if(f.parking>=2.5&&!f.parkingWarned){f.parkingWarned=true;flash('禁停区，请驶离',1.2);}
+    if(f.parking>=grace&&!f.parkingLock){f.parkingLock=true;offense(parkInfo.code,parkInfo.title,PRICES.penalties[parkInfo.code]||500);}
+   }else{f.parking=0;f.parkingLock=false;f.parkingWarned=false;f.anchor=null;}
   }
   if (
     p.turn &&

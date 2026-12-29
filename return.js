@@ -204,10 +204,10 @@ const R54_IMPACT_CODES=['hit','pedestrianHit','cyclistHit'];
 const R54_CATEGORIES={driving:'驾驶表现',challenge:'追逃挑战',expense:'维修与费用',disposition:'停驶处置',plot:'事故剧情'};
 function r54Category(row,t){
  const c=row?.code;
- if(R54_CHALLENGE_CODES.includes(c))return 'challenge';
+ if(R54_CHALLENGE_CODES.includes(c))return row.r65Confirmed?'driving':'challenge';
  if(c==='impound')return 'disposition';
  if(R54_DRIVING_CODES.includes(c))return 'driving';
- if(R54_IMPACT_CODES.includes(c))return row.actualImpact&&(row.severity==='major'||c!=='hit')?'plot':'expense';
+ if(R54_IMPACT_CODES.includes(c))return row.actualImpact&&(row.r65Traffic||row.severity==='major'||c!=='hit')?'plot':'expense';
  if(c==='hitAndRun'){
   const f=t?.flags||{};
   const verified=row.plotEvidence===true||
@@ -223,7 +223,8 @@ function r38TrafficRow(row,t){
  const risk=row?.severity==='major'||(row?.severity!=='minor'&&known[2]);
  // Historical score values remain in source. Only evaluated driving rows
  // enter the current displayed driver score, not challenge or repair fees.
- const major=category==='driving'&&risk,points=category==='driving'?(explicit?r38Number(row.points):known[1]):0;
+ const scored=category==='driving'||category==='plot'&&row.r65Traffic;
+ const major=scored&&risk,points=scored?(explicit?r38Number(row.points):known[1]):0;
  let label=known[0];
  if(category==='plot'&&R54_IMPACT_CODES.includes(row.code))label=row.code==='hit'?'实际车辆事故':row.code==='pedestrianHit'?'重大行人事故':'实际自行车事故';
  return {label,category,major,risk,points,cash,deposit,nominal:Math.max(cash+deposit,r38Number(row?.nominal))};
@@ -237,7 +238,7 @@ function r38ReportStats(t){
   counts[code]=(counts[code]||0)+1;categories[r.category]++;
   const g=by[key]||(by[key]={code,category:r.category,label:r.label,count:0,major:0,points:0,cash:0,deposit:0,nominal:0});
   g.count++;g.major+=r.major?1:0;g.points+=r.points;g.cash+=r.cash;g.deposit+=r.deposit;g.nominal+=r.nominal;
-  total+=r.category==='driving'?1:0;major+=r.major?1:0;cash+=r.cash;deposit+=r.deposit;points+=r.points;nominal+=r.nominal;
+  total+=r.category==='driving'||r.category==='plot'&&row.r65Traffic?1:0;major+=r.major?1:0;cash+=r.cash;deposit+=r.deposit;points+=r.points;nominal+=r.nominal;
  }
  const f=t?.flags||{},u=f.r38Pursuit||{},pursuit={};
  for(const k of ['interceptions','escapes','reacquisitions','refusals','level','clears','activeSeconds','peakPressure','duels','rallies','frontLocks','accidents','accidentFled','accidentCooperated'])pursuit[k]=r38Number(u[k]);

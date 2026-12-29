@@ -208,7 +208,7 @@ function r38Yen(n){return '¥'+r38Number(n).toLocaleString('zh-CN');}
 function r58GameLabel(x){return String(x||'游戏记录').replace(/^实际(?=车辆事故|行人事故|自行车事故)/,'游戏内').replace(/实际事故/g,'游戏事故');}
 function r58Outcome(t,v=r53Verdict(t)){
  if(v.free&&!v.dispositions)return '自由观光 · 旅程记录';
- if(v.dispositions)return t?.flags?.r35Case?.stage==='detained'?'拦截完成 · 本局结束':'本局行程结束，可重新出发';
+ if(v.dispositions)return t?.flags?.r35Case?.r65Outcome==='inspection'?'检查完成 · 本局结束':t?.flags?.r35Case?.stage==='detained'?'拦截完成 · 本局结束':'本局行程结束，可重新出发';
  if(t?.ended)return '本次行程结束';
  return '旅程记录';
 }
@@ -218,14 +218,14 @@ function r53VerdictPanel(t){
  const terms=v.cases.map(g=>'<li><span><b>'+htmlText(r58GameLabel(g.label))+'</b></span><strong>'+g.count+' 次 · '+r38Yen(g.cash)+'</strong></li>').join('');
  const caught=t?.flags?.r35Case?.stage==='detained'&&!!v.dispositions;
  const driving=r.groups.filter(g=>g.category==='driving');
- const decision=v.free&&!caught?'观光记录，不作扣款':caught?(v.cases.some(g=>g.code==='hitAndRun')?'事故后离开现场，追逃剧情结束；本局驾驶资格终止，车辆停驶。':v.actions?'事故剧情处理完成；本局驾驶资格终止，车辆停驶。':'追逃挑战结束；本局驾驶资格终止，车辆停驶。'):v.dispositions?'本局车辆停驶，行程结束。':'本次旅程结束。';
+ const decision=t?.flags?.r35Case?.r65Outcome==='inspection'?'停车检查完成，本次驾驶挑战结束。':v.free&&!caught?'观光记录，不作扣款':caught?(v.cases.some(g=>g.code==='hitAndRun')?'事故后离开现场，追逃剧情结束；本局驾驶资格终止，车辆停驶。':v.actions?'事故剧情处理完成；本局驾驶资格终止，车辆停驶。':'追逃挑战结束；本局驾驶资格终止，车辆停驶。'):v.dispositions?'本局车辆停驶，行程结束。':'本次旅程结束。';
  const counts=driving.map(g=>'<li><b>'+htmlText(r58GameLabel(g.label))+'</b><strong>'+g.count+' 次 · 扣 '+g.points+' 分 · '+r38Yen(g.cash+g.deposit)+'</strong></li>').join('');
  return '<section class="r53-verdict" aria-label="游戏旅程结果">'+
  '<div class="r53-verdict-top"><span class="r53-case-mark">本局</span><div><small>京都兜风 · 游戏情节</small><b>'+htmlText(r58Outcome(t,v))+'</b></div><span class="r53-case-seal">游戏判决</span></div>'+
- '<div class="r53-conclusion"><div><small>旅程结果</small><strong>'+htmlText(v.dispositions?'车辆暂停使用':v.free?'自由观光':'旅程结束')+'</strong><span>收藏照片保留，可重新出发</span></div>'+
+ '<div class="r53-conclusion"><div><small>旅程结果</small><strong>'+htmlText(t?.flags?.r35Case?.r65Outcome==='inspection'?'检查完成':v.dispositions?'车辆暂停使用':v.free?'自由观光':'旅程结束')+'</strong><span>收藏照片保留，可重新出发</span></div>'+
  '<div><small>本局费用（含维修与停驶）</small><strong>'+htmlText(balance)+'</strong><span>游戏币结算，非现实处罚</span></div></div>'+
  '<div class="r59-decision"><b>本局处罚结果</b><span>'+htmlText(decision)+'</span></div>'+
- '<div class="r53-tier-strip" aria-label="驾驶评分"><span>本局违章 '+r.total+' 次 · 重大行人事故 '+(r.counts.pedestrianHit||0)+' 次 · 驾驶扣分 '+r.points+' 分 · 评分 '+r.baseScore+' 分</span></div>'+
+ '<div class="r53-tier-strip" aria-label="驾驶评分"><span>本局交通事件 '+r.total+' 次 · 重大行人事故 '+(r.counts.pedestrianHit||0)+' 次 · 驾驶扣分 '+r.points+' 分 · 评分 '+r.baseScore+' 分</span></div>'+
  '<div class="r59-lines"><b>违章行为统计</b><ul>'+(counts||'<li>无驾驶扣分记录</li>')+'</ul></div>'+
  (terms?'<div class="r53-facts"><b>本局事故剧情</b><ul>'+terms+'</ul></div>':'')+
  '<p class="r53-note">以上为虚构游戏情节和表现评分，不代表玩家在现实中的行为。</p></section>';
@@ -234,7 +234,7 @@ function r54Group(g,free=false){
  const fee=g.cash+g.deposit;
  if(g.category==='challenge')return '<span class="r38-type">历史游戏费用 · '+r38Yen(fee)+'</span>';
  return '<span class="r38-type">'+htmlText(r58GameLabel(g.label))+' '+g.count+' 次'+
- (g.category==='driving'?' · 游戏扣分 '+g.points:'')+(fee?' · '+r38Yen(fee):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>';
+ (g.category==='driving'||g.category==='plot'&&g.points?' · 游戏扣分 '+g.points:'')+(fee?' · '+r38Yen(fee):free&&g.nominal?' · 免扣 '+r38Yen(g.nominal):'')+'</span>';
 }
 function r38EndingSummary(t,heading='本局驾驶与费用',withVerdict=true){
  const v=r38ReportStats(t),free=t?.mode==='free'||t?.mode==='demo';

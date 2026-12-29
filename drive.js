@@ -549,8 +549,8 @@ function r63PersonImpact(p,hit,spd){
 }
 function r45Fixtures(p,range=7){
  const y=gradeY(-p.x)+garageDepth(-p.x,p.s);
- const casualty=r62Incident.body(state);
- return [...r45Solid.near(p.x,p.s,y,range),...r45NearbyPeople(p,range),...(casualty&&Math.hypot(casualty.x-p.x,casualty.s-p.s)<range?[casualty]:[])];
+ const casualties=r62Incident.bodies(state).filter(q=>Math.hypot(q.x-p.x,q.s-p.s)<range);
+ return [...r45Solid.near(p.x,p.s,y,range),...r45NearbyPeople(p,range),...casualties];
 }
 // Accept only a safe pose, or a genuine separation from an overlap an NPC
 // created between ticks. Side-scrapes can keep moving parallel at contact;
@@ -643,7 +643,7 @@ function constraints(p, prev) {
     p.contact=true;
     p.r54ContactKind=human(hit)?'person':roadHit?'road':hit?.isPolice?'police':hit?.r?'fixture':'vehicle';
     if(human(hit)){
-      const spd=abs(p.v);resolveScrape(p,prev,near,true);p.v=p.gas=0;
+      const spd=abs(p.v);resolveScrape(p,prev,near,true);p.v=0;
       r63PersonImpact(p,hit,spd);
     }else{
       if(trip.flags.hitLock)trip.flags.touch=trip.time;

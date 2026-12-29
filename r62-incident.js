@@ -2,17 +2,17 @@
 // R62: fictional, non-graphic incident staging. Reuse the impacted
 // pedestrian's visible rig/geometry; no blood, injury close-up or camera lock.
 const r62Incident=(()=>{
- let shot=null,owner=null,driver=null,driverCase=null,driverSpot=null;
+ let shot=null,older=[],owner=null,driver=null,driverCase=null,driverSpot=null;
  const aim=new T.Quaternion(),beforeAim=new T.Quaternion(),camLook=new T.Vector3();
  const stats={independentSkins:0,blockedFall:0,blockedCamera:0};
- function releaseShot(){
-  if(!shot)return;
+ function releaseShot(q=shot){
+  if(!q)return;const old=shot;shot=q;
   scene.remove(shot.root);if(shot.accessory)scene.remove(shot.accessory);
   if(shot.contactShadow)scene.remove(shot.contactShadow);
   // Own only the cloned skeleton, not the shared clothes/materials.
   shot.root.traverse(n=>{if(n.isSkinnedMesh)n.skeleton?.dispose?.();});
   if(shot.source)shot.source.visible=shot.sourceVisible;
-  shot=null;
+  shot=old===q?null:old;older=older.filter(x=>x!==q);
  }
  function copyRig(source){
   let skinned=false;source.traverse(n=>{if(n.isSkinnedMesh)skinned=true;});
@@ -41,12 +41,13 @@ const r62Incident=(()=>{
   cam.quaternion.copy(beforeAim).slerp(aim,w);
  }
  function clear(){
-  releaseShot();hideDriver();
+  for(const q of [...older,shot])releaseShot(q);older=[];hideDriver();
  }
  function impact(p,hit){
   if(!hit?.root||hit.kind!=='pedestrian'||trip.mode==='demo'||trip.ended)return;
   if(owner!==p){clear();owner=p;}
-  if(shot)releaseShot();
+  if(shot){older.push(shot);shot=null;}
+  if(older.length>=4)releaseShot(older[0]);
   const source=hit.root,root=copyRig(source);
   // An actual incident always gets a visible exterior scene, even from
   // the cabin. No input changes; the camera button remains available.
@@ -80,17 +81,21 @@ const r62Incident=(()=>{
   }
   source.visible=false;
  }
- function activeSource(root){return !!(shot&&owner===state&&shot.source===root);}
- function body(p){
+ function activeSource(root){return owner===state&&[...older,shot].some(q=>q?.source===root);}
+ function bodyOne(p,shot){
   if(!shot||owner!==p||trip.flags.r52Crash?.phase==='resolved'||Math.hypot(p.x-shot.x,p.s-shot.s)>100||trip.time-shot.at>70)return null;
   const t=sat(Math.max(0,trip.time-shot.at)/.82),k=t*t*(3-2*t);
   return {x:shot.x+shot.dx*shot.travel*k,s:shot.s+shot.ds*shot.travel*k,r:.45,kind:'r62-casualty',a:shot.a};
  }
+ function bodies(p){return [...older,shot].map(q=>bodyOne(p,q)).filter(Boolean);}
+ function body(p){return bodyOne(p,shot);}
  function render(p){
   if(owner!==p){clear();owner=p;return;}
-  if(!shot)return;
+  for(const q of [...older,shot])if(q)renderOne(p,q);
+ }
+ function renderOne(p,shot){
   const age=Math.max(0,trip.time-shot.at);
-  if(Math.hypot(p.x-shot.x,p.s-shot.s)>100||age>70||trip.flags.r52Crash?.phase==='resolved'&&trip.time-(trip.flags.r35ReleasedAt??trip.time)>1.5){releaseShot();return;}
+  if(Math.hypot(p.x-shot.x,p.s-shot.s)>100||age>70||trip.flags.r52Crash?.phase==='resolved'&&trip.time-(trip.flags.r35ReleasedAt??trip.time)>1.5){releaseShot(shot);return;}
   const k=sat(age/.82),smooth=k*k*(3-2*k);
   const x=shot.x+shot.dx*shot.travel*smooth,s=shot.s+shot.ds*shot.travel*smooth;
   shot.root.position.set(x,ground(x,s)+.04+.10*smooth+.16*sin(PI*smooth),-s);
@@ -182,5 +187,5 @@ const r62Incident=(()=>{
    blendCamera(cam,V(x,y+k.h,-s),V((p.x+q.x+impoundScene.offX)/3,root.y+.85,-(p.s+q.s+impoundScene.offS)/3),w);return;
   }
  }
- return {impact,activeSource,body,render,camera,clear,updateArrest,driverOutside,arrestCamera,stats};
+ return {impact,activeSource,body,bodies,render,camera,clear,updateArrest,driverOutside,arrestCamera,stats};
 })();

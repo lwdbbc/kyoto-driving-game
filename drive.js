@@ -951,7 +951,8 @@ function render(audioTime) {
 
   player.cloak.visible = external;
   cockpit.visible = true;
-  occupant.visible = external;
+  r62Incident.updateArrest(p);
+  occupant.visible = external&&!r62Incident.driverOutside();
   if (
     !external && !r61ReversePriority &&
     !(touchDevice&&r43Budget.active&&r43Budget.stats.frameJobs&&r43Budget.kind!=='cabin mirror'&&!reversing) &&
@@ -993,7 +994,7 @@ function render(audioTime) {
     cam.lookAt(root.position.clone().add(V(-2.4 * sin(p.a), backing ? 0 : 1.08, -2.4 * cos(p.a))));
     r50Camera.apply(p,cam,root.position,backing,lastFrameDt);
     r40PoliceVisual.interceptionShot(p,cam,root.position,lastFrameDt);
-    r62Incident.camera(p,cam,root.position);
+    r62Incident.camera(p,cam,root.position);r62Incident.arrestCamera(p,cam,root.position);
   } else {
     r50Camera.reset();
     cam.position

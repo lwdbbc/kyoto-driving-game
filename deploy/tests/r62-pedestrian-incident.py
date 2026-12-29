@@ -25,7 +25,7 @@ with sync_playwright() as pw:
  const want=Math.atan2(state.x-z.x,z.s-state.s);touchDrive.axis=sat(angleDiff(want,state.a)*4.5,-.98,.98);
  keys.KeyW=!brake&&state.v<cap/3.6;keys.KeyS=brake||state.v>(cap+2)/3.6;touchDrive.gas=keys.KeyW;step(.05);
  const c=trip.flags.r35Case,u=r35Enforcement.supportPose(),ex=r35Enforcement.r62ExtraPose();
- rows.push({t:trip.time,x:state.x,s:state.s,v:state.v,contact:state.contact,fit:roadFits(state),crash:trip.flags.r52Crash?.phase||null,stage:c?.stage||null,gas:state.gas,steer:state.steer,trapped:!!trip.flags.trapped,officer:impoundOfficer.root.visible,reading:!!impoundOfficer.citationPad?.visible,gesture:!!c?.r62ArrestGesture,main:impoundScene.active,dist:Math.hypot(impoundScene.x-state.x,impoundScene.s-state.s),support:!!u,extra:!!ex,extraDepth:ex?carContactDepth(state,ex):0,closure:c?r35Enforcement.physicalClosure(state,c,true):false,body:!!r62Incident.body(state),rows:trip.infractions.map(r=>({code:r.code,severity:r.severity,actual:r.actualImpact}))});
+ rows.push({t:trip.time,x:state.x,s:state.s,v:state.v,contact:state.contact,fit:roadFits(state),crash:trip.flags.r52Crash?.phase||null,stage:c?.stage||null,gas:state.gas,steer:state.steer,trapped:!!trip.flags.trapped,officer:impoundOfficer.root.visible,reading:!!impoundOfficer.citationPad?.visible,gesture:!!c?.r62ArrestGesture,review:c?.review||0,main:impoundScene.active,dist:Math.hypot(impoundScene.x-state.x,impoundScene.s-state.s),support:!!u,extra:!!ex,extraDepth:ex?carContactDepth(state,ex):0,closure:c?r35Enforcement.physicalClosure(state,c,true):false,body:!!r62Incident.body(state),rows:trip.infractions.map(r=>({code:r.code,severity:r.severity,actual:r.actualImpact}))});
  }keys={};touchDrive.gas=false;touchDrive.axis=0;return rows;};
  window.r62Summary=()=>({crash:trip.flags.r52Crash,case:trip.flags.r35Case,stats:trip.flags.r38Pursuit,ending:trip.ended,rows:trip.infractions,modal:!document.getElementById('impoundModal').hidden,text:document.getElementById('impoundModal').textContent});}"""
  page.evaluate(harness)
@@ -48,8 +48,11 @@ with sync_playwright() as pw:
   if not z:break
   r=z[-1]
   print('DRIVE',i,round(r['t'],2),round(r['v']*3.6,1),r['crash'],r['stage'],r['main'],r['support'],r['extra'],r['officer'],flush=True)
-  for key,ok in [('reinforcement',r['extra'] and r['support']),('inspection',r['reading'] and r['closure'] and r['gesture'])]:
-   if ok and key not in seen:seen.add(key);shot('02-'+key)
+  for key,ok in [('reinforcement',r['extra'] and r['support']),('inspection',r['reading'] and r['closure'] and r['gesture'] and r['review']>2.55)]:
+   if ok and key not in seen:
+    seen.add(key);shot('02-'+key)
+    if key=='inspection' and os.getenv('KYOTO_SKIP_SHOTS')!='1':
+     assert page.evaluate('r62Incident.driverOutside()'),'capture actor not visible after real enclosure'
   if page.evaluate('!!trip.ended'):shot('03-ending');break
  out=page.evaluate('r62Summary()')
  (D/'results.json').write_text(json.dumps({'setup':setup,'rows':rows,'out':out,'errors':errors},ensure_ascii=False,indent=2))

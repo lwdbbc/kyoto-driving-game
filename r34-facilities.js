@@ -110,6 +110,7 @@ const r34Facilities=(()=>{
   rod(g,col,[-w*.49,y+rise+.075,0],[w*.49,y+rise+.075,0],.105,.105,8);
  }
  function bench(g,x,y,z,wood=timber,back=true,w=1.72){
+  r45Solid.fixture(g,x,y,z,w,.50,"bench");
   for(let k=0;k<3;k++)box(g,wood,x,y+.46,z+(k-1)*.13,w,.075,.11);
   for(const d of [-1,1]){
    box(g,inkDark,x+d*w*.37,y+.23,z,.09,.46,.36);
@@ -118,6 +119,7 @@ const r34Facilities=(()=>{
   if(back)for(let i=0;i<2;i++)box(g,wood,x,y+.77+i*.105,z-.17,w,.075,.045);
  }
  function planter(g,x,z,col=0x6d8061){
+  r45Solid.fixture(g,x,0,z,.76,.70,"planter");
   box(g,stone,x,.18,z,.76,.36,.70);
   box(g,0x514137,x,.37,z,.67,.06,.62);
   for(let k=0;k<5;k++)oval(g,col,x+(k%2-.5)*.40,.53+(k%3)*.075,z+(k%3-1)*.16,.21,.17,.21,0,0,6);
@@ -131,12 +133,14 @@ const r34Facilities=(()=>{
   box(q,ninen?0xb2a895:0x9a7c59,0,.17,0,w,.09,d);
   for(const x of [-3.65,3.65])for(const z of [-1.85,1.85]){
    box(q,ninen?timber:inkDark,x,1.62,z,.17,2.91,.17);
-   box(q,stone,x,.30,z,.31,.25,.31);
+   box(q,stone,x,.30,z,.31,.25,.31);r45SolidPost(q,x,0,z,.22,"shelter post");
   }
   // Rear wall and side lattice establish a shelter, not a carport.
   box(q,ninen?white:0x6d4639,0,1.48,-1.93,w-.45,2.46,.14);
+  r45Solid.fixture(q,0,0,-1.93,w-.45,.14,"wall");
   for(const side of [-1,1]){
    box(q,ninen?white:0x8a5b46,side*3.62,.72,-.9,.14,1.0,1.8);
+   r45Solid.fixture(q,side*3.62,0,-.9,.14,1.8,"wall");
    for(let i=0;i<7;i++)box(q,ninen?timber:inkDark,side*3.62,1.77,-1.74+i*.26,.075,1.12,.065);
    box(q,inkDark,side*3.62,2.36,-.91,.13,.12,1.8);
   }
@@ -171,6 +175,7 @@ const r34Facilities=(()=>{
  function publicWC(g,b){
   markFoot(b,'wc-facade',6.5,14.7,20.65,26.4);
   const q=at(g,b,10.6,23.55),w=6.1,d=3.85;
+  r45Solid.building(q,0,0,0,w+.26,d+.26);
   box(q,0x9b9687,0,.02,0,w+.26,.34,d+.26);
   box(q,0xeee3cd,0,1.57,0,w,2.80,d);
   box(q,0x746b59,0,.46,d*.5+.015,w,.54,.08);
@@ -231,7 +236,8 @@ const r34Facilities=(()=>{
   const q=at(g,b,10.6,22.8);
   box(q,0x9d8b72,0,.03,0,6.10,.34,3.90);
   box(q,0x6e4a38,0,1.42,-1.66,5.8,2.45,.11);
-  for(const x of [-2.83,2.83])for(const z of [-1.63,1.63])box(q,inkDark,x,1.53,z,.14,2.75,.14);
+  r45Solid.fixture(q,0,0,-1.66,5.8,.11,"wall");
+  for(const x of [-2.83,2.83])for(const z of [-1.63,1.63]){box(q,inkDark,x,1.53,z,.14,2.75,.14);r45SolidPost(q,x,0,z,.11,"shelter post");}
   tiledRoof(q,6.48,4.08,2.95,.55,inkDark);
   box(q,inkDark,0,2.66,1.78,5.4,.54,.13);
   plane(q,plaque('vendor','自動販売機','#6e4034','#fff4d6','飲み物 · DRINKS'),0,2.66,1.86,5.28,.48);

@@ -35,6 +35,18 @@ const loopR26=(()=>{
  const southEnd=215,southCenter=-700,southHalf=4.5;
  function southArm(x,s){return abs(x-southCenter)<southHalf&&s>=southEnd&&s<265.2||abs(x-southCenter)<11.5&&s>201&&s<224;}
  function tApron(x,s){return x>-716&&x<-684&&s>=264.9&&s<275.5||x>-707&&x<-693&&s>=270&&s<291||southArm(x,s); }
+ // R62C: match visual tyre/actor contact to the authored deck height.
+ // Geometry only; the lane/project/driveable predicate stays unchanged.
+ function deckOffset(x,s){
+  let h=0;const q=project(x,s,true);
+  if(q&&inLane(q,x,s))h=q.m<12?.042:q.m>length-37?.012:.112;
+  if(lotContains(x,s))h=max(h,.055);
+  if(x>-716&&x<-684&&s>=264.9&&s<275.5)h=max(h,.076);
+  if(x>-707&&x<-693&&s>=270&&s<291)h=max(h,.093);
+  if(southArm(x,s))h=max(h,s<224?.057:.055);
+  if(typeof r31Stops!=='undefined'&&r31Stops.road(x,s))h=max(h,.119);
+  return h;
+ }
  function road(x,s){const q=project(x,s,true);return lotContains(x,s)||tApron(x,s)||inLane(q,x,s)||(typeof r31Stops!=='undefined'&&r31Stops.road(x,s));}
  function branch(p){let q=project(p.x,p.s,true);return !!p.r27NorthTurn||!!p.r26Active||lotContains(p.x,p.s)||inLane(q,p.x,p.s)&&(q.m>14&&p.s>max(264,centerS(-p.x)+8)||abs(p.x)<5&&p.s>242&&p.s<286);}
  function nearby(x,s,r=0){let q=project(x,s,true);return !!q&&q.off<half+r&&q.m>14&&q.m<length-24;}
@@ -361,7 +373,7 @@ const loopR26=(()=>{
   grid(base,greenGround,30,24,(u,v)=>{let x=mix(-736,-673,u),s=mix(247,340,v);return [x,gradeY(-x)-.12,-s];});
   // Four-arm junction pad, with a 9m reserve road and temporary turnaround.
   const bMat=typeof r37BJunction!=='undefined'?r37BJunction.pavement():laneMat;
-  grid(base,bMat,28,8,(u,v)=>{let x=mix(-716,-684,u),s=mix(265.1,275.5,v);return [x,gradeY(-x)+.076,-s];});
+  grid(base,bMat,28,8,(u,v)=>{let x=mix(-716,-684,u),s=mix(264.9,275.5,v);return [x,gradeY(-x)+.076,-s];});
   grid(base,bMat,12,16,(u,v)=>{let x=mix(-707,-693,u),s=mix(270,291,v);return [x,gradeY(-x)+.093,-s];});
   grid(base,greenGround,22,24,(u,v)=>{let x=mix(-718,-682,u),s=mix(195,266,v);return [x,gradeY(-x)-.14,-s];});
   function southStrip(x0,x1,s0,s1,mat,h){grid(base,mat,5,Math.ceil((s1-s0)/2),(u,v)=>{let x=mix(x0,x1,u),s=mix(s0,s1,v);return [x,gradeY(-x)+h,-s];});}
@@ -647,5 +659,5 @@ const loopR26=(()=>{
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,signalStatusB,signalAuditB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
+ return {deckOffset,signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,signalStatusB,signalAuditB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
 })();

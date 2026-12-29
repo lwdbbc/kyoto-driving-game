@@ -551,7 +551,8 @@ const terrace = hillPart(group(scene, -LOT, gradeY(LOT), -LOT_S), LOT + 9, 174);
 const lotTrim = group(terrace),
   targetPaint = unlit(0xffd274),
   lotLines = 0xfffae8;
-floor(lotTrim, stretch(asphaltCanvas, 33, 26, 5), -15.5, 0, 1.75, 33, 26);
+// R62C: summit parking is asphalt, not a high-relief sidewalk material.
+floor(lotTrim, stretch(asphaltCanvas, 33, 26, 5, true), -15.5, 0, 1.75, 33, 26);
 box(lotTrim, gardenStone, -15.5, -2.75, 1.75, 33, 5.49, 26);
 for (let i = 0; i < 7; i++) {
   let u = 3.2 + 3.6 * i;

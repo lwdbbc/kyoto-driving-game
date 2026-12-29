@@ -22,6 +22,7 @@ const r31Stops=(()=>{
   const p=groundAt(o,m,l),b=group(g,...p); // local +Z faces the road after adjustment below
   b.rotation.y=p[3]+PI/2;
   const w=5.9,h=3.25,d=3.65,wood=0x49372d,cream=tea?0xe4cfad:0xd3c6ab;
+  r45Solid.building(b,0,0,-.1,w+.28,d+.22);
   box(b,0x7e6b55,0,.11,-.1,w+.28,.22,d+.22);
   box(b,cream,0,h/2,0,w,h,d);
   box(b,wood,0,.67,d/2+.01,w,.96,.08);
@@ -60,7 +61,7 @@ const r31Stops=(()=>{
   // Small Kyoto timber shelter: tiled shallow pitched roof, glazed screen,
   // raised bench, timetable and clear queue stripe. No column in bay.
   for(const x of [-2.45,2.45]){
-   for(const z of [-.9,.9])box(h,0x503d2e,x,1.27,z,.13,2.54,.13);
+   for(const z of [-.9,.9]){box(h,0x503d2e,x,1.27,z,.13,2.54,.13);r45SolidPost(h,x,0,z,.10,"shelter post");}
    box(h,0x40352b,x,2.51,0,.20,.11,2.20);
   }
   box(h,0x4d4840,0,2.63,-.18,5.35,.12,2.42,0,.09);
@@ -68,6 +69,7 @@ const r31Stops=(()=>{
   const glass=new T.MeshStandardMaterial({color:0xa9bebe,transparent:true,opacity:.30,roughness:.3,metalness:0,side:T.DoubleSide,depthWrite:false});
   for(let i=-1;i<=1;i++){box(h,glass,i*1.55,1.46,-.92,1.47,1.53,.045);box(h,0x49392e,i*1.55,.67,-.92,1.49,.13,.10);}
   box(h,0x7d6046,0,.46,-.55,3.4,.09,.46);
+  r45Solid.fixture(h,0,0,-.92,4.62,.10,"shelter glass");r45Solid.fixture(h,0,0,-.55,3.4,.48,"bench");
   for(const x of [-1.45,1.45])box(h,0x493e35,x,.23,-.55,.10,.46,.42);
   plane(h,label(o.name+'　バス停','#2b5a52','#fff7d3',456,96,47,'sans-serif'),0,2.39,1.13,4.35,.40);
   // A real small electronic status sign, driven by the existing bus

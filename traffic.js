@@ -710,13 +710,19 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
   if(w.crossing&&abs(w.wx-goalX)<.045&&abs(w.ws-baseS)<.09){w.crossing=false;w.side=dx;}
   // 严控 X 坐标绝不越入商铺墙体或桥栏外侧
   w.wx = sat(w.wx, -6.48, 6.48);
+  // Crosswalk pedestrians previously bypassed the same fixture sweep
+  // used by sidewalk crowds. Car avoidance could push them into a pole.
+  const py=.018+.151*ease((abs(w.wx)-4.64)/.36);
+  const clear=r45Solid.safeWalker(w.wx,py,-w.ws,prevX,-prevS,.32,{x:prevX,z:-prevS});
+  if(clear){w.wx=clear.x;w.ws=-clear.z;}
+  else{w.wx=prevX;w.ws=prevS;}
   const mvX = w.wx - prevX,
     mvS = w.ws - prevS,
     mvDist = Math.hypot(mvX, mvS);
   const spd = dt > 0.001 ? mvDist / dt : 0;
   const strideLen = (w.isKimono ? 0.72 : 1.1) * (person.root.scale?.x || 1);
   w.walkPhase += (mvDist * tau) / strideLen;
-  person.root.visible = Math.hypot(state.x - w.wx, state.s - w.ws) < 54;
+  person.root.visible = !!clear && Math.hypot(state.x - w.wx, state.s - w.ws) < 54;
   person.root.position.set(w.wx, 0.018 + 0.151 * ease((abs(w.wx) - 4.64) / 0.36), -w.ws);
   if (halted && faceCar) {
     const yaw=Math.atan2(-(faceCar.x-w.wx),faceCar.s-w.ws);

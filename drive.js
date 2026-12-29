@@ -135,7 +135,7 @@ function flash(str, sec = 1.85) {
   r36Hud.notice(str,sec);
 }
 function positionCar(car, x, s, a) {
-  car.root.position.set(x, gradeY(-x) + garageDepth(-x, s) + 0.005, -s);
+  car.root.position.set(x, gradeY(-x) + garageDepth(-x, s) + loopR26.deckOffset(x,s) + 0.005, -s);
   car.root.rotation.set(
     incline(-x) * sin(a) + garagePitch(-x, s) * cos(a),
     a,

@@ -19,13 +19,19 @@ const r28Speed=(()=>{
  }
  function stone(type){if(!stoneMats.has(type)){
   const warm=type==='ninen',c=canvas(512,256,(a,w,h)=>{
-   const cols=warm?14:21,rows=warm?8:5,cw=w/cols,rh=h/rows;
-   a.fillStyle=warm?'#59524a':'#373e3c';a.fillRect(0,0,w,h);
+   // Smaller graded stone blocks, weathered variation and softer joints.
+   // Same 512x256 texture allocation as R62B (no new download or GPU pass).
+   const cols=warm?28:40,rows=warm?14:12,cw=w/cols,rh=h/rows;
+   a.fillStyle=warm?'#625c52':'#444a47';a.fillRect(0,0,w,h);
    for(let r=0;r<rows;r++)for(let c=-1;c<=cols;c++){
-    let x=c*cw+(r%2)*cw*.5,y=r*rh,v=(((r+2)*97+(c+3)*61)%29);
-    a.fillStyle=warm?`rgb(${152+v},${140+v},${122+v})`:`rgb(${83+v},${89+v},${87+v})`;
-    a.fillRect(x+1,y+1,cw-2,rh-2);a.fillStyle='rgba(255,252,240,.23)';a.fillRect(x+2,y+2,cw-4,1.3);
-    a.fillStyle='rgba(22,25,23,.16)';for(let j=0;j<8;j++)a.fillRect(x+3+((j*17+c*7+r*19)%Math.max(5,cw-5)+cw)%cw,y+3+(j*11)%Math.max(4,rh-5),1.5,1);
+    const x=c*cw+(r%2)*cw*.5,y=r*rh,v=(((r+2)*97+(c+3)*61)%23),pad=.7;
+    const color=warm?[139+v,128+v,111+v]:[85+v,91+v,87+v];
+    const g=a.createLinearGradient(x,y,x+cw,y+rh);
+    g.addColorStop(0,`rgb(${color.map(k=>k+9)})`);g.addColorStop(.53,`rgb(${color})`);g.addColorStop(1,`rgb(${color.map(k=>k-8)})`);
+    a.fillStyle=g;a.fillRect(x+pad,y+pad,cw-pad*2,rh-pad*2);
+    a.fillStyle='rgba(255,249,230,.11)';a.fillRect(x+pad,y+pad,cw-2*pad,.8);
+    a.fillStyle='rgba(29,27,23,.11)';
+    for(let j=0;j<8;j++){const dx=((j*17+(c+3)*7+r*19)%Math.max(1,Math.floor(cw-3))),dy=((j*11+r*7+(c+3)*3)%Math.max(1,Math.floor(rh-3)));a.fillRect(x+1+dx,y+1+dy,1,1);}
    }
    if(!warm){a.fillStyle='#69574a';a.fillRect(0,0,w,4);a.fillRect(0,h-4,w,4);}
   });stoneMats.set(type,ink(c));

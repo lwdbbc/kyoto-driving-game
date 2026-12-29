@@ -627,6 +627,16 @@ function pushOutOfCar(px, ps, car, halfW = 1.48, halfL = 3.08) {
     pushed: true,
   };
 }
+// R63: previously player-buffer overlap teleported legacy people forward
+// before physical collision. Preserve the visible previous pose until
+// actual movement/clearance; do not apply this to NPC vehicles or spawn.
+function r63WalkerAvoid(px,ps,car,root,halfW,halfL){
+ const out=pushOutOfCar(px,ps,car,halfW,halfL);
+ if(!out.pushed||car!==state||!root?.visible)return out;
+ const q=root.position;
+ if(Math.hypot(q.x-px,-q.z-ps)>3.0)return out;
+ return {x:q.x,s:-q.z,pushed:true};
+}
 function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true) {
   const { person, d, delay, z } = w;
   const baseS = -z;
@@ -641,7 +651,7 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
   // keep walking to the far curb even if the pedestrian lamp turns red.
   // A blocked walker must never reverse in mid-road at the next cycle.
   if(allowStart&&!w.crossing&&clock>=0&&t>=6+delay&&t<10.15&&w.lastCrossCycle!==cycle
-      &&abs(w.wx-w.side*5.82)<.18&&abs(w.ws-baseS)<.24){
+      &&abs(w.wx-w.side*5.82)<.58&&abs(w.ws-baseS)<.45){
     w.crossing=true;w.lastCrossCycle=cycle;
   }
   const dx=-w.side;
@@ -703,8 +713,13 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
   for (let car of blockers) {
     const out = pushOutOfCar(w.wx,w.ws,car,(car.mesh?.halfW??1.0)+.48,(car.mesh?.halfL??2.45)+.61);
     if (out.pushed) {
-      w.wx = out.x;
-      w.ws = out.s;
+      if(car===state){
+        // Do not teleport a visible walker ahead of an approaching player.
+        // If the walker is trying to step into an occupied car envelope,
+        // wait at the real previous position. An approaching car meets that
+        // same visible body in the next physics step.
+        w.wx=prevX;w.ws=prevS;
+      }else{w.wx=out.x;w.ws=out.s;}
     }
   }
   if(w.crossing&&abs(w.wx-goalX)<.045&&abs(w.ws-baseS)<.09){w.crossing=false;w.side=dx;}
@@ -788,7 +803,7 @@ function setTraffic(elapsed, clock) {
       curS = pItem.s0 + sin(ph) * pItem.span;
       const dt = pItem.lastT === null || elapsed < pItem.lastT || elapsed - pItem.lastT > 0.5 ? 0 : elapsed - pItem.lastT;
       pItem.lastT = elapsed;
-      const out = pushOutOfCar(curX, curS, state, 1.55, 3.15);
+      const out = r63WalkerAvoid(curX, curS, state,m.root,1.55,3.15);
       curX = out.pushed ? pItem.side * sat(abs(out.x), 5.35, 6.58) : curX;
       curS = out.s;
       const ds = curS - pItem.lastS;
@@ -803,7 +818,7 @@ function setTraffic(elapsed, clock) {
         : PI * ease((0.18 - velSign) / 0.36);
       m.walk(pItem.walkPhase, out.pushed ? 0 : sat(speed / 0.85, 0, 1));
     } else {
-      const out = pushOutOfCar(curX, curS, state, 1.55, 3.15);
+      const out = r63WalkerAvoid(curX, curS, state,m.root,1.55,3.15);
       curX = out.pushed ? pItem.side * sat(abs(out.x), 5.35, 6.58) : curX;
       m.root.position.set(curX, 0.162, -curS);
       m.walk(0, 0);
@@ -828,7 +843,7 @@ function setTraffic(elapsed, clock) {
     let sNow = bs.s0 + sin(phase) * bs.span;
     const dt = bs.lastT === null || elapsed < bs.lastT || elapsed - bs.lastT > 0.5 ? 0 : elapsed - bs.lastT;
     bs.lastT = elapsed;
-    const out = pushOutOfCar(bs.x, sNow, state, 1.52, 3.12);
+    const out = r63WalkerAvoid(bs.x,sNow,state,bs.m.root,1.52,3.12);
     const xNow = out.pushed ? Math.sign(bs.x) * sat(abs(out.x), 5.35, 6.58) : bs.x;
     sNow = out.s;
     const ds = sNow - bs.lastS;

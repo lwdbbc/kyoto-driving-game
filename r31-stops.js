@@ -240,5 +240,5 @@ const r31Stops=(()=>{
    }
   }
  }
- return {road,clearRange,stops,tick,update,current,stats,routePose,stationStatus};
+ return {road,clearRange,stops,tick,update,current,stats,routePose,stationStatus,activePeople:()=>Array.from(riders.values()).flatMap(list=>list.filter(a=>a.root.visible).map(a=>a.root))};
 })();

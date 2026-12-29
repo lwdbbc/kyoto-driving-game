@@ -138,7 +138,7 @@ function offense(code, what, amount, detail={}) {
     ...(Number.isFinite(detail.exposure)?{exposure:detail.exposure}:{}),
     ...(Number.isFinite(detail.distance)?{distance:detail.distance}:{}),
     ...(plotEvidence?{departureTravel:detail.departureTravel,departureDistance:detail.departureDistance}:{}),
-    ...(detail.actualImpact?{actualImpact:true,impactX:detail.impactX,impactS:detail.impactS,cause:detail.cause}:{}),
+    ...(detail.actualImpact?{actualImpact:true,impactX:detail.impactX,impactS:detail.impactS,cause:detail.cause,personSource:detail.personSource}:{}),
   };
   trip.infractions.push(item);
   charge(what, scaled, item.where, 'event/' + trip.infractions.length);
@@ -178,12 +178,12 @@ function incident(code, speed = 0, detail={}) {
   } else if (code === 'priority' && trip.time > (f.yieldAgain ?? -1)) {
     f.yieldAgain = trip.time + 12;
     offense('priority', '未礼让行人', PRICES.penalties.priority);
-  } else if (code === 'pedestrianHit' && trip.time > (f.pedHitAgain ?? -1)) {
+  } else if (code === 'pedestrianHit' && (detail.physicalEpisode||trip.time > (f.pedHitAgain ?? -1))) {
     f.pedHitAgain = trip.time + 5;
     return offense('pedestrianHit', '重大行人事故', PRICES.penalties.pedestrianHit,{...detail,severity:detail.actualImpact?'major':undefined,speed:abs(speed)*3.6});
-  } else if (code === 'cyclistHit' && trip.time > (f.bikeHitAgain ?? -1)) {
+  } else if (code === 'cyclistHit' && (detail.physicalEpisode||trip.time > (f.bikeHitAgain ?? -1))) {
     f.bikeHitAgain = trip.time + 5;
-    offense('cyclistHit', '碰擦自行车赔付', PRICES.penalties.cyclistHit,{...detail,speed:abs(speed)*3.6});
+    return offense('cyclistHit', '碰擦自行车赔付', PRICES.penalties.cyclistHit,{...detail,speed:abs(speed)*3.6});
   } else if (code === 'horn' && trip.time > (f.hornAgain ?? -1)) {
     f.hornAgain = trip.time + 2.5;
     offense('horn', '无故鸣笛', PRICES.penalties.horn);

@@ -300,7 +300,7 @@ function updateLots(p) {
         let nx = baseX + obj.dodgeX,
           ns = baseS + obj.dodgeS;
         if (typeof pushOutOfCar === 'function') {
-          const out = pushOutOfCar(nx, ns, p, 1.56, 3.18);
+          const out = r63WalkerAvoid(nx,ns,p,man.root,1.56,3.18);
           nx = out.x;
           ns = out.s;
         }
@@ -349,7 +349,7 @@ function updateLots(p) {
             : lineS(d) - b.offset - (b.id === 'street' ? 1.32 : 4.9)) + obj.dodgeS;
       let x = (river ? -13.98 : peak ? -LOT - 18 - 4 * t : -d) + obj.dodgeX;
       if (typeof pushOutOfCar === 'function') {
-        const out = pushOutOfCar(x, s, p, 1.56, 3.18);
+        const out = r63WalkerAvoid(x,s,p,man.root,1.56,3.18);
         x = out.x;
         s = out.s;
       }
@@ -448,7 +448,7 @@ function updatePatrol(p) {
     let x = main ? -5.68 : -d,
       s = main ? r : d < 130 ? 237.25 : centerS(d) + roadSpan(d) + 0.42;
     if (typeof pushOutOfCar === 'function') {
-      const out = pushOutOfCar(x, s, p, 1.58, 3.18);
+      const out = r63WalkerAvoid(x,s,p,m.root,1.58,3.18);
       x = out.x;
       s = out.s;
       if (impoundScene.active && impoundCar.root.visible) {

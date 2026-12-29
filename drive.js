@@ -504,25 +504,48 @@ function fixtureContactDepth(p,c){
  const qx=abs(w)-.92,qz=abs(l)-2.42;
  return c.r-(Math.hypot(max(qx,0),max(qz,0))+min(max(qx,qz),0));
 }
+// R63: collision roster matches actual visible pedestrian rigs, including
+// passengers on both bus systems. Use world transforms and ancestor
+// visibility, not the local coordinates of nested parking/traffic actors.
+const r63PersonWorld=new T.Vector3(),r63PersonScale=new T.Vector3();
 function r45NearbyPeople(p,range=7){
- const a=[],y=gradeY(-p.x)+garageDepth(-p.x,p.s);
- function add(root,kind='pedestrian'){
-  if(!root||!root.visible||root.parent?.visible===false||r62Incident.activeSource(root))return;
-  const q=root.position;
-  if(abs(q.x-p.x)>range||abs(q.z+p.s)>range||abs(q.y-y)>1.45)return;
-  a.push({x:q.x,s:-q.z,r:kind==='bike'?.64:.32,kind,a:root.rotation.y,root});
+ const a=[],seen=new Set(),y=gradeY(-p.x)+garageDepth(-p.x,p.s)+loopR26.deckOffset(p.x,p.s);
+ function add(root,kind='pedestrian',source='street'){
+  if(!root||seen.has(root)||r62Incident.activeSource(root))return;
+  for(let n=root;n;n=n.parent)if(!n.visible)return;
+  if(!root.parent)return;
+  seen.add(root);const q=root.parent===scene?root.position:root.getWorldPosition(r63PersonWorld);
+  if(abs(q.x-p.x)>range||abs(q.z+p.s)>range||abs(q.y-y)>1.35)return;
+  const scale=root.parent===scene?root.scale:root.getWorldScale(r63PersonScale);
+  a.push({x:q.x,s:-q.z,y:q.y,r:kind==='bike'?.64:.32*sat(max(abs(scale.x),abs(scale.z)),.76,1.26),kind,a:root.rotation.y,root,source});
  }
- for(const w of walkers)add(w.person.root);
- if(typeof lotWalkers!=='undefined')for(const m of lotWalkers)add(m.root);
- if(typeof beatOfficers!=='undefined')for(const {m} of beatOfficers)add(m.root);
- if(typeof bikeList!=='undefined')for(const b of bikeList)add(b.root,'bike');
- for(const w of idlePeople)add(w.m.root);
- for(const w of bridgeStrollers)add(w.m.root);
- for(const w of riverBankStrollers)add(w.m.root);
- if(typeof gionCrowd!=='undefined'&&abs(p.x)<16&&p.s>145&&p.s<235)
-  for(const w of gionCrowd.people)add(w.node?.g);
- if(typeof routeLife!=='undefined')for(const w of routeLife.activeRigs())add(w.rig.g);
+ for(const w of walkers)add(w.person.root,'pedestrian','crosswalk');
+ if(typeof lotWalkers!=='undefined')for(const m of lotWalkers)add(m.root,'pedestrian','parking');
+ if(typeof beatOfficers!=='undefined')for(const {m} of beatOfficers)add(m.root,'pedestrian','officer');
+ if(typeof bikeList!=='undefined')for(const b of bikeList)add(b.root,'bike','cycle');
+ for(const w of idlePeople)add(w.m.root,'pedestrian','street');
+ for(const w of bridgeStrollers)add(w.m.root,'pedestrian','bridge');
+ for(const w of riverBankStrollers)add(w.m.root,'pedestrian','river');
+ if(typeof gionCrowd!=='undefined'&&abs(p.x)<24&&p.s>135&&p.s<245)
+  for(const w of gionCrowd.people)add(w.node?.g,'pedestrian','gion');
+ if(typeof routeLife!=='undefined')for(const w of routeLife.activeRigs())add(w.rig.g,'pedestrian','route');
+ if(typeof r31Stops!=='undefined')for(const root of r31Stops.activePeople())add(root,'pedestrian','bus-return');
+ if(typeof trafficR14!=='undefined')for(const root of trafficR14.activePeople())add(root,'pedestrian','bus-city');
  return a;
+}
+// One actual subject, one collision episode; separate people are not
+// suppressed by a global five-second cooldown. No record for a near miss.
+let r63ImpactOwner=null,r63ImpactTimes=new WeakMap();
+function r63PersonImpact(p,hit,spd){
+ if(hit.kind==='r62-casualty'||spd<=.025||!hit.root||trip.ended||trip.mode==='demo')return false;
+ if(r63ImpactOwner!==p){r63ImpactOwner=p;r63ImpactTimes=new WeakMap();}
+ if(trip.time-(r63ImpactTimes.get(hit.root)??-Infinity)<5)return false;
+ const row=incident(hit.kind==='bike'?'cyclistHit':'pedestrianHit',spd,{actualImpact:true,cause:hit.kind,impactX:hit.x,impactS:hit.s,personSource:hit.source,physicalEpisode:true});
+ if(!row)return false;
+ r63ImpactTimes.set(hit.root,trip.time);
+ if(hit.kind==='pedestrian')r62Incident.impact(p,hit);
+ error(hit.kind==='bike'?'注意避让自行车 · 已记录':'发生行人事故，请停车');
+ return true;
 }
 function r45Fixtures(p,range=7){
  const y=gradeY(-p.x)+garageDepth(-p.x,p.s);
@@ -593,21 +616,35 @@ function constraints(p, prev) {
   // the fallback candidate must satisfy road AND every nearby car at once.
   const near=[...allCars.filter(c=>abs(c.x-prev.x)<9&&abs(c.s-prev.s)<9),...r45Fixtures(prev)];
   const roadHit=!roadFits(p);
-  const hit=near.find(c=>{
-    const depth=fixtureContactDepth(p,c),old=fixtureContactDepth(prev,c);
-    return depth>1e-6&&(old<=0||depth>=old-1e-6);
-  });
+  const at=t=>({x:mix(prev.x,p.x,t),s:mix(prev.s,p.s,t),a:mix(prev.a,p.a,t)});
+  const collides=(q,c)=>{const d=fixtureContactDepth(q,c),old=fixtureContactDepth(prev,c);return d>1e-6&&(old<=0||d>=old-1e-6);};
+  let hit=near.find(c=>collides(p,c));
+  // A person must actually contact the swept car before any intervening
+  // wall/vehicle/edge. Do not let list order turn a genuine impact into a
+  // generic scrape, nor count a person behind a physical obstruction.
+  const human=c=>['pedestrian','bike','r62-casualty'].includes(c?.kind);
+  const people=near.filter(human);
+  if(people.length&&Math.hypot(p.x-prev.x,p.s-prev.s)>.00001){
+   if(human(hit))hit=near.find(c=>!human(c)&&collides(p,c));
+   const n=max(1,Math.ceil(Math.hypot(p.x-prev.x,p.s-prev.s)/.10),Math.ceil(abs(p.a-prev.a)/.035));
+   for(let j=1;j<=n;j++){
+    const q=at(j/n),h=people.find(c=>collides(q,c));
+    if(!h)continue;
+    // Refine the first contact on the segment, then verify that no earlier
+    // solid body was reached; the final visual pose remains collision-safe.
+    let lo=(j-1)/n,hi=j/n;
+    for(let k=0;k<8;k++){const m=(lo+hi)/2;if(collides(at(m),h))hi=m;else lo=m;}
+    const before=at(lo);
+    if(!roadFits(before)||near.some(c=>!human(c)&&collides(before,c)))break;
+    hit=h;Object.assign(p,at(hi));break;
+   }
+  }
   if(roadHit||hit){
     p.contact=true;
-    p.r54ContactKind=roadHit?'road':['pedestrian','bike','r62-casualty'].includes(hit?.kind)?'person':hit?.isPolice?'police':hit?.r?'fixture':'vehicle';
-    const person=hit?.kind==='pedestrian'||hit?.kind==='bike'||hit?.kind==='r62-casualty';
-    if(person){
-      const spd=abs(p.v);resolveScrape(p,prev,near);p.v=p.gas=0;
-      if(spd>.22&&hit.kind!=='r62-casualty'){
-        const recorded=incident(hit.kind==='bike'?'cyclistHit':'pedestrianHit',spd,{actualImpact:true,cause:hit.kind,impactX:hit.x,impactS:hit.s});
-        if(recorded&&hit.kind==='pedestrian')r62Incident.impact(p,hit);
-        error(hit.kind==='bike'?'注意避让自行车 · 已记录':'发生行人事故，请停车');
-      }
+    p.r54ContactKind=human(hit)?'person':roadHit?'road':hit?.isPolice?'police':hit?.r?'fixture':'vehicle';
+    if(human(hit)){
+      const spd=abs(p.v);resolveScrape(p,prev,near,true);p.v=p.gas=0;
+      r63PersonImpact(p,hit,spd);
     }else{
       if(trip.flags.hitLock)trip.flags.touch=trip.time;
       const gameContact=!!hit?.isPolice&&!!trip.flags?.r35Case&&!trip.flags.r35Case.done;

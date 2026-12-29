@@ -256,7 +256,14 @@ const gionCrowd=(()=>{
       const clear=r45Solid.safeWalker(p.x,.163,-p.s,baseX,-p.s);
       if(clear){p.x=clear.x;p.s=-clear.z;}else p.blocked=true;
       const avoid=typeof pushOutOfCar==='function'?pushOutOfCar(p.x,p.s,state,1.38,2.85):{pushed:false};
-      if(avoid.pushed){p.blocked=true;stats.avoided++;}
+      if(avoid.pushed){
+        const n=rec.node;
+        // No spawn inside a vehicle; an already visible close walker
+        // waits at its actual last pose instead of disappearing.
+        if(n?.g.visible&&n.lastX!==null){p.x=n.lastX;p.s=n.lastS;p.speed=0;p.moving=false;p.action='pause';}
+        else p.blocked=true;
+        stats.avoided++;
+      }
     }
     for(const [idx,rec] of chosen.entries()){
       const useNear=idx<nearLimit&&rec.dist<24&&models.has(rec.kind),useLite=!useNear&&liteModels.has(rec.kind);

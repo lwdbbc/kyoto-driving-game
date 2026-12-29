@@ -46,8 +46,11 @@ const r62Incident=(()=>{
  function impact(p,hit){
   if(!hit?.root||hit.kind!=='pedestrian'||trip.mode==='demo'||trip.ended)return;
   if(owner!==p){clear();owner=p;}
-  if(shot)return;
+  if(shot)releaseShot();
   const source=hit.root,root=copyRig(source);
+  // An actual incident always gets a visible exterior scene, even from
+  // the cabin. No input changes; the camera button remains available.
+  external=true;
   const a=source.rotation.y;root.rotation.set(0,a,0,'YXZ');
   root.position.set(hit.x,ground(hit.x,hit.s)+.03,-hit.s);
   root.visible=true;scene.add(root);
@@ -107,14 +110,15 @@ const r62Incident=(()=>{
  }
  // Short, unobstructed exterior incident view only while stationary.
  function camera(p,cam,root){
-  if(!shot||owner!==p||Math.abs(p.v)>.35||p.gear<0||trip.time-shot.at>2.1||trip.time-shot.at<.12)return;
+  if(!shot||owner!==p||Math.abs(p.v)>.65||trip.time-shot.at>2.5||trip.time-shot.at<.03)return;
   const side=Math.sign(shot.dx*cos(p.a)+shot.ds*sin(p.a))||1;
-  const q={x:p.x+5.4*sin(p.a)+side*3.0*cos(p.a),s:p.s-5.4*cos(p.a)+side*3.0*sin(p.a)};
-  const y=ground(q.x,q.s);
-  if(!roadPointClear(q.x,q.s)||!clearCamera(q.x,q.s,y+4.8,p.x,p.s)){stats.blockedCamera++;return;}
-  const age=trip.time-shot.at,w=ease(sat(age/.25))*ease(sat((2.1-age)/.45));
-  const look=V((p.x+shot.x)*.5,root.y+.5,-(p.s+shot.s)*.5);
-  blendCamera(cam,V(q.x,y+4.8,-q.s),look,w);
+  const age=trip.time-shot.at,w=ease(sat(age/.16))*ease(sat((2.5-age)/.45));
+  for(const c of [{back:1.2,lat:side*5.0,h:5.6},{back:1.6,lat:-side*4.4,h:6.0},{back:1.8,lat:0,h:8.0},{back:3.8,lat:side*3,h:6.3}]){
+   const q={x:p.x+c.back*sin(p.a)+c.lat*cos(p.a),s:p.s-c.back*cos(p.a)+c.lat*sin(p.a)},y=ground(q.x,q.s);
+   if(!clearCamera(q.x,q.s,y+c.h,shot.x,shot.s)){stats.blockedCamera++;continue;}
+   const look=V(mix(p.x,shot.x,.64),root.y+.50,-mix(p.s,shot.s,.64));
+   blendCamera(cam,V(q.x,y+c.h,-q.s),look,w);return;
+  }
  }
  // R62B: after a proven physical capture and the officer's arrival, a
  // non-violent exterior story shot shows the driver complying with the

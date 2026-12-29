@@ -270,7 +270,7 @@ const routeLife=(()=>{
     const poolLimit=limit+10;cam.updateMatrixWorld(true);view.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     const onR28Loop=typeof state!=='undefined'&&loopR26.branch(state)&&state.x<-47&&state.s>centerS(-state.x)+8;
     const visibleRegion=a=>{const newStreet=a.region==='r28Pottery'||a.region==='r28Tea';return onR28Loop?newStreet:!newStreet;};
-    let selection=active?anchors.filter(a=>visibleRegion(a)&&Math.hypot(a.x-cam.position.x,a.z-cam.position.z)<63).map(a=>({a,p:sample(a,t)})).filter(({p})=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<56&&!avoid(p.x,p.z)):[];
+    let selection=active?anchors.filter(a=>visibleRegion(a)&&Math.hypot(a.x-cam.position.x,a.z-cam.position.z)<63).map(a=>({a,p:sample(a,t)})).filter(({p,a})=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<56&&(!avoid(p.x,p.z)||pool.some(n=>n.a===a&&n.rig.g.visible))):[];
     selection.forEach(q=>{q.dist=Math.hypot(q.p.x-cam.position.x,q.p.z-cam.position.z);q.inView=visibleAt(q.p,q.a.h);q.score=relevance(q.p.x,q.p.z,cam)+(q.inView?0:9);});
     selection.sort((a,b)=>a.score-b.score);selection=selection.slice(0,limit);
     const chosen=new Map(selection.map((q,i)=>[q.a,{...q,lite:i>=nearLimit||q.dist>22}]));
@@ -287,17 +287,17 @@ const routeLife=(()=>{
       if(budget<=0)continue;
       let lite=q.lite||nearActive>=nearLimit;const avail=lite?gionCrowd.sharedLite?.(a.kind):gionCrowd.sharedRig?.(a.kind);
       if(!avail){if(!lite&&gionCrowd.sharedLite?.(a.kind))lite=true;else continue;}
-      if(pool.length>=poolLimit){const stale=pool.filter(n=>!n.current).sort((a,b)=>a.used-b.used)[0];if(!stale)continue;release(stale);pool.splice(pool.indexOf(stale),1);}
+      if(pool.length>=poolLimit){const stale=pool.filter(n=>!n.current&&!r62Incident.activeSource(n.rig.g)).sort((a,b)=>a.used-b.used)[0];if(!stale)continue;release(stale);pool.splice(pool.indexOf(stale),1);}
       const rig=gionCrowd.cloneWalker?.({kind:a.kind,h:a.h,w:a.w,variant:a.variant,offset:a.phase,appearance:a.appearance},lite);
       if(!rig)continue;pool.push({rig,kind:a.kind,lite,a,current:q.p,q,last:null,heading:q.p.heading,phase:a.phase,used:frame});if(!lite)nearActive++;budget--;
     }
     // Budget can shrink when quality changes. Evict oldest hidden nodes.
-    while(pool.length>poolLimit){const stale=pool.filter(n=>!n.current).sort((a,b)=>a.used-b.used)[0];if(!stale)break;release(stale);pool.splice(pool.indexOf(stale),1);}
+    while(pool.length>poolLimit){const stale=pool.filter(n=>!n.current&&!r62Incident.activeSource(n.rig.g)).sort((a,b)=>a.used-b.used)[0];if(!stale)break;release(stale);pool.splice(pool.indexOf(stale),1);}
     Object.assign(stats,{walkers:0,portraits:0,moving:0,gesturing:0,static:0,nearRigs:0,farRigs:0,visible:0,visibleIndividualLooks:0,visibleWardrobeCombos:0,visibleAgeCounts:{},behaviors:{},headSamples:0,maxHeadJoint:0,headOver45:0,maxHeadOffset:0,poolSize:pool.length,anchorCount:anchors.length});
     const activeLooks=[],visibleLooks=[];
     for(const n of pool){
-      const rig=n.rig,p=n.current;rig.g.visible=!!(active&&p&&!avoid(p.x,p.z));if(!rig.g.visible){n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
-      let x=p.x,z=p.z,y=p.y;
+      const rig=n.rig,p=n.current,wasVisible=rig.g.visible,nearCar=p&&avoid(p.x,p.z);rig.g.visible=!!(active&&p&&(!nearCar||wasVisible&&n.last));if(!rig.g.visible){n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
+      let x=p.x,z=p.z,y=p.y;if(nearCar&&n.last){x=n.last.x;z=n.last.z;p.speed=0;p.action='pause';}
       // Gentle longitudinal clearance; never push sideways off a narrow
       // footway. Preserve the connected parent/child route.
       for(const o of pool){if(o===n||o.a===n.a.partner||!o.current)continue;const dx=x-o.current.x,dz=z-o.current.z,d=Math.hypot(dx,dz);if(d<.48&&d>.01){const shift=.07*(.48-d)/.48;x+=n.a.dx*shift*Math.sign(dx*n.a.dx+dz*n.a.dz);z+=n.a.dz*shift*Math.sign(dx*n.a.dx+dz*n.a.dz);}}

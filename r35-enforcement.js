@@ -463,11 +463,21 @@ const r35Enforcement=(()=>{
    const d=cos(p.a)>=0?1:-1;
    return {key:'southB',m:p.s,dir:d,a:d>0?0:PI,side:p.x+700,wrong:false,passable:false,lo:214,hi:270};
   }
+  // A's real zebra crossing is beyond s=218; R62's incident dispatch
+  // inherited a route frame that ended *before* it. Use the existing
+  // drivable approach for an actual pedestrian accident only, including
+  // the northern connection and river parking apron. Ordinary red/wrong
+  // way rules retain their previous scope.
+  const pedCase=trip.flags.r52Crash?.kind==='pedestrianHit'&&trip.flags.r52Crash.phase!=='resolved';
+  if(pedCase&&p.s>-13&&p.s<264&&(abs(p.x)<8||p.s<27&&p.x>-15&&p.x<0)){
+   const d=cos(p.a)>=0?1:-1;
+   if(p.s>=218||abs(p.x)>=5)return {key:'bridge',m:p.s,dir:d,a:d>0?0:PI,side:p.x,wrong:false,passable:false,lo:-12.56,hi:259.5};
+  }
   if(abs(p.x)<5&&p.s>-13&&p.s<218){
    // The drivable river approach extends all the way to the physical
    // southern barricade. R55 omitted s<=29: both patrols then stopped
    // following a route and could never finish their local scene.
-   const d=cos(p.a)>=0?1:-1;return {key:'bridge',m:p.s,dir:d,a:d>0?0:PI,side:p.x,wrong:p.s>29&&abs(cos(p.a))>.65&&p.x*d>.65,passable:p.s>48&&p.s<184,lo:-12.56,hi:212};
+   const d=cos(p.a)>=0?1:-1;return {key:'bridge',m:p.s,dir:d,a:d>0?0:PI,side:p.x,wrong:p.s>29&&abs(cos(p.a))>.65&&p.x*d>.65,passable:p.s>48&&p.s<184,lo:-12.56,hi:pedCase?259.5:212};
   }
   if(p.x<-17&&p.x>-129&&p.s>226.9&&p.s<237.1){
    const d=sin(p.a)>=0?1:-1,side=p.s-232.05;return {key:'city',m:-p.x,dir:d,a:d>0?PI/2:-PI/2,side,wrong:abs(sin(p.a))>.65&&side*d>.65,passable:p.x<-38&&p.x>-111,lo:16,hi:127};
@@ -478,6 +488,13 @@ const r35Enforcement=(()=>{
    const inter=m>=684&&m<=720;
    const bend=abs(angleDiff(bearing(m+18),bearing(m-18)));
    return {key:'hill',m,dir:d,a:a+(d<0?PI:0),side,wrong:!inter&&abs(cos(angleDiff(p.a,a)))>.72&&side*d>(wide?.83:1.18),passable:wide&&m<665&&bend<.22,lo:145,hi:911};
+  }
+  if(pedCase&&p.x<=-17&&p.x>-145&&abs(p.s-232.05)<20){
+   const d=sin(p.a)>=0?1:-1;return {key:'city',m:-p.x,dir:d,a:d>0?PI/2:-PI/2,side:p.s-232.05,wrong:false,passable:false,lo:16,hi:127};
+  }
+  if(pedCase&&m>=145&&m<914&&abs(p.s-centerS(m))<roadSpan(m)+18){
+   const a=bearing(m),d=cos(angleDiff(p.a,a))>=0?1:-1;
+   return {key:'hill',m,dir:d,a:a+(d<0?PI:0),side:p.s-centerS(m),wrong:false,passable:false,lo:145,hi:911};
   }
   return null;
  }

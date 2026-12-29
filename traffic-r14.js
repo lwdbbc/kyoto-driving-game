@@ -253,5 +253,5 @@ const trafficR14=(()=>{
     rec.cabin.group.visible=near;
     if(rec.door)serviceVisual(c,rec,time,near);
   }
-  return {profiles,uniforms,install,glazingGeometry,plates,applyProfile,cabin,rails,busDoor,sync,servicePeople,serviceStatus};
+  return {profiles,uniforms,install,glazingGeometry,plates,applyProfile,cabin,rails,busDoor,sync,servicePeople,serviceStatus,activePeople:()=> (serviceActors||[]).filter(m=>m.root.visible).map(m=>m.root)};
 })();

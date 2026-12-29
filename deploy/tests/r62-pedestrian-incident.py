@@ -62,7 +62,7 @@ with sync_playwright() as pw:
  assert sum(r['code']=='pedestrianHit' for r in out['rows'])==1 and sum(r['code']=='hitAndRun' for r in out['rows'])==1
  assert '抓捕完成' in out['text'] and '重大行人事故' in out['text'] and any(r['gesture'] and r['closure'] for r in rows) and all(r['fit'] and not r['trapped'] and r['extraDepth']<=1e-5 for r in rows)
  # Cooperative major accident: real patrol approaches, then officer handles
- # the scene without inventing a hit-and-run. Free mode never initiates a chase.
+ # the scene without inventing a hit-and-run. Actual pedestrian accidents also respond in free mode.
  page.reload(wait_until='domcontentloaded',timeout=120000);page.wait_for_function('window.kyotoBoot?.ready&&startupR20.allowed',timeout=120000);page.evaluate(harness)
  print('COOP SETUP',page.evaluate('r62Setup()'),flush=True)
  for _ in range(12):
@@ -82,7 +82,7 @@ with sync_playwright() as pw:
  page.evaluate('r62Drive(60,true,0)')
  free=page.evaluate('r62Summary()')
  print('FREE',free.get('case'),free['rows'],flush=True)
- assert not free.get('case') and not free['ending'] and sum(r['code']=='pedestrianHit' for r in free['rows'])==1
+ assert free.get('case') and not free['ending'] and sum(r['code']=='pedestrianHit' for r in free['rows'])==1 and all(r['amount']==0 and r['deposit']==0 for r in free['rows'])
  (D/'results.json').write_text(json.dumps({'setup':setup,'rows':rows,'out':out,'cooperate':coop,'free':free,'errors':errors},ensure_ascii=False,indent=2))
  assert not errors
  b.close()

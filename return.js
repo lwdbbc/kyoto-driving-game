@@ -301,9 +301,9 @@ function r53Verdict(t){
  if(days&&p.accidentCooperated)days=Math.max(1,days-Math.min(2,p.accidentCooperated));
  if(free)days=0;
  const grade=R53_GRADES[level];
- const qualified=free?'观光资格不受限':dispositions?'本局车辆停驶 · 可重新出发':'可继续行程或重新出发';
+ const qualified=free&&!dispositions?'观光资格不受限':dispositions?'本局车辆停驶 · 可重新出发':'可继续行程或重新出发';
  const majorPedestrian=!!counts.pedestrianHit;
- const sanction=free?'观光模式 · 仅记录':!actions?'无事故剧情裁定':days?'剧情内停留 '+days+' 日':departures?'事故后驶离剧情 · 已记录':majorPedestrian?'重大行人事故 · 现场处理':'事故剧情 · 现场处理';
+ const sanction=free&&!dispositions?'观光模式 · 仅记录':!actions?'无事故剧情裁定':days?'剧情内停留 '+days+' 日':departures?'事故后驶离剧情 · 已记录':majorPedestrian?'重大行人事故 · 现场处理':'事故剧情 · 现场处理';
  return {level,grade,label:!actions?'独立驾驶与挑战评分':level===3?'实际事故剧情':grade.label,levels,actions,dispositions,actionCash,actionDue,dispositionCash,dispositionDue,points:r.points,days,qualified,sanction,
   aggravating,mitigating,cases:Object.values(cases).sort((a,b)=>b.grade-a.grade||a.firstAt-b.firstAt),
   warning:'各项为游戏评分或虚构剧情，不代表玩家违法，不另行扣费。',free,pursuit:r.pursuit};

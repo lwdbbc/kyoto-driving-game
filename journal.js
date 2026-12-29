@@ -207,7 +207,7 @@ function r38Yen(n){return '¥'+r38Number(n).toLocaleString('zh-CN');}
 // available in saved telemetry for tests, never in the visible report.
 function r58GameLabel(x){return String(x||'游戏记录').replace(/^实际(?=车辆事故|行人事故|自行车事故)/,'游戏内').replace(/实际事故/g,'游戏事故');}
 function r58Outcome(t,v=r53Verdict(t)){
- if(v.free)return '自由观光 · 旅程记录';
+ if(v.free&&!v.dispositions)return '自由观光 · 旅程记录';
  if(v.dispositions)return t?.flags?.r35Case?.stage==='detained'?'拦截完成 · 本局结束':'本局行程结束，可重新出发';
  if(t?.ended)return '本次行程结束';
  return '旅程记录';
@@ -218,7 +218,7 @@ function r53VerdictPanel(t){
  const terms=v.cases.map(g=>'<li><span><b>'+htmlText(r58GameLabel(g.label))+'</b></span><strong>'+g.count+' 次 · '+r38Yen(g.cash)+'</strong></li>').join('');
  const caught=t?.flags?.r35Case?.stage==='detained'&&!!v.dispositions;
  const driving=r.groups.filter(g=>g.category==='driving');
- const decision=v.free?'观光记录，不作扣款':caught?(v.cases.some(g=>g.code==='hitAndRun')?'事故后离开现场，追逃剧情结束；本局驾驶资格终止，车辆停驶。':v.actions?'事故剧情处理完成；本局驾驶资格终止，车辆停驶。':'追逃挑战结束；本局驾驶资格终止，车辆停驶。'):v.dispositions?'本局车辆停驶，行程结束。':'本次旅程结束。';
+ const decision=v.free&&!caught?'观光记录，不作扣款':caught?(v.cases.some(g=>g.code==='hitAndRun')?'事故后离开现场，追逃剧情结束；本局驾驶资格终止，车辆停驶。':v.actions?'事故剧情处理完成；本局驾驶资格终止，车辆停驶。':'追逃挑战结束；本局驾驶资格终止，车辆停驶。'):v.dispositions?'本局车辆停驶，行程结束。':'本次旅程结束。';
  const counts=driving.map(g=>'<li><b>'+htmlText(r58GameLabel(g.label))+'</b><strong>'+g.count+' 次 · 扣 '+g.points+' 分 · '+r38Yen(g.cash+g.deposit)+'</strong></li>').join('');
  return '<section class="r53-verdict" aria-label="游戏旅程结果">'+
  '<div class="r53-verdict-top"><span class="r53-case-mark">本局</span><div><small>京都兜风 · 游戏情节</small><b>'+htmlText(r58Outcome(t,v))+'</b></div><span class="r53-case-seal">游戏判决</span></div>'+

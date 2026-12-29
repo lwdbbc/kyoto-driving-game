@@ -48,8 +48,8 @@ const DIFFICULTIES = [
     badge: '休闲',
     locked: false,
     assistDefault: true,
-    summary: '免计旅费与油耗，专注 10 景打卡；违规仅提醒并记录，不启动追逐检查。',
-    meta: '资金 ∞ · 不触发追逃 · 默认开启辅助驾驶',
+    summary: '免计旅费与油耗，专注 10 景打卡；普通违规仅提醒并记录；重大行人事故仍触发事故剧情。',
+    meta: '资金 ∞ · 普通违规免追逐 · 默认开启辅助驾驶',
   },
   {
     id: 'standard',

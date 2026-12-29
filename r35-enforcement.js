@@ -176,7 +176,7 @@ const r35Enforcement=(()=>{
   c.r60Retry=trip.time+.35;
   // These are scene-placement intervals in the fictional map, not
   // instructions about a real road. Skip any occupied or invalid pose.
-  for(const distance of [42,56,70,34,84]){
+  for(const distance of c.r62Pedestrian?[42,34,56,70,84,30]:[42,56,70,34,84]){
    const m=g.m+g.dir*distance;if(m<g.lo+3||m>g.hi-3)continue;
    for(const lane of [.5,.43,.57,.35,.65]){
     const base=pose(g,m,lane),q={...base,a:base.a+PI/2};
@@ -305,7 +305,7 @@ const r35Enforcement=(()=>{
  // inspection/patrol traffic must never acquire emergency priority.
  function priorityUnits(){
   const c=trip.flags.r35Case;
-  if(trip.mode==='free'||!c||c.done||!c.severe||c.stage==='review')return [];
+  if(trip.mode==='free'&&!pedestrianStory()||!c||c.done||!c.severe||c.stage==='review')return [];
   return [impoundScene.active&&impoundCar.root.visible?impoundScene:null,support&&support.active&&supportCar.root.visible&&support.role!=='r60-cross'?support:null,r62ExtraPose()].filter(Boolean);
  }
  function brakeDirective(){}
@@ -377,9 +377,13 @@ const r35Enforcement=(()=>{
   if(x.level!==old){(x.heatHistory||(x.heatHistory=[])).push({level:x.level,at:trip.time,risk:score});x.levelAt=trip.time;}
   return x;
  }
+ // R64: a witnessed game pedestrian collision owns an independent
+ // incident lifecycle. Ordinary sightseeing scoring and fees stay exempt.
+ function pedestrianStory(){const a=trip.flags.r52Crash;return !!(a?.kind==='pedestrianHit'&&a.phase!=='resolved');}
+ function inIncidentConflict(p){return abs(p.x+700)<14.3&&abs(p.s-270)<17.8;}
  function registerOffense(row){
-  // Only actual recorded violations create a case. A warning alone never does.
-  if(trip.mode==='free')return;
+  const realPedestrian=row.code==='pedestrianHit'&&row.actualImpact&&row.severity==='major';
+  if(trip.mode==='free'&&!realPedestrian)return;
   const f=trip.flags,x=updateLevel(),active=f.r35Case&&!f.r35Case.done;
   if(!['red','wrong','fast','hit','pedestrianHit','cyclistHit'].includes(row.code)||row.code==='hit'&&row.severity!=='major'||rowRisk(row)<=0||x.riskScore<1&&row.severity!=='major')return;
   // One incident can start an inspection. Escalate from measured combined
@@ -392,25 +396,32 @@ const r35Enforcement=(()=>{
   const accidental=row.actualImpact&&row.severity==='major'&&['hit','pedestrianHit','cyclistHit'].includes(row.code);
   if(accidental&&(!f.r52Crash||f.r52Crash.phase==='resolved'||row.code==='pedestrianHit'&&f.r52Crash.kind!=='pedestrianHit'&&f.r52Crash.phase!=='fled')){
    f.r52Crash={phase:'warning',at:trip.time,x:row.x,s:row.s,a:state.a,impactX:row.impactX,impactS:row.impactS,
-     speed:row.speed,kind:row.code,moving:0,travel:0,lastX:row.x,lastS:row.s,clearB:loopR26.protectedBWait(state),departureDistance:r58GameRisk.departDistance(row.limit||speedLimit(state)),departureSeconds:r58GameRisk.departSeconds(row.limit||speedLimit(state))};
+     speed:row.speed,kind:row.code,moving:0,travel:0,lastX:row.x,lastS:row.s,clearB:realPedestrian?inIncidentConflict(state):loopR26.protectedBWait(state),departureDistance:r58GameRisk.departDistance(row.limit||speedLimit(state)),departureSeconds:r58GameRisk.departSeconds(row.limit||speedLimit(state))};
    x.accidents=(x.accidents||0)+1;
    if(r31Autopilot.enabled)r31Autopilot.takeover('事故发生，请安全停车');
    flash('交通事故 · 请停车等候检查',3.3);
    if(active){f.r35Case.accident=true;f.r35Case.reason='交通事故现场检查';if(row.code==='pedestrianHit')f.r35Case.r62Pedestrian=true;}
   }
-  if(active){if(row.code==='pedestrianHit'&&row.actualImpact){f.r35Case.r62Pedestrian=true;f.r35Case.accident=true;}if(f.r35Case.r62Pedestrian&&trip.flags.r52Crash?.phase!=='fled')return;if(severe&&!accidental){f.r35Case.severe=true;if(!f.r35Case.accident)f.r35Case.reason='累计高风险驾驶表现';}return;}
+  if(realPedestrian&&!active){
+   // Retire obsolete parking workflow, never lose the actual accident.
+   Object.assign(f,{wanted:false,trapped:false,enforcingStarted:false,policeDispatched:false,officerWalking:false,parking:0,parkingLock:false,anchor:null});
+   resetImpoundScene();clearSupport();
+   x.pending={reason:'重大行人事故现场处理',severe:false,at:trip.time,accident:true};
+   return;
+  }
+  if(active){if(realPedestrian){f.r35Case.r62Pedestrian=true;f.r35Case.accident=true;}if(f.r35Case.r62Pedestrian&&trip.flags.r52Crash?.phase!=='fled')return;if(severe&&!accidental){f.r35Case.severe=true;if(!f.r35Case.accident)f.r35Case.reason='累计高风险驾驶表现';}return;}
   if(x.pending?.accident&&!accidental){if(severe)x.pending.severe=true;return;}
   if(!f.wanted&&!f.trapped&&!f.impounded&&!f.enforcingStarted)x.pending={reason:accidental?'交通事故现场检查':row.what,severe:accidental?(row.code==='pedestrianHit'?false:prior>0):severe,at:trip.time,accident:accidental};
  }
  function accidentStep(p,dt){
   const f=trip.flags,a=f.r52Crash;
-  if(!a||a.phase==='resolved'||a.phase==='fled'||trip.mode==='free')return;
+  if(!a||a.phase==='resolved'||a.phase==='fled'||trip.mode==='free'&&!pedestrianStory())return;
   const c=f.r35Case,v=abs(p.v);
   // A driver following the game's direction to clear B before stopping
   // must never be classified as fleeing during that lawful reposition.
   if(a.clearB&&!a.clearBExit){
    a.lastX=p.x;a.lastS=p.s;
-   if(loopR26.protectedBWait(p))return;
+   if(a.kind==='pedestrianHit'?inIncidentConflict(p):loopR26.protectedBWait(p))return;
    a.clearBExit=true;a.departX=p.x;a.departS=p.s;a.travel=0;a.moving=0;return;
   }
   const d=Math.hypot(p.x-(a.departX??a.x),p.s-(a.departS??a.s));
@@ -430,7 +441,7 @@ const r35Enforcement=(()=>{
  function dispatchPending(p,lot){
   const x=trip.flags.r38Pursuit,f=trip.flags;
   const pedestrian=f.r52Crash?.kind==='pedestrianHit'&&x?.pending?.accident;
-  if(trip.mode==='free'||!x?.pending||f.r35Case&&!f.r35Case.done||f.wanted||f.trapped||f.impounded||f.enforcingStarted||(!pedestrian&&(lot||p.entry||p.leaving||loopR26.protectedBWait(p))))return;
+  if(trip.mode==='free'&&!pedestrian||!x?.pending||f.r35Case&&!f.r35Case.done||f.impounded||(!pedestrian&&(f.wanted||f.trapped||f.enforcingStarted||lot||p.entry||p.leaving||loopR26.protectedBWait(p))))return;
   const g=frame(p);if(g){const req=x.pending;if(req.accident&&!pedestrian&&trip.time-req.at<1.6)return;delete x.pending;startCase(p,g,req.severe,req.reason,req.accident);}
  }
  function pursuitEvent(code,amount,what){
@@ -452,23 +463,22 @@ const r35Enforcement=(()=>{
  // left lane; road centre is 2.05m to its right. North/A and B junction
  // conflicts are excluded, as are legitimate parking turns.
  function frame(p){
-  const q=loopR26.project(p.x,p.s,true);
-  if(loopR26.branch(p)&&q&&q.off<7.0&&!p.r27NorthTurn){
+  const q=loopR26.project(p.x,p.s,true),pedCase=pedestrianStory();
+  if(q&&(loopR26.branch(p)&&q.off<7.0&&!p.r27NorthTurn||pedCase&&q.off<18&&p.s>278)){
    const d=cos(angleDiff(p.a,q.heading))>=0?1:-1,side=(p.x-q.x)*cos(q.heading)+(p.s-q.s)*sin(q.heading)-2.05;
    const m=q.m,inter=m<37||m>loopR26.length-65||abs(p.x+700)<18&&p.s<296;
    const bend=abs(angleDiff(loopR26.point(m+20).a,loopR26.point(m-20).a));
-   return {key:'loop',m,dir:d,a:q.heading+(d<0?PI:0),side,wrong:!inter&&abs(cos(angleDiff(p.a,q.heading)))>.65&&side*d>.8,passable:!inter&&bend<.24,lo:12,hi:loopR26.length-12};
+   return {key:'loop',m,dir:d,a:q.heading+(d<0?PI:0),side,wrong:!inter&&abs(cos(angleDiff(p.a,q.heading)))>.65&&side*d>.8,passable:!inter&&bend<.24,lo:pedCase?3:12,hi:loopR26.length-(pedCase?3:12)};
   }
   if(loopR26.southArm(p.x,p.s)){
    const d=cos(p.a)>=0?1:-1;
-   return {key:'southB',m:p.s,dir:d,a:d>0?0:PI,side:p.x+700,wrong:false,passable:false,lo:214,hi:270};
+   return {key:'southB',m:p.s,dir:d,a:d>0?0:PI,side:p.x+700,wrong:false,passable:false,lo:pedCase?206:214,hi:270};
   }
   // A's real zebra crossing is beyond s=218; R62's incident dispatch
   // inherited a route frame that ended *before* it. Use the existing
   // drivable approach for an actual pedestrian accident only, including
   // the northern connection and river parking apron. Ordinary red/wrong
   // way rules retain their previous scope.
-  const pedCase=trip.flags.r52Crash?.kind==='pedestrianHit'&&trip.flags.r52Crash.phase!=='resolved';
   if(pedCase&&p.s>-13&&p.s<264&&(abs(p.x)<8||p.s<27&&p.x>-15&&p.x<0)){
    const d=cos(p.a)>=0?1:-1;
    if(p.s>=218||abs(p.x)>=5)return {key:'bridge',m:p.s,dir:d,a:d>0?0:PI,side:p.x,wrong:false,passable:false,lo:-12.56,hi:259.5};
@@ -489,12 +499,12 @@ const r35Enforcement=(()=>{
    const bend=abs(angleDiff(bearing(m+18),bearing(m-18)));
    return {key:'hill',m,dir:d,a:a+(d<0?PI:0),side,wrong:!inter&&abs(cos(angleDiff(p.a,a)))>.72&&side*d>(wide?.83:1.18),passable:wide&&m<665&&bend<.22,lo:145,hi:911};
   }
-  if(pedCase&&p.x<=-17&&p.x>-145&&abs(p.s-232.05)<20){
-   const d=sin(p.a)>=0?1:-1;return {key:'city',m:-p.x,dir:d,a:d>0?PI/2:-PI/2,side:p.s-232.05,wrong:false,passable:false,lo:16,hi:127};
+  if(pedCase&&p.x>-145&&p.x<45&&abs(p.s-232.05)<22){
+   const d=sin(p.a)>=0?1:-1;return {key:'city',m:-p.x,dir:d,a:d>0?PI/2:-PI/2,side:p.s-232.05,wrong:false,passable:false,lo:-40,hi:143};
   }
-  if(pedCase&&m>=145&&m<914&&abs(p.s-centerS(m))<roadSpan(m)+18){
+  if(pedCase&&m>=130&&m<940&&abs(p.s-centerS(m))<roadSpan(m)+22){
    const a=bearing(m),d=cos(angleDiff(p.a,a))>=0?1:-1;
-   return {key:'hill',m,dir:d,a:a+(d<0?PI:0),side:p.s-centerS(m),wrong:false,passable:false,lo:145,hi:911};
+   return {key:'hill',m,dir:d,a:a+(d<0?PI:0),side:p.s-centerS(m),wrong:false,passable:false,lo:135,hi:911};
   }
   return null;
  }
@@ -627,17 +637,20 @@ const r35Enforcement=(()=>{
  }
  function spawnPatrol(p,g,c,initial=false){
   const list=cars(p);
-  for(const distance of [22,26,18,30,14]){
+  // Use other unobstructed, physical game lanes for incident arrival.
+  if(c.r62Pedestrian&&(c.r64SpawnRetry||0)>trip.time)return false;
+  if(c.r62Pedestrian)c.r64SpawnRetry=trip.time+.4;
+  for(const distance of c.r62Pedestrian?[22,26,18,30,14,12,34,40,48,-22,-28,-38,-14]:[22,26,18,30,14]){
    const m=sat(g.m-g.dir*distance,g.lo,g.hi),own=pose(g,m);
    // Real roadside accident vehicles can obstruct the arrival path.
    // Choose the available adjacent game lane at spawn, and hold it
    // until the stationary body is safely behind. No existing unit jumps.
    const obstructed=(c.severe||c.accident)&&g.passable&&list.some(({c:o})=>{const z=relative(own,o,g.a);return z.f>0&&z.f<38&&abs(z.l)<2.4&&abs(o.v)<2;});
-   const lanes=obstructed&&opposingClear({...own,v:abs(p.v)},list,g.a,45)?[1,0]:[0];
+   const lanes=c.r62Pedestrian?(obstructed?[1,0,.5]:[0,1,.5]):obstructed&&opposingClear({...own,v:abs(p.v)},list,g.a,45)?[1,0]:[0];
    for(const lane of lanes){
     const q=pose(g,m,lane);
     if(Math.hypot(q.x-p.x,q.s-p.s)>=11&&safePose(q)&&trafficClearPose(q,list)){
-     placePolice(q,min(18,max(5,Math.abs(p.v)*.90)));impoundScene.active=true;impoundScene.phase='r35_tail';
+     placePolice(q,distance<0?0:min(18,max(5,Math.abs(p.v)*.90)));impoundScene.active=true;impoundScene.phase='r35_tail';
      c.policeM=m;c.policeKey=g.key;c.policeDir=g.dir;c.lane=lane;c.spawned=true;c.accidentBypass=lane===1;return true;
     }
    }
@@ -698,7 +711,7 @@ const r35Enforcement=(()=>{
   }
   supportStep(p,c,g,dt,list);
   const dist=impoundScene.active?Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s):Infinity;
-  if(c.searchAge>=max(4,c.arcadeBreak||0)&&dist<38&&g&&!inLot(p)&&!p.entry&&!p.leaving){
+  if(c.searchAge>=max(4,c.arcadeBreak||0)&&(dist<38||c.r62Pedestrian&&support&&Math.hypot(p.x-support.x,p.s-support.s)<38)&&g&&(c.r62Pedestrian||!inLot(p)&&!p.entry&&!p.leaving)){
    c.stage='tail';delete c.arcadeBreak;resetContest(c);c.round=(c.round||1)+1;c.roundAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;x.reacquisitions=(x.reacquisitions||0)+1;
    show('🚨 再次拦截','请安全停车');flash('🚨 再次交通检查',2.8);
    if(typeof saveTrip==='function')saveTrip();
@@ -1069,7 +1082,7 @@ const r35Enforcement=(()=>{
  function policeStep(p,dt){
   const f=trip.flags,c=f.r35Case;
   if(!c){contestPresentation(null);if(support||r62Extra)clearSupport();const a=f.r52Crash;if(a&&!['resolved','fled'].includes(a.phase)&&f.r38Pursuit?.pending?.accident){show('⚠ 交通事故',a.clearB&&!a.clearBExit?'安全驶离路口后停车等候检查':'请安全停车等候检查');return true;}return false;}
-  if(trip.mode==='free'){c.done=true;contestPresentation(null);f.trapped=false;resetImpoundScene();clearSupport();return false;}
+  if(trip.mode==='free'&&!c.r62Pedestrian){c.done=true;contestPresentation(null);f.trapped=false;resetImpoundScene();clearSupport();return false;}
   if(c.done){contestPresentation(null);if(c.stage==='released')r62ClearExtra();
    if(c.stage==='released'&&trip.time-(f.r35ReleasedAt??-999)<4){show('✓ 检查完毕','可以继续驾驶');return true;}
    const b=document.getElementById('impoundBanner');if(b?.dataset.r35==='yes'){delete b.dataset.r35;b.hidden=true;}
@@ -1286,7 +1299,7 @@ const r35Enforcement=(()=>{
   if(!bProtected&&!c.severe&&!playerIntent(p)&&c.stop>=1.3&&unit&&unit.dist<12)beginReview(p,c);
   else{
    c.lost=dist>62&&!unit&&speed>3.0?(c.lost||0)+dt:0;
-   if(c.lost>=2.0){loseContact(p,c);return true;}
+   if(c.lost>=2.0&&!r60AccidentStory(c)){loseContact(p,c);return true;}
    const title=c.stage==='checkpoint'?'🚨 前方警车封堵':c.stage==='pass'?'🚨 警车并行拦截':c.stopOrder?'🚨 警车围堵中':c.stage==='block'||c.stage==='escort'?'🚨 警车正在拦截':c.round>1?'🚨 再次交通检查':'🚨 警车追踪';
    show(title,'请安全停车');
 
@@ -1330,5 +1343,5 @@ const r35Enforcement=(()=>{
  action.addEventListener('touchstart',e=>{if(!action.disabled){e.preventDefault();e.stopPropagation();rally();}},{passive:false});
  action.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')e.stopPropagation();});
  action.addEventListener('click',e=>{e.stopPropagation();rally();});
- return {activeChase,priorityUnits,physicalClosure,roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,r62ExtraPose,renderSupport,clearSupport,brakeDirective,parkingPursuit};
+ return {activeChase,pedestrianStory,priorityUnits,physicalClosure,roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,r62ExtraPose,renderSupport,clearSupport,brakeDirective,parkingPursuit};
 })();

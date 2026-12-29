@@ -497,9 +497,9 @@ function ruleStep(p, dt, prev) {
     r35Enforcement.parkingPursuit(p,true);
   }
   // 状态 A：已被警车物理封堵在车前（锁车截停），等待车前执法动画与取证抓拍后展示罚款与拘留画面
-  if(trip.mode==='free'){
-    // Free sightseeing records genuine traffic/parking incidents but never
-    // initiates an arrest, impound, or physical pursuit.
+  if(trip.mode==='free'&&!r35Enforcement.pedestrianStory()){
+    // Ordinary free sightseeing is exempt; an actual pedestrian
+    // accident uses the same independent story regardless of difficulty.
     r35Enforcement.policeStep(p,dt);
     if(impoundScene.active)resetImpoundScene();
     f.wanted=false;f.trapped=false;f.policeDispatched=false;f.enforcingStarted=false;

@@ -363,9 +363,11 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   // Only one financial disposition per trip, even if the handler is retried.
   if(f.impounded||trip.ended){if(f.r61Settlement&&!trip.ended)trip.ended=f.r61Settlement.customTitle||'行程中止';if(f.r61Settlement&&document.getElementById('impoundModal')?.hidden)r61ShowCommittedEnding(f.r61Settlement);return;}
   f.impounded = true;
-  // Fixed game vehicle-service cost. Challenge success/refusal counts
-  // never add a charge or increase the fictional outcome.
-  const baseFee = movingCase?.r65Outcome==='inspection'?0:(PRICES.penalties.impound||6000);
+  // R66: the fictional disposition is proportional to confirmed game
+  // scoring, with no additional service charge for cooperative inspection.
+  // The older non-moving parking service retains its existing amount.
+  const baseFee = movingCase?.r65Outcome==='inspection'?0:
+    movingCase?.r65Outcome==='pursued'?(movingCase.r66Result||r66ChallengeProfile(trip.infractions,movingCase)).fee:(PRICES.penalties.impound||6000);
   const scaled = trip.mode === 'master' ? Math.round(baseFee * 1.5) : baseFee;
   const paid = unlimited() ? 0 : min(scaled, trip.amount);
   const depPart = unlimited() ? 0 : max(0, scaled - paid);

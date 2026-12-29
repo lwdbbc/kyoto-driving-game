@@ -36,6 +36,31 @@ const r58GameRisk=(()=>{
  const level=score=>score<=1e-8?0:score<1?1:Math.min(5,1+Math.floor(score+1e-7));
  return {energy,lightSpeed,hardSpeed,speedMajor,impactRef,clearance,departDistance,departSeconds,wrongDistance,speedDose,event,refusalDose,level};
 })();
+// R66 arcade pacing, from the game's recorded scoring (not real law).
+// 25 is the existing major incident score; 100 is the game score budget.
+// Keep this pure so the same input deterministically yields the same
+// game difficulty, review animation length and fictional service fee.
+function r66ChallengeProfile(rows=[],c={}){
+ const valid=rows.filter(r=>r.category!=='disposition'&&
+  (['red','wrong','fast','parking','crosswalk','priority','horn'].includes(r.code)||
+   ['hit','pedestrianHit','cyclistHit'].includes(r.code)&&r.actualImpact||
+   r.code==='hitAndRun'&&r.plotEvidence||
+   ['refusal','escape'].includes(r.code)&&r.r65Confirmed));
+ const points=valid.reduce((n,r)=>n+Math.max(0,Number(r.points)||0),0);
+ const major=valid.filter(r=>r.severity==='major').length;
+ const repeated=valid.filter(r=>r.code==='escape'&&r.r65Confirmed).length;
+ const chased=!!(c.r65Chasing||c.refusalMarked||c.r65ReviewKind==='boxed'||c.r65Outcome==='pursued');
+ const intensity=Math.min(1,points/100+Math.max(0,major-1)*.06+repeated*.06);
+ const tier=points>=65||major>=3?'特别严重':points>=40||major>=2?'严重':points>=20||major?'较重':'一般';
+ const review=chased?2.6+2.0*intensity:1.6+2.0*intensity;
+ // These delays govern only NPC appearance and animation staging.
+ // Neither the score nor a timer locks a player vehicle or ends a case.
+ const escalation=Math.max(0,1-points/49);
+ const crossDelay=2.8*escalation;
+ const extraDelay=4.2*escalation;
+ const fee=chased?Math.round((3500+5500*intensity)/100)*100:0;
+ return {points,major,repeated,intensity,tier,review,crossDelay,extraDelay,fee,chased};
+}
 const r35Enforcement=(()=>{
  const RESET_SEC=3,PASS_SEC=9,PASS_M=85;
  let owner=null,candidate=null,pass=null,trail=[],lastTrail=null;
@@ -99,6 +124,7 @@ const r35Enforcement=(()=>{
  // disable inputs. On constrained map sections wait for valid road space.
  function r62Reinforcement(p,c,g,dt){
   if(!c.r65Chasing||!support||!g||c.done)return;
+  if(!r62Extra&&trip.time-(c.r65ChaseAt??trip.time)<r66ChallengeProfile(trip.infractions,c).extraDelay)return;
   if(['review','front-lock','terminal-close','terminal-wait'].includes(c.stage))return;
   const list=cars(p).filter(o=>o.id!=='r62extra');
   const clear=q=>safePose(q)&&trafficClearPose(q,list)&&carContactDepth(q,p)<=0&&
@@ -219,6 +245,7 @@ const r35Enforcement=(()=>{
    // During the accident story prioritize the authored cross-road
    // encounter; other violations keep their original chase flow.
    if(r60AccidentStory(c)){
+    if(trip.time-(c.r65ChaseAt??trip.time)<r66ChallengeProfile(trip.infractions,c).crossDelay)return;
     if(r60Roadblock(p,c,g,list))return;
     // A short branch or occupied scene may not have a valid cross-road
     // pose. Keep the proven ordinary physical encounter as a fallback.
@@ -429,7 +456,7 @@ const r35Enforcement=(()=>{
   if(d>a.departureDistance&&a.travel>a.departureDistance&&a.moving>a.departureSeconds&&v>1.2&&c?.stage!=='review'){
    a.phase='fled';a.fledAt=trip.time;const x=pursuitStats();x.accidentFled=(x.accidentFled||0)+1;
    pursuitEvent('hitAndRun',2500,'肇事后离开现场');
-   if(c&&!c.done){c.accident=true;c.r65Chasing=true;c.refusalMarked=true;c.severe=true;c.reason='事故后持续驶离';}
+   if(c&&!c.done){if(!c.r65Chasing)c.r65ChaseAt=trip.time;c.accident=true;c.r65Chasing=true;c.refusalMarked=true;c.severe=true;c.reason='事故后持续驶离';}
    else if(x.pending){x.pending.severe=true;x.pending.reason='事故后持续驶离';x.pending.accident=true;}
    flash('警车追来',1.2);if(typeof saveTrip==='function')saveTrip();
   }else if(v<.12&&trip.time-a.at>1.4)a.phase='waiting';
@@ -839,6 +866,7 @@ const r35Enforcement=(()=>{
   kind=kind||(c.severe?'boxed':'cooperate');
   if(kind==='boxed'&&!captureCandidate(p,c)){resumeChase(c);return false;}
   c.r65ReviewKind=kind;c.r65StopAnchor||={x:p.x,s:p.s};
+  c.r66ReviewSec=r66ChallengeProfile(trip.infractions,c).review;
   if(kind==='boxed'){
    if(!c.r54Boxed){c.r54Boxed=true;const x=pursuitStats();x.r54Boxed=(x.r54Boxed||0)+1;x.frontLocks=(x.frontLocks||0)+1;}
    c.r59Proof={at:trip.time,x:p.x,s:p.s,a:p.a,contacts:r54Formation(p).poses.filter(z=>{const d=carContactDepth(p,z.q);return d>=-.12&&d<=1e-5;}).map(z=>z.id)};
@@ -1074,6 +1102,7 @@ const r35Enforcement=(()=>{
   // strand an ended but invisible result.
   const pursued=!!(c.r65Chasing||c.r65ReviewKind==='boxed'||c.refusalMarked);
   c.r65Outcome=pursued?'pursued':'inspection';
+  c.r66Result=r66ChallengeProfile(trip.infractions,c);
   if(c.accident&&trip.flags.r52Crash&&trip.flags.r52Crash.phase!=='fled'){trip.flags.r52Crash.phase='resolved';if(!pursued)pursuitStats().accidentCooperated=(pursuitStats().accidentCooperated||0)+1;}
   finalizeImpoundCase(p,namedPlace(p),pursued?'拦截完成 · 行程结束':'检查完成 · 行程结束','驾驶挑战记录','行程结束',
    pursued?'追逃挑战结束，累计游戏记录已结算。':'停车检查完成，游戏记录已结算。',true,c);
@@ -1231,7 +1260,7 @@ const r35Enforcement=(()=>{
    // the officer animation and resume the pursuit. No forced parking.
    if(!reviewContained(p,c)){resumeChase(c);return true;}
    c.reviewAge+=dt;const near=animateOfficer(p,c,dt);
-   const inspected=near&&Number.isFinite(c.r61ArrivedAt)&&trip.time-c.r61ArrivedAt>= (c.severe?3.4:1.8);
+   const inspected=near&&Number.isFinite(c.r61ArrivedAt)&&trip.time-c.r61ArrivedAt>= (c.r66ReviewSec??r66ChallengeProfile(trip.infractions,c).review);
    if(!c.snap&&near&&c.review>1.5){c.snap=true;window._captureArrestSnap=true;}
    if(inspected)severeEnd(p,c);
    return true;

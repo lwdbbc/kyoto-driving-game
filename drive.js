@@ -144,7 +144,7 @@ function positionCar(car, x, s, a) {
   );
 }
 function reset(run = false, begin = 0) {
-  r31Autopilot.reset();
+  r62Incident.clear();r31Autopilot.reset();
   state = {
     x: -3.87,
     s: 0,
@@ -362,6 +362,7 @@ function r54CollisionCars(p){
  if(typeof impoundScene!=='undefined'&&impoundScene.active&&typeof impoundCar!=='undefined'&&impoundCar.root.visible&&impoundScene.phase!=='evaded')
    rows.push({x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,isPolice:true});
  const supportPolice=r35Enforcement.supportPose();if(supportPolice)rows.push({...supportPolice,isPolice:true});
+ const extraPolice=r35Enforcement.r62ExtraPose();if(extraPolice)rows.push({...extraPolice,isPolice:true});
  if(typeof extraTraffic!=='undefined')for(const c of extraTraffic)if(!c.pending&&c.mesh.root.visible)rows.push(c);
  rows.push(...loopR26.trafficCars().filter(c=>!c.pending));
  const meeting=hillMeetR24.current();if(meeting)rows.push(meeting);
@@ -506,10 +507,10 @@ function fixtureContactDepth(p,c){
 function r45NearbyPeople(p,range=7){
  const a=[],y=gradeY(-p.x)+garageDepth(-p.x,p.s);
  function add(root,kind='pedestrian'){
-  if(!root||!root.visible||root.parent?.visible===false)return;
+  if(!root||!root.visible||root.parent?.visible===false||r62Incident.activeSource(root))return;
   const q=root.position;
   if(abs(q.x-p.x)>range||abs(q.z+p.s)>range||abs(q.y-y)>1.45)return;
-  a.push({x:q.x,s:-q.z,r:kind==='bike'?.64:.32,kind,a:root.rotation.y});
+  a.push({x:q.x,s:-q.z,r:kind==='bike'?.64:.32,kind,a:root.rotation.y,root});
  }
  for(const w of walkers)add(w.person.root);
  if(typeof lotWalkers!=='undefined')for(const m of lotWalkers)add(m.root);
@@ -525,7 +526,8 @@ function r45NearbyPeople(p,range=7){
 }
 function r45Fixtures(p,range=7){
  const y=gradeY(-p.x)+garageDepth(-p.x,p.s);
- return [...r45Solid.near(p.x,p.s,y,range),...r45NearbyPeople(p,range)];
+ const casualty=r62Incident.body(state);
+ return [...r45Solid.near(p.x,p.s,y,range),...r45NearbyPeople(p,range),...(casualty&&Math.hypot(casualty.x-p.x,casualty.s-p.s)<range?[casualty]:[])];
 }
 // Accept only a safe pose, or a genuine separation from an overlap an NPC
 // created between ticks. Side-scrapes can keep moving parallel at contact;
@@ -597,13 +599,14 @@ function constraints(p, prev) {
   });
   if(roadHit||hit){
     p.contact=true;
-    p.r54ContactKind=roadHit?'road':hit?.kind==='pedestrian'||hit?.kind==='bike'?'person':hit?.isPolice?'police':hit?.r?'fixture':'vehicle';
-    const person=hit?.kind==='pedestrian'||hit?.kind==='bike';
+    p.r54ContactKind=roadHit?'road':['pedestrian','bike','r62-casualty'].includes(hit?.kind)?'person':hit?.isPolice?'police':hit?.r?'fixture':'vehicle';
+    const person=hit?.kind==='pedestrian'||hit?.kind==='bike'||hit?.kind==='r62-casualty';
     if(person){
       const spd=abs(p.v);resolveScrape(p,prev,near);p.v=p.gas=0;
-      if(spd>.22){
-        incident(hit.kind==='bike'?'cyclistHit':'pedestrianHit',spd,{actualImpact:true,cause:hit.kind,impactX:hit.x,impactS:hit.s});
-        error(hit.kind==='bike'?'注意避让自行车 · 已记录':'注意避让行人 · 已记录');
+      if(spd>.22&&hit.kind!=='r62-casualty'){
+        const recorded=incident(hit.kind==='bike'?'cyclistHit':'pedestrianHit',spd,{actualImpact:true,cause:hit.kind,impactX:hit.x,impactS:hit.s});
+        if(recorded&&hit.kind==='pedestrian')r62Incident.impact(p,hit);
+        error(hit.kind==='bike'?'注意避让自行车 · 已记录':'发生行人事故，请停车');
       }
     }else{
       if(trip.flags.hitLock)trip.flags.touch=trip.time;
@@ -990,6 +993,7 @@ function render(audioTime) {
     cam.lookAt(root.position.clone().add(V(-2.4 * sin(p.a), backing ? 0 : 1.08, -2.4 * cos(p.a))));
     r50Camera.apply(p,cam,root.position,backing,lastFrameDt);
     r40PoliceVisual.interceptionShot(p,cam,root.position,lastFrameDt);
+    r62Incident.camera(p,cam,root.position);
   } else {
     r50Camera.reset();
     cam.position
@@ -1031,6 +1035,7 @@ function render(audioTime) {
   nightR19.update(qualityMode,cam);
   artStatus.update();
   if(reversing)reverseR25.capture(p);
+  r62Incident.render(p);
   cinema.draw(cam);
   r40PoliceVisual.drawExterior();
   if(reversing)reverseR25.draw(p);

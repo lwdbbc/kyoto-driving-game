@@ -194,7 +194,7 @@ const R38_TRAFFIC_TYPES={
  refusal:['停车检查挑战未完成',16,true],escape:['脱离追逐',22,true],unresolved:['检查流程未完成',20,true],
  hitAndRun:['事故后持续驶离',24,true],impound:['停驶处置费用',35,true],
  hit:['碰撞维修',12,false],priority:['未礼让行人',20,false],
- pedestrianHit:['行人碰擦费用',25,true],cyclistHit:['自行车碰擦费用',22,true],
+ pedestrianHit:['重大行人事故',25,true],cyclistHit:['自行车碰擦费用',22,true],
  parking:['禁停提醒',10,false],crosswalk:['斑马线占压提醒',18,false],horn:['鸣笛提醒',10,false]
 };
 const r38Number=n=>Number.isFinite(Number(n))?Math.max(0,Math.round(Number(n))):0;
@@ -225,7 +225,7 @@ function r38TrafficRow(row,t){
  // enter the current displayed driver score, not challenge or repair fees.
  const major=category==='driving'&&risk,points=category==='driving'?(explicit?r38Number(row.points):known[1]):0;
  let label=known[0];
- if(category==='plot'&&R54_IMPACT_CODES.includes(row.code))label=row.code==='hit'?'实际车辆事故':row.code==='pedestrianHit'?'实际行人事故':'实际自行车事故';
+ if(category==='plot'&&R54_IMPACT_CODES.includes(row.code))label=row.code==='hit'?'实际车辆事故':row.code==='pedestrianHit'?'重大行人事故':'实际自行车事故';
  return {label,category,major,risk,points,cash,deposit,nominal:Math.max(cash+deposit,r38Number(row?.nominal))};
 }
 function r38ReportStats(t){
@@ -302,7 +302,8 @@ function r53Verdict(t){
  if(free)days=0;
  const grade=R53_GRADES[level];
  const qualified=free?'观光资格不受限':dispositions?'本局车辆停驶 · 可重新出发':'可继续行程或重新出发';
- const sanction=free?'观光模式 · 仅记录':!actions?'无事故剧情裁定':days?'剧情内停留 '+days+' 日':departures?'事故后驶离剧情 · 已记录':'事故剧情 · 现场处理';
+ const majorPedestrian=!!counts.pedestrianHit;
+ const sanction=free?'观光模式 · 仅记录':!actions?'无事故剧情裁定':days?'剧情内停留 '+days+' 日':departures?'事故后驶离剧情 · 已记录':majorPedestrian?'重大行人事故 · 现场处理':'事故剧情 · 现场处理';
  return {level,grade,label:!actions?'独立驾驶与挑战评分':level===3?'实际事故剧情':grade.label,levels,actions,dispositions,actionCash,actionDue,dispositionCash,dispositionDue,points:r.points,days,qualified,sanction,
   aggravating,mitigating,cases:Object.values(cases).sort((a,b)=>b.grade-a.grade||a.firstAt-b.firstAt),
   warning:'各项为游戏评分或虚构剧情，不代表玩家违法，不另行扣费。',free,pursuit:r.pursuit};

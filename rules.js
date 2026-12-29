@@ -8,7 +8,7 @@ let vbTimer = 0;
 function showViolationAlert(code, what, amount, where = '', depositPart = 0, row=null) {
   const box=document.getElementById('violationBanner');if(!box)return;
   const cues={red:'红灯，请停车',wrong:'请靠左行驶',fast:'请减速',
-    hit:'碰擦，请注意车距',pedestrianHit:'注意行人',cyclistHit:'注意自行车',
+    hit:'碰擦，请注意车距',pedestrianHit:'发生事故，请停车',cyclistHit:'注意自行车',
     hitAndRun:'请靠边停车',parking:'请驶离禁停区',crosswalk:'请让出斑马线',
     priority:'请礼让行人',horn:'请按需鸣笛',impound:'请停稳车辆'};
   const isHit=['hit','pedestrianHit','cyclistHit'].includes(code);
@@ -180,7 +180,7 @@ function incident(code, speed = 0, detail={}) {
     offense('priority', '未礼让行人', PRICES.penalties.priority);
   } else if (code === 'pedestrianHit' && trip.time > (f.pedHitAgain ?? -1)) {
     f.pedHitAgain = trip.time + 5;
-    offense('pedestrianHit', '碰擦行人赔付', PRICES.penalties.pedestrianHit,{...detail,speed:abs(speed)*3.6});
+    return offense('pedestrianHit', '重大行人事故', PRICES.penalties.pedestrianHit,{...detail,severity:detail.actualImpact?'major':undefined,speed:abs(speed)*3.6});
   } else if (code === 'cyclistHit' && trip.time > (f.bikeHitAgain ?? -1)) {
     f.bikeHitAgain = trip.time + 5;
     offense('cyclistHit', '碰擦自行车赔付', PRICES.penalties.cyclistHit,{...detail,speed:abs(speed)*3.6});
@@ -288,7 +288,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const gridEl = document.getElementById('impoundGrid');
 
   if (badgeEl) badgeEl.textContent = '🚔 游戏挑战 · 行程结算';
-  if (headEl) headEl.textContent = moving?'拦截完成 · 行程结束':customTitle || '行程中止';
+  if (headEl) headEl.textContent = moving?(f.r35Case.r62Pedestrian?'抓捕完成 · 行程结束':'拦截完成 · 行程结束'):customTitle || '行程中止';
   if (stampEl) stampEl.textContent = moving?'现场检查完毕':'停车检查';
   if (camLoc) camLoc.textContent = where;
 
@@ -341,7 +341,7 @@ function r61ShowCommittedEnding(c){
     if(!mod)return;
     mod.dataset.r35='yes';mod.hidden=false;mod.scrollTop=0;
     const head=mod.querySelector('h2'),desc=document.getElementById('impoundDesc'),grid=document.getElementById('impoundGrid');
-    if(head)head.textContent=trip.flags?.r35Case?.stage==='detained'?'拦截完成 · 行程结束':c.customTitle||'行程中止';
+    if(head)head.textContent=trip.flags?.r35Case?.stage==='detained'?(trip.flags.r35Case.r62Pedestrian?'抓捕完成 · 行程结束':'拦截完成 · 行程结束'):c.customTitle||'行程中止';
     if(desc)desc.textContent='本局车辆暂停使用，可查看记录或重新出发。';
     if(grid){
      grid.replaceChildren();

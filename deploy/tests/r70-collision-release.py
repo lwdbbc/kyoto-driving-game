@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     touchDrive.axis=sat(angleDiff(want,state.a)*4.5,-.98,.98);
     keys.KeyW=!brake&&state.v<cap/3.6;keys.KeyS=brake||state.v>(cap+2)/3.6;touchDrive.gas=keys.KeyW;step(.05);
     const c=trip.flags.r35Case,a=impoundScene.active?{x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v}:null,u=window.r40SupportPolicePose?.();
-    rows.push({t:trip.time,x:state.x,s:state.s,v:state.v,contact:state.contact,depth:carContactDepth(state,ai),fit:roadFits(state),crash:trip.flags.r52Crash?.phase||null,stage:c?.stage||null,order:!!c?.stopOrder,gas:state.gas,brake:state.brake,askedGas:touchDrive.gas,officer:impoundOfficer.root.visible,reading:!!impoundOfficer.citationPad?.visible,main:a,dist:a?Math.hypot(a.x-state.x,a.s-state.s):null,policeDepth:a?carContactDepth(state,a):0,supportDepth:u?carContactDepth(state,u):0,support:!!u,pressure:c?.contest?.pressure??0,rows:trip.infractions.map(r=>r.code)});
+    rows.push({t:trip.time,x:state.x,s:state.s,v:state.v,contact:state.contact,depth:carContactDepth(state,ai),fit:roadFits(state),crash:trip.flags.r52Crash?.phase||null,stage:c?.stage||null,order:!!c?.stopOrder,gas:state.gas,brake:state.brake,askedGas:touchDrive.gas,officer:impoundOfficer.root.visible,reading:!!impoundOfficer.citationPad?.visible,main:a,dist:a?Math.hypot(a.x-state.x,a.s-state.s):null,policeDepth:a?carContactDepth(state,a):0,supportDepth:u?carContactDepth(state,u):0,support:!!u,extra:!!r35Enforcement.r62ExtraPose(),flight:!!c?.r65Chasing,pressure:c?.contest?.pressure??0,rows:trip.infractions.map(r=>r.code)});
     if(state.contact&&!trip.flags.r52Crash&&goal===0){} 
   }
   keys={};touchDrive.gas=false;touchDrive.axis=0;return rows;
@@ -54,6 +54,7 @@ with sync_playwright() as pw:
   for _ in range(100):
    rows=p.evaluate('r52Drive(10,true,0)')
    if not rows:break
+   assert all(not r['support'] and not r['extra'] and not r['flight'] for r in rows),rows
    if any(r['officer'] for r in rows):seen_officer=True
    if any(r['main'] for r in rows):seen_police=True
    if any(r['officer'] and r['reading'] for r in rows) and not seen_read:

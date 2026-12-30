@@ -159,7 +159,7 @@ const r62Incident=(()=>{
  }
  function updateArrest(p){
   const c=trip.flags.r35Case;
-  if(!c?.r62Pedestrian||!c.severe||!c.r62ArrestGesture||!c.r59Proof||!Number.isFinite(c.r61ArrivedAt)||
+  if(!c?.r65Chasing||!c.severe||!c.r62ArrestGesture||!c.r59Proof||!Number.isFinite(c.r61ArrivedAt)||
      !['review','detained'].includes(c.stage)||Math.abs(p.v)>.15||!impoundOfficer.root.visible||
      Math.hypot(p.x-c.r59Proof.x,p.s-c.r59Proof.s)>.12){hideDriver();return false;}
   if(driverCase!==c){hideDriver();driverSpot=findSpot(p);driverCase=c;}

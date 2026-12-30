@@ -427,7 +427,7 @@ function r72TrafficRecord(p,car){
 }
 function r72HoldTraffic(p,car){
  const record=r72TrafficRecord(p,car),c=trip.flags.r35Case,req=c&&!c.done?c:trip.flags.r38Pursuit?.pending,a=trip.flags.r52Crash;
- return !!(record&&record.serial===car.serial&&req?.r70VehicleOnly&&req.r70VehicleRows?.includes(record.index)&&a&&['warning','waiting'].includes(a.phase));
+ return !!(record&&!record.released&&record.serial===car.serial&&req?.r70VehicleOnly&&!req.r65Chasing&&req.r70VehicleRows?.includes(record.index)&&a&&['warning','waiting'].includes(a.phase));
 }
 // R73: release belongs to the actual involved vehicle until its next
 // spawn, not a 20-second timer (A's signal/queue can exceed that timer).

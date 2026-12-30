@@ -44,6 +44,7 @@ with sync_playwright() as pw:
  # Wait momentarily with no gas so the stumble animation is visible.
  rows+=page.evaluate('r62Drive(%s,true,0)'%(1 if os.getenv('KYOTO_IMMEDIATE')=='1' else 14));shot('01-incident')
  assert any(r['main'] for r in rows),rows[-1]
+ assert all(not r['support'] and not r['extra'] for r in rows if r['crash']!='fled')
  for i in range(280):
   z=page.evaluate('r62Drive(10,false,%s)'%(-1.65 if i<7 else 0));rows+=z
   if not z:break
@@ -97,7 +98,7 @@ with sync_playwright() as pw:
   if page.evaluate('trip.flags.r35Case?.done||!!trip.ended'):break
  coop=page.evaluate('r62Summary()')
  print('COOPERATE',coop.get('crash'),(coop.get('case') or {}).get('stage'),coop.get('ending'),flush=True)
- assert coop['crash']['phase']=='resolved' and coop['case']['stage']=='detained' and coop['ending'] and coop['case']['r65Outcome']=='inspection' and not any(r['code']=='hitAndRun' for r in coop['rows'])
+ assert coop['crash']['phase']=='resolved' and coop['case']['stage']=='released' and not coop['ending'] and coop['case']['r65Outcome']=='inspection' and not any(r['code']=='hitAndRun' for r in coop['rows'])
  page.reload(wait_until='domcontentloaded',timeout=120000);page.wait_for_function('window.kyotoBoot?.ready&&startupR20.allowed',timeout=120000);page.evaluate(harness)
  print('FREE SETUP',page.evaluate("r62Setup('free')"),flush=True)
  for _ in range(12):

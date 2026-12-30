@@ -73,6 +73,18 @@ function r67HeavyEligible(rows=[],c={}){
    ['hit','pedestrianHit','cyclistHit'].includes(r.code)&&r.actualImpact));
  return fled||departed&&serious.length>=2||renewed&&serious.length>=1;
 }
+// R69: stagger only the presentation of additional virtual cars. The
+// first responder retains R68 timing; a genuine stop/inspection can
+// finish at any moment. Calibrated against the R68 browser scene.
+// Higher confirmed game score shortens the staging interval; no score,
+// clock or difficulty setting can lock input or end the drive.
+function r69ScenePacing(rows=[],c={}){
+ const profile=r66ChallengeProfile(rows,c);
+ if(!r67HeavyEligible(rows,c))return profile;
+ const severity=Math.max(0,Math.min(1,(profile.points-49)/22));
+ const beat=2.4-1.2*severity;
+ return {...profile,crossDelay:profile.crossDelay+beat,extraDelay:profile.extraDelay+beat+.8};
+}
 const r67LowSpeed=v=>Math.abs(v)<=2/3.6+1e-7;
 const r67BlockedHold=.35;
 function r67ReviewDuration(profile,kind){return ['boxed','immobile'].includes(kind)?Math.max(2.35,profile.review-1.15):profile.review;}
@@ -145,7 +157,7 @@ const r35Enforcement=(()=>{
  // disable inputs. On constrained map sections wait for valid road space.
  function r62Reinforcement(p,c,g,dt){
   if(!r67HeavyEligible(trip.infractions,c)||!support||!g||c.done)return;
-  if(!r62Extra&&trip.time-(c.r65ChaseAt??trip.time)<r66ChallengeProfile(trip.infractions,c).extraDelay)return;
+  if(!r62Extra&&trip.time-(c.r65ChaseAt??trip.time)<r69ScenePacing(trip.infractions,c).extraDelay)return;
   if(['review','front-lock','terminal-close','terminal-wait'].includes(c.stage))return;
   const list=cars(p).filter(o=>o.id!=='r62extra');
   const clear=q=>safePose(q)&&trafficClearPose(q,list)&&carContactDepth(q,p)<=0&&
@@ -333,7 +345,7 @@ const r35Enforcement=(()=>{
    // During the accident story prioritize the authored cross-road
    // encounter; other violations keep their original chase flow.
    if(r60AccidentStory(c)){
-    if(trip.time-(c.r65ChaseAt??trip.time)<r66ChallengeProfile(trip.infractions,c).crossDelay)return;
+    if(trip.time-(c.r65ChaseAt??trip.time)<r69ScenePacing(trip.infractions,c).crossDelay)return;
     if(r60Roadblock(p,c,g,list))return;
     // A short branch or occupied scene may not have a valid cross-road
     // pose. Keep the proven ordinary physical encounter as a fallback.

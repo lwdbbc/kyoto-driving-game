@@ -65,9 +65,20 @@ with sync_playwright() as pw:
   travel=[math.hypot(a['x']-b['x'],a['s']-b['s']) for a,b in zip(crossing,crossing[1:])]
   assert len(travel)>0 and sum(travel)>1.0 and max(travel)<.65, 'front game car should visibly roll in rather than teleport'
   assert any(r['stage'] in ('terminal-close','front-lock') for r in rows) and any(r['closure'] and r['officer'] for r in rows)
+  first=lambda pred:next(r['t'] for r in rows if pred(r))
+  fled=first(lambda r:r['crash']=='fled')
+  support_at=first(lambda r:r['support'])
+  extra_at=first(lambda r:r['extra'])
+  low=first(lambda r:r['crash']=='fled' and abs(r['v'])<=2/3.6 and r['t']>fled+.25)
+  closure=first(lambda r:r['closure'])
+  active=sum(.05 for r in rows if r['crash']=='fled' and abs(r['v'])>2/3.6)
+  print('R69 PACING',{'firstResponse':first(lambda r:r['main']),'supportAt':support_at,'extraAt':extra_at,'movingSec':active,'lowToClosure':closure-low,'ending':rows[-1]['t']},flush=True)
+  assert extra_at>support_at and active>2.9 and closure-low<8.5, 'staged virtual arrivals must improve actual play window without prolonged waiting'
+
 
  assert page.evaluate('r38ReportStats(trip).points')>=49
- assert any(r['extra'] and r['support'] for r in rows) and any(r['reading'] for r in rows)
+ assert any(r['support'] for r in rows) and any(r['reading'] for r in rows)
+ if os.getenv('KYOTO_IMMEDIATE')=='1': assert any(r['extra'] and r['support'] for r in rows)
  assert sum(r['code']=='pedestrianHit' for r in out['rows'])==1 and sum(r['code']=='hitAndRun' for r in out['rows'])==1
  assert all(r['amount']==0 and r['deposit']==0 for r in out['rows'])
  assert '抓捕完成' in out['text'] and '重大行人事故' in out['text'] and any(r['gesture'] for r in rows) and all(r['fit'] and not r['trapped'] and r['extraDepth']<=1e-5 for r in rows)

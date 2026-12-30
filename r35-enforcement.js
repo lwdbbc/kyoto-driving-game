@@ -518,7 +518,7 @@ const r35Enforcement=(()=>{
   if(!row||!['red','wrong','fast','hit','pedestrianHit','cyclistHit','priority','horn','parking','crosswalk'].includes(row.code))return false;
   // Minor scenery scrapes are repairs, not a traffic challenge. Witnessed
   // contact with another vehicle or person and confirmed rule episodes are.
-  return !['hit','pedestrianHit','cyclistHit'].includes(row.code)||!!row.actualImpact;
+  return row.code==='hit'?!!row.actualImpact&&row.cause==='vehicle':!['pedestrianHit','cyclistHit'].includes(row.code)||!!row.actualImpact;
  }
  function registerOffense(row){
   if(trip.mode==='demo'||trip.ended||!r65Qualifies(row))return;
@@ -526,7 +526,12 @@ const r35Enforcement=(()=>{
   const i=trip.infractions.indexOf(row),actual=!!row.actualImpact&&['hit','pedestrianHit','cyclistHit'].includes(row.code);
   const seen=x.r65Rows||(x.r65Rows=[]),fresh=!seen.includes(i);
   if(fresh)seen.push(i);
-  const req=c||x.pending;
+  const req=c||x.pending,vehicle=actual&&row.code==='hit'&&row.cause==='vehicle';
+  if(req&&fresh){
+   if(vehicle&&!req.accident&&!req.severe&&!req.r65Chasing&&!req.refusalMarked)req.r70VehicleOnly=true;
+   else if(!vehicle&&(actual||row.severity==='major'))req.r70VehicleOnly=false;
+   if(vehicle)(req.r70VehicleRows||(req.r70VehicleRows=[])).push(i);
+  }
   if(actual&&fresh){
    x.accidents=(x.accidents||0)+1;
    // Keep first unresolved incident as the departure evidence; additional
@@ -538,13 +543,13 @@ const r35Enforcement=(()=>{
   }
   if(c){
    if(actual){c.accident=true;c.r65Impacts=(c.r65Impacts||0)+(fresh?1:0);if(row.code==='pedestrianHit')c.r62Pedestrian=true;}
-   if(fresh){c.r65Events=(c.r65Events||1)+1;if(c.r65Impacts>=2||c.r65Events>=2&&row.severity==='major'){c.severe=true;c.r65Chasing=true;c.reason='累计危险驾驶表现';}}
+   if(fresh){c.r65Events=(c.r65Events||1)+1;if(!c.r70VehicleOnly&&(c.r65Impacts>=2||c.r65Events>=2&&row.severity==='major')){c.severe=true;c.r65Chasing=true;c.reason='累计危险驾驶表现';}}
    return;
   }
-  if(req){req.accident||=actual;req.pedestrian||=row.code==='pedestrianHit';if(actual&&fresh)req.impacts=(req.impacts||0)+1;if(fresh)req.rows=(req.rows||1)+1;req.severe||=req.impacts>=2||req.rows>=2&&row.severity==='major';return;}
+  if(req){req.accident||=actual;req.pedestrian||=row.code==='pedestrianHit';if(actual&&fresh)req.impacts=(req.impacts||0)+1;if(fresh)req.rows=(req.rows||1)+1;req.severe||=!req.r70VehicleOnly&&(req.impacts>=2||req.rows>=2&&row.severity==='major');return;}
   Object.assign(f,{wanted:false,trapped:false,enforcingStarted:false,policeDispatched:false,officerWalking:false,parking:0,parkingLock:false,anchor:null});
   resetImpoundScene();clearSupport();
-  x.pending={reason:actual?'交通事故现场检查':row.what,severe:false,at:trip.time,accident:actual,pedestrian:row.code==='pedestrianHit',impacts:actual?1:0,rows:1,x:state.x,s:state.s};
+  x.pending={reason:actual?'交通事故现场检查':row.what,severe:false,at:trip.time,accident:actual,pedestrian:row.code==='pedestrianHit',impacts:actual?1:0,rows:1,x:state.x,s:state.s,r70VehicleOnly:vehicle,r70VehicleRows:vehicle?[i]:[]};
   if(r31Autopilot.enabled)r31Autopilot.takeover('请安全停车');flash('请安全停车',1.2);
  }
  function accidentStep(p,dt){
@@ -801,7 +806,7 @@ const r35Enforcement=(()=>{
   const f=trip.flags,x=updateLevel();x.cases=(x.cases||0)+1;
   const c={stage:'tail',age:0,roundAge:0,round:1,refusal:0,refusalMarked:false,stop:0,review:0,severe:repeated,reason:repeated?'累计高风险驾驶表现':reason||'持续逆向行驶',lane:0,policeM:g?g.m-g.dir*24:0,policeKey:g?.key||'',policeDir:g?.dir||1,siren:0,done:false,spawned:false,trailIndex:0,lost:0};
   if(accident){c.accident=true;c.r62Pedestrian=f.r52Crash?.kind==='pedestrianHit';c.reason=c.r62Pedestrian?'重大行人事故现场处理':reason;if(f.r52Crash?.phase==='fled'){c.refusalMarked=true;c.refusal=10;c.severe=true;}}
-  Object.assign(c,{r65Events:req.rows||1,r65Impacts:req.impacts||0,r65Chasing:!!repeated,r65ChaseAt:trip.time,r65Origin:{x:req.x??p.x,s:req.s??p.s},r65Last:{x:p.x,s:p.s},r65Travel:0,r65Moving:0,r65Stopped:0});c.r62Pedestrian||=!!req.pedestrian;
+  Object.assign(c,{r65Events:req.rows||1,r65Impacts:req.impacts||0,r65Chasing:!!repeated,r65ChaseAt:trip.time,r65Origin:{x:req.x??p.x,s:req.s??p.s},r65Last:{x:p.x,s:p.s},r65Travel:0,r65Moving:0,r65Stopped:0});c.r62Pedestrian||=!!req.pedestrian;c.r70VehicleOnly=!!req.r70VehicleOnly;c.r70VehicleRows=req.r70VehicleRows||[];
   f.r35Case=c;
   if(r31Autopilot.enabled)r31Autopilot.takeover('请安全停车');
   f.anchor=null;f.parking=0;f.parkingLock=false;f.parkingWarned=false;f.policeDispatched=false;f.officerWalking=false;
@@ -1214,6 +1219,18 @@ const r35Enforcement=(()=>{
   // inside finalizeImpoundCase; an optional animation/UI failure cannot
   // strand an ended but invisible result.
   const pursued=!!(c.r65Chasing||c.r65ReviewKind==='boxed'||c.refusalMarked);
+  if(c.r70VehicleOnly&&c.accident&&!pursued&&trip.flags.r52Crash?.kind==='hit'&&trip.flags.r52Crash.phase!=='fled'){
+   // A completed ordinary two-car inspection records the game assessment
+   // and releases the existing trip. The repair was already charged once.
+   const rows=(c.r70VehicleRows||[]).map(i=>trip.infractions[i]).filter(r=>r?.code==='hit'&&r.actualImpact&&r.cause==='vehicle');
+   if(rows.length){
+    for(const r of rows){r.r70Decision=r70GameResponsibility(r.r70Contact);r.r70ReviewedAt=trip.time;}
+    c.r65Outcome='vehicle-inspection';c.r70Decision=rows.at(-1).r70Decision;
+    trip.log.push({what:'本局责任认定 · '+c.r70Decision+' · 维修费用已记录',t:trip.time});
+    if(c.r59PriorExternal!==undefined)external=c.r59PriorExternal;
+    release(p,c);flash(c.r70Decision+' · 可继续',2.8);return true;
+   }
+  }
   c.r65Outcome=pursued?'pursued':'inspection';
   c.r66Result=r66ChallengeProfile(trip.infractions,c);
   if(c.accident&&trip.flags.r52Crash&&trip.flags.r52Crash.phase!=='fled'){trip.flags.r52Crash.phase='resolved';if(!pursued)pursuitStats().accidentCooperated=(pursuitStats().accidentCooperated||0)+1;}

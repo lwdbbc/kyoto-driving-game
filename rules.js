@@ -92,6 +92,23 @@ function r38OffenseMeta(code,amount,detail={}){
  const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,horn:5,hit:detail.actualImpact?(major?12:6):0,pedestrianHit:detail.actualImpact?25:0,cyclistHit:detail.actualImpact?14:0,hitAndRun:detail.plotEvidence?24:0,refusal:detail.r65Confirmed?16:0,escape:detail.r65Confirmed?22:0})[code]||0;
  return {severity:major?'major':'minor',points,r58Risk,limit};
 }
+// R70: game-only contact assessment from the actual collider pose and
+// relative velocity. Never claim a real legal finding. Ambiguous side
+// contact is recorded without inventing fault.
+function r70ContactEvidence(prev,p,other){
+ const dx=other.x-prev.x,ds=other.s-prev.s,a=prev.a,ha=other.a??0;
+ const f=ds*Math.cos(a)-dx*Math.sin(a),l=dx*Math.cos(a)+ds*Math.sin(a);
+ const alignment=Math.cos(ha-a),own=p.v,otherAlong=(Number.isFinite(other.v)?other.v:0)*alignment;
+ return {f,l,alignment,own,otherAlong};
+}
+function r70GameResponsibility(e){
+ if(!e||![e.f,e.l,e.alignment,e.own,e.otherAlong].every(Number.isFinite))return '车辆碰撞 · 责任待定';
+ const axial=Math.abs(e.f)>Math.abs(e.l)*1.7&&Math.abs(e.f)>2.5&&e.alignment>.86;
+ if(axial&&e.f>0&&e.own>0&&e.own-e.otherAlong>.15)return '本车追尾责任';
+ if(axial&&e.f<0&&e.own>=-.15&&e.otherAlong>0&&e.otherAlong-e.own>.15)return '后车追尾责任';
+ if(axial&&e.f<0&&e.own<-.15&&Math.abs(e.otherAlong)<.15)return '本车倒车碰撞责任';
+ return '车辆碰撞 · 责任待定';
+}
 function offense(code, what, amount, detail={}) {
   if (trip.mode === 'demo' || trip.ended) return;
   // Chase state transitions and deliberate game challenge button clicks
@@ -137,6 +154,7 @@ function offense(code, what, amount, detail={}) {
     ...(detail.actualImpact||plotEvidence?{r65Traffic:true}:{}),
     speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
     ...(Number.isFinite(detail.relativeSpeed)?{relativeSpeed:detail.relativeSpeed}:{}),
+    ...(detail.actualImpact&&detail.cause==='vehicle'&&detail.r70Contact?{r70Contact:detail.r70Contact}:{}),
     ...(Number.isFinite(detail.exposure)?{exposure:detail.exposure}:{}),
     ...(Number.isFinite(detail.distance)?{distance:detail.distance}:{}),
     ...(plotEvidence?{departureTravel:detail.departureTravel,departureDistance:detail.departureDistance}:{}),

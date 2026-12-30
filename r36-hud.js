@@ -25,7 +25,8 @@ const r36Hud=(()=>{
    return;
   }
   if(old?.timer)clearTimeout(old.timer);
-  const ttl=Math.max(.5,Math.min(sec,id==='autoTourR33'?3.2:1.2)),row={key,rest,gameStart:clock(),wallStart:now(),expired:false};
+  const verdict=id==='notice'&&trip?.flags?.r35Case?.stage==='released'&&trip.flags.r35Case.r70Decision&&key.startsWith(trip.flags.r35Case.r70Decision);
+  const ttl=Math.max(.5,Math.min(sec,id==='autoTourR33'?3.2:verdict?2.8:1.2)),row={key,rest,gameStart:clock(),wallStart:now(),expired:false};
   row.gameEnd=row.gameStart+ttl;row.wallEnd=row.wallStart+ttl*1000;
   rows.set(id,row);e.dataset.r36Pulse='live';if(center)e.dataset.r38Center='yes';else delete e.dataset.r38Center;
   if(id==='notice')e.style.opacity='1';

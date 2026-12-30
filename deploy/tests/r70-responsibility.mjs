@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const s=fs.readFileSync(new URL('../../rules.js',import.meta.url),'utf8');
+const c=vm.createContext({});
+vm.runInContext(s.slice(s.indexOf('function r70ContactEvidence'),s.indexOf('function offense(')),c);
+const result=(e)=>vm.runInContext('r70GameResponsibility('+JSON.stringify(e)+')',c);
+const standard={f:4.7,l:.2,alignment:1,own:4,otherAlong:1};
+assert.equal(result(standard),'本车追尾责任');
+assert.equal(result({...standard,f:-4.7,own:2,otherAlong:5}),'后车追尾责任');
+assert.equal(result({...standard,f:-4.7,own:-2,otherAlong:0}),'本车倒车碰撞责任');
+assert.equal(result({...standard,f:-4.7,own:-2,otherAlong:4}),'车辆碰撞 · 责任待定');
+assert.equal(result({...standard,f:1,l:3,alignment:0}),'车辆碰撞 · 责任待定');
+assert.equal(result(null),'车辆碰撞 · 责任待定');
+console.log('R70 game contact assessment assertions passed');

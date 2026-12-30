@@ -226,7 +226,7 @@ function r38TrafficRow(row,t){
  const scored=category==='driving'||category==='plot'&&row.r65Traffic;
  const major=scored&&risk,points=scored?(explicit?r38Number(row.points):known[1]):0;
  let label=known[0];
- if(category==='plot'&&R54_IMPACT_CODES.includes(row.code))label=row.code==='hit'?'实际车辆事故':row.code==='pedestrianHit'?'重大行人事故':'实际自行车事故';
+ if(category==='plot'&&R54_IMPACT_CODES.includes(row.code))label=row.code==='hit'?(row.r70Decision?'游戏内车辆事故 · '+row.r70Decision:'实际车辆事故'):row.code==='pedestrianHit'?'重大行人事故':'实际自行车事故';
  return {label,category,major,risk,points,cash,deposit,nominal:Math.max(cash+deposit,r38Number(row?.nominal))};
 }
 function r38ReportStats(t){

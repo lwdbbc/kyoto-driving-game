@@ -641,7 +641,8 @@ function constraints(p, prev) {
   }
   if(roadHit||hit){
     p.contact=true;
-    p.r54ContactKind=human(hit)?'person':roadHit?'road':hit?.isPolice?'police':hit?.r?'fixture':'vehicle';
+    const vehicleContact=!!hit&&allCars.includes(hit)&&!hit.isPolice;
+    p.r54ContactKind=human(hit)?'person':roadHit?'road':hit?.isPolice?'police':vehicleContact?'vehicle':'fixture';
     if(human(hit)){
       const spd=abs(p.v);resolveScrape(p,prev,near,true);p.v=0;
       r63PersonImpact(p,hit,spd);
@@ -650,11 +651,12 @@ function constraints(p, prev) {
       const gameContact=!!hit?.isPolice&&!!trip.flags?.r35Case&&!trip.flags.r35Case.done;
       if(gameContact&&abs(p.v)>.73&&p.cool<=0){p.cool=2.2;flash('警车接触 · 对抗中');}
       if(!gameContact&&abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
-        const actualImpact=!roadHit&&!hit?.r&&!hit?.isPolice;
+        // The roster, not shape (some walls are boxes with no radius), identifies an actual traffic vehicle.
+        const actualImpact=!roadHit&&vehicleContact;
         const hv=Number.isFinite(hit?.v)?hit.v:0,ha=hit?.a??0;
         const relativeSpeed=actualImpact?3.6*Math.hypot(-p.v*sin(p.a)+hv*sin(ha),p.v*cos(p.a)-hv*cos(ha)):abs(p.v)*3.6;
-        incident('hit',abs(p.v),{cause:roadHit?'road':hit?.r?'fixture':'vehicle',actualImpact,impactX:hit?.x,impactS:hit?.s,relativeSpeed});
-        error(roadHit?'轻擦路沿，请缓行':hit?.r?'碰擦路边设施，请缓行':'碰擦车辆，请留车距');
+        incident('hit',abs(p.v),{cause:roadHit?'road':vehicleContact?'vehicle':'fixture',actualImpact,impactX:hit?.x,impactS:hit?.s,relativeSpeed,...(actualImpact?{r70Contact:r70ContactEvidence(prev,p,hit)}:{})});
+        error(roadHit?'轻擦路沿，请缓行':vehicleContact?'碰擦车辆，请留车距':'碰擦路边设施，请缓行');
       }
       resolveScrape(p,prev,near,gameContact);
     }

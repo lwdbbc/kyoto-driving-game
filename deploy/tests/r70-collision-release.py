@@ -129,11 +129,21 @@ with sync_playwright() as pw:
   assert q['modal'] and q['stage']=='detained' and q['case']['r65Outcome']=='pursued' and q['case']['r65ReviewKind']=='boxed' and q['case']['r59Proof']['contacts'],q
  else:
   assert not q['modal'] and not (q['stage']=='review' and q['case']['r65ReviewKind']!='boxed'),q
-  # Resume pedal input on the existing route. No control freeze or
-  # scripted forced relocation at an open end of the pursuit.
-  continued=p.evaluate("""()=>{const at={x:state.x,s:state.s};r52Drive(40,false,0);return {distance:Math.hypot(state.x-at.x,state.s-at.s),v:state.v,ended:trip.ended}}""")
-  print('VEHICLE DEPARTURE still drives',continued,flush=True)
-  assert continued['distance']>.3 and not continued['ended'],continued
+  # R80: the original 50-second brake window can land during an
+  # actual boxed review rather than before it. Exercise the accelerator
+  # against that live enclosure for the rest of the officer animation.
+  # An open lane still MUST permit meaningful actual driving.
+  p.evaluate("window.r80ResumeAt={x:state.x,s:state.s}")
+  for _ in range(30):
+   p.evaluate('r52Drive(10,false,0)')
+   q=status()
+   continued=p.evaluate("()=>({distance:Math.hypot(state.x-r80ResumeAt.x,state.s-r80ResumeAt.s),v:state.v,ended:trip.ended,closed:!!r35Enforcement.physicalClosure(state,trip.flags.r35Case),trapped:!!trip.flags.trapped,officer:impoundOfficer.root.visible,arrived:trip.flags.r35Case?.r61ArrivedAt??null})")
+   assert not continued['trapped'],continued
+   if q['ended'] or continued['distance']>.3:break
+  print('VEHICLE DEPARTURE live input/result',continued,flush=True)
+  if q['ended']:
+   assert q['modal'] and q['stage']=='detained' and q['case']['r65Outcome']=='pursued' and q['case']['r65ReviewKind']=='boxed' and q['case']['r59Proof']['contacts'] and continued['officer'] and continued['arrived'] is not None,q
+  else:assert continued['distance']>.3 and not continued['ended'],continued
   q['continued']=continued
  results['vehicle-departure']=q
  (D/'results.json').write_text(json.dumps(results,ensure_ascii=False,indent=2))

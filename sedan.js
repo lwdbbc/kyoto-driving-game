@@ -424,6 +424,7 @@ function moveCar(car, v, steer, braking, signal, dt) {
 // points, collision boxes and camera fixed. The original shell contains
 // the stock and high-quality coachwork, cockpit and lamp geometry, so one
 // small load-dependent body transform works consistently in all tiers.
+const r71ReducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const playerVisualR37={owner:null,lastV:0,accel:0,pitch:0,roll:0,heave:0,wheelYaw:[0,0,0,0],travel:0};
 function playerVisualPoseR37(car,p,dt){
   if(!car||!p)return;
@@ -448,14 +449,19 @@ function playerVisualPoseR37(car,p,dt){
     // Less displacement in the cockpit preserves the fixed interior view
     // while the exterior makes acceleration/braking/turn load readable.
     const view=(typeof external!=='undefined'&&!external) ? .52 : 1;
-    let targetPitch=sat(q.accel*.0072+pedal*.0054,-.037,.030)*view;
-    let targetRoll=sat(-lateral*.0076,-.040,.040)*view;
+    // Manual high-speed exterior load becomes easier to read while the
+    // existing, measured wheel-arch travel cap and fixed wheel/root
+    // collision pose remain unchanged. Reduced motion and eco use R37.
+    const sportLook=manual&&view===1&&speed>9&&!p.contact&&qualityMode!=='eco'&&!r71ReducedMotion.matches;
+    const feel=sportLook?ease(sat((speed-9)/7)):0;
+    let targetPitch=sat(q.accel*mix(.0072,.0104,feel)+pedal*.0054,-.037,.030)*view;
+    let targetRoll=sat(-lateral*mix(.0076,.0105,feel),-.040,.040)*view;
     let targetHeave=-(.007*min(abs(q.accel)/5,1)+.004*min(abs(lateral)/5,1))*view;
     // Bound total wheel-arch travel rather than allowing simultaneous
     // full pitch + roll to pull a fitted fender into a grounded tire.
     const amount=1.52*abs(targetPitch)+.87*abs(targetRoll)+abs(targetHeave);
     if(amount>.043){const k=.043/amount;targetPitch*=k;targetRoll*=k;targetHeave*=k;}
-    const damp=1-Math.exp(-step/(manual?.125:.18));
+    const damp=1-Math.exp(-step/(manual?mix(.125,.090,feel):.18));
     q.pitch=mix(q.pitch,targetPitch,damp);
     q.roll=mix(q.roll,targetRoll,damp);
     q.heave=mix(q.heave,targetHeave,damp);

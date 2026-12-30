@@ -33,14 +33,29 @@ const r39Sport = (() => {
     const pedal=(v)=>Math.round(sat(v)*10)*10,grip=r48Grip.hud(p);
     return '<div class="r39-revs" aria-label="发动机转速及踏板压力"><div class="r39-bars">'+Array.from({length:10},(_,i)=>'<i'+(i<segments?' class="lit"':'')+'></i>').join('')+'</div><span>'+Math.round(rev/100)*100+' RPM</span><div class="r44-pedals" aria-label="油门与刹车"><i class="gas" style="--p:'+pedal(p.gas)+'%"></i><i class="brake" style="--p:'+pedal(p.brake)+'%"></i></div><span class="r48-load '+grip.tone+'">'+(grip.wet?'湿地':'干地')+' · 负荷 '+grip.load+'%</span></div>';
   }
-  let prior=-1;
+  // R71: peripheral speed texture moves with actual game distance,
+  // not a CSS clock. Never blur the road, paint across controls or move
+  // the fixed camera. Restricted/slow/assisted driving remains clean.
+  let prior=-1,owner=null,lastKm=0,phase=0,lastPhase=-1,lastPaint=-1;
+  const tile=64/Math.cos(22*Math.PI/180);
+  const stats={amount:0,phase:0,updates:0,extraPasses:0};
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   function view(p){
     const el=document.getElementById('r39-motion');
-    // Static peripheral highlights; no full-screen blur, extra render pass,
-    // or camera shake. Low quality/reduced motion omit the decorative layer.
-    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const amount=active(p)&&p.go&&qualityMode!=='eco'&&!reduced?Math.round(20*ease(sat((Math.abs(p.v)*3.6-48)/36)))/20:0;
-    if(amount!==prior){el.style.opacity=String(amount*.7);prior=amount;}
+    if(!el)return;
+    const km=trip.km||0,delta=owner===p?Math.max(0,Math.min(4,(km-lastKm)*1000)):0;
+    if(owner!==p||km<lastKm){owner=p;phase=0;lastPhase=-1;lastPaint=-1;}
+    lastKm=km;
+    const nearJunction=Math.hypot(p.x+700,p.s-270)<65||Math.hypot(p.x,p.s-232)<55;
+    const eligible=active(p)&&p.go&&external&&qualityMode!=='eco'&&!reduced.matches&&p.v>0&&!p.contact&&speedLimit(p)>20&&!nearJunction;
+    const amount=eligible?Math.round(20*ease(sat((Math.abs(p.v)*3.6-44)/40)))/20:0;
+    if(amount>0){
+      phase=(phase+delta*5.5)%tile; // bounded, repeatable displacement of a tiny edge-only texture
+      const px=Math.round(phase);
+      if(px!==lastPhase&&(lastPaint<0||p.time-lastPaint>=1/30)){el.style.setProperty('--r71-flow',px+'px');lastPhase=px;lastPaint=p.time;stats.updates++;}
+    }
+    if(amount!==prior){el.style.opacity=String(amount*.72);prior=amount;}
+    stats.amount=amount;stats.phase=phase;
   }
-  return {update,torque,rpm,label,active,panel,view};
+  return {update,torque,rpm,label,active,panel,view,stats};
 })();

@@ -944,7 +944,12 @@ function r37ViewFov(p, outside){
  const v=abs(p.v),basic=outside?sat(v/14)*2.8:sat(v/16)*1.4;
  const manual=v>14&&!assisted&&!auto&&!r31Autopilot.enabled&&p.gear>0&&!p.home&&!p.entry&&!p.parkAssist&&!p.guided&&!inLot(p);
  const extra=manual?ease(sat((v-14)/9))*(outside?5.5:2.5):0;
- return baseFov+basic+extra;
+ // Optional sport lens opens a little more in a cleared low-follow
+ // shot. The classic fixed camera and restricted-scene fallback keep
+ // their accepted projection and position; no camera shake.
+ const sporty=outside&&manual&&qualityMode!=='eco'&&!r71ReducedMotion.matches&&r50Camera.mode==='sport'&&r50Camera.stats.reason==='sport'&&r50Camera.stats.weight>0;
+ const lens=sporty?4.8*ease(sat((v-14)/9))*r50Camera.stats.weight:0;
+ return baseFov+basic+extra+lens;
 }
 function render(audioTime) {
   if(r43Recovering||context?.isContextLost())return;

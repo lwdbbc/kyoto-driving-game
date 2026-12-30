@@ -165,6 +165,7 @@ const pondMat = registerEnvMat(
 const greenGround = material(0xffffff, { map: texture(grain('6d7c42', 128, 128, 22), 8, 4) });
 const laneMat = stretch(asphaltCanvas, 7, 10, 5.2, true),
   sideMat = stretch(stoneCv, 1.4, 10, 2.5, false);
+const hanamikojiSetts = stretch(stoneCv, 7, 10, 5.2, true);
 const sandArt = canvas(512, 512, (a, w, h) => {
   a.drawImage(grain('c9c0a8', 512, 512, 21), 0, 0);
   for (let k = -2; k < 42; k++) {
@@ -354,6 +355,10 @@ function gateGarden(kind) {
 }
 const courtyards = [gateGarden(0), gateGarden(1)];
 for (let g of courtyards) scene.remove(g);
+const hanamikojiTeaSigns = [
+  label('御茶屋　花見', '#34251e', '#f4dfb1', 384, 88, 53),
+  label('祇園　甘味処', '#352123', '#f1d9ad', 384, 88, 53),
+];
 const houses = [];
 for (let i = 0; i < 6; i++) {
   let g = group();
@@ -481,6 +486,9 @@ function roadside(g, d0, d1, sign, style) {
     const id=(Math.floor(d / 10) + (sign === 1 ? 2 : 5)) % 6;
     const building=gardenSide(g, houses[id], d, sign, 1.51);
     r45Solid.building(building,0,0,-3.8,9.75,8.4);
+    if(d>=230&&d<280){
+      plane(building,hanamikojiTeaSigns[id%2],-2.1,2.42,.48,2.18,.50);
+    }
     routeLife.registerShop(building.position.x,building.position.y,building.position.z,building.rotation.y,9.75,id,true);
   } else {
     gardenStops.push([d, sign]);
@@ -497,7 +505,7 @@ function scenery(d, sign) {
   if (d >= 491 && d < 595 && !(d > 538 && d < 569 && sign > 0)) return 'grove';
   if (d >= 730 && d <= 830 && sign < 0) return 'pine';
   if (abs(slope(d)) > 0.211 || abs(angleDiff(bearing(d - 6), bearing(d + 6))) > 0.155) return 'wall';
-  if (d < 259) return 'house';
+  if (d < 280) return 'house';
   if ((d >= 405 && d <= 495) || (d >= 612 && d < 689))
     return (Math.floor(d / 10) + (sign > 0 ? 1 : 0)) % 2 ? 'garden' : 'wall';
   if (d >= 699 && d < 810) return sign === 1 ? 'house' : 'pine';
@@ -507,7 +515,7 @@ for (let d = 130; d < LOT; d += 10) {
   let b = group(),
     d1 = d + 10;
   const edge = (sign) => (q) => [centerS(q) + sign * roadSpan(q), 0.001];
-  strip(b, laneMat, d, d1, edge(-1), edge(1));
+  strip(b, d >= 230 && d < 280 ? hanamikojiSetts : laneMat, d, d1, edge(-1), edge(1));
   for (let k of [-1, 1]) roadside(b, d, d1, k, scenery(d + 5, k));
   // R31: every segment owns its grade-conforming marking ribbons, including
   // rural/narrow sections, with no duplicate geometry in roadside modules.

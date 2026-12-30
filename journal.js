@@ -191,7 +191,7 @@ function routeSketch(c) {
     ctx.arc(x, y, 6, 0, 7);
     ctx.fill();
     ctx.fillText(
-      ({river:'鸭川',mall:'四条',gion:'祇园',coin:'格子町',gas:'给油所',garden:'庭院',street:'竹径',hachiman:'八幡',ninen:'二年坂',sannen:'三年坂',peak:'清水寺'})[b.id],
+      ({river:'鸭川',mall:'四条',gion:'祇园',coin:'花见小路',gas:'给油所',garden:'庭院',street:'竹径',hachiman:'八幡',ninen:'二年坂',sannen:'三年坂',peak:'清水寺'})[b.id],
       x,
       y + (i % 2 ? 27 : -16),
     );

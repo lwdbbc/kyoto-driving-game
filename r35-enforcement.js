@@ -72,7 +72,7 @@ function r67HeavyEligible(rows=[],c={}){
    ['red','wrong','fast','priority','crosswalk'].includes(r.code)||
    ['hit','pedestrianHit','cyclistHit'].includes(r.code)&&r.actualImpact));
  return fled||departed&&serious.length>=2||renewed&&serious.length>=1||
-  (departed||c.refusalMarked)&&(c.r75FlightMotion||0)>=9;
+  (departed||!!c.refusalMarked)&&(c.r75FlightMotion||0)>=9;
 }
 // R69: stagger only the presentation of additional virtual cars. The
 // first responder retains R68 timing; a genuine stop/inspection can
@@ -298,10 +298,10 @@ const r35Enforcement=(()=>{
   c.r60Retry=trip.time+.35;
   // These are scene-placement intervals in the fictional map, not
   // instructions about a real road. Skip any occupied or invalid pose.
-  for(const distance of c.r62Pedestrian?[42,34,56,70,84,30]:[42,56,70,34,84]){
+  for(const distance of [70,84,56,48]){
    const m=g.m+g.dir*distance;if(m<g.lo+3||m>g.hi-3)continue;
-   for(const lane of [.5,.43,.57,.35,.65]){
-    const base=pose(g,m,lane),q={...base,a:base.a+PI/2};
+   for(const lane of [.18,.82,.28,.72]){
+    const base=pose(g,m,lane),q={...base,a:base.a+.18};
     const z=relative(p,q,p.a);
     if(z.f<25||Math.hypot(q.x-p.x,q.s-p.s)<29||!supportClear(q,p,list))continue;
     const car=makeSupport();
@@ -315,9 +315,10 @@ const r35Enforcement=(()=>{
      const start=pose(g,sm,side);start.a+=PI;
      const turn=angleDiff(q.a,start.a),mid=pose(g,m+g.dir*offset*.45,side);
      const at=t=>({...q,x:(1-t)**2*start.x+2*t*(1-t)*mid.x+t*t*q.x,s:(1-t)**2*start.s+2*t*(1-t)*mid.s+t*t*q.s,a:start.a+turn*t*t*(3-2*t)});
-     if(Array.from({length:25},(_,j)=>at(j/24)).every(z=>supportClear(z,p,list))){entry={start,mid,end:q,t:0,duration:1.65+offset*.11};break;}
+     if(Array.from({length:25},(_,j)=>at(j/24)).every(z=>supportClear(z,p,list))){entry={start,mid,end:q,t:0,duration:3.4+offset*.16};break;}
     }
-    const initial=entry?entry.start:clearTurn?{...q,a:base.a}:q;
+    if(!entry&&!clearTurn)continue;
+    const initial=entry?entry.start:{...q,a:base.a};
     support={...initial,active:true,m,key:g.key,dir:g.dir,lane,v:0,caseRound:c.round,role:'r60-cross',originA:q.a,r65Turn:!entry&&clearTurn?q.a:null,r68Entry:entry};
     car.root.visible=true;positionCar(car,initial.x,initial.s,initial.a);r68CarMotion(car,0,0,0);
     c.r60BlockAt=trip.time;c.r60BlockCount=(c.r60BlockCount||0)+1;c.supportDispatched=true;
@@ -353,7 +354,7 @@ const r35Enforcement=(()=>{
    return true;
   }
   support.v=0;
-  if(Number.isFinite(support.r65Turn)){const da=angleDiff(support.r65Turn,support.a),q={...support,a:support.a+sat(da,-dt*1.2,dt*1.2)};if(supportClear(q,p,list))r68SupportPose(q,0,dt);if(abs(da)<.012) support.r65Turn=null;}
+  if(Number.isFinite(support.r65Turn)){const da=angleDiff(support.r65Turn,support.a),q={...support,a:support.a+sat(da,-dt*.42,dt*.42)};if(supportClear(q,p,list))r68SupportPose(q,0,dt);if(abs(da)<.012) support.r65Turn=null;}
   else r68CarMotion(supportCar,0,0,dt);
   return true;
  }
@@ -1777,7 +1778,7 @@ const r35Enforcement=(()=>{
     if(gap<-blockGap||c.stopOrder&&gap<-14){c.stage='block';c.blockLane=closestLane(g,p).lane>=.5?1:0;delete c.passLane;c.sideDuel=0;}
    }
    if(c.stage==='block'){
-    c.lane=toward(c.lane,c.blockLane??(g.wrong?1:0),dt*.52);
+    c.lane=toward(c.lane,c.blockLane??(g.wrong?1:0),dt*.28);
     desired=max(0,min(cap,(gap+(c.stopOrder?18:blockGap))*.75+speed));
    }
    if(c.stage==='tail'){

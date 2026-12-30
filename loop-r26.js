@@ -635,7 +635,7 @@ const loopR26=(()=>{
  function makeProxy(z,p){
   const g=group();g.name='r79-shop-silhouette-'+z.lo;
   z.count=r28Commerce.proxy(g,z);
-  bake(g);z.shell=r79StreamFade.prepare(g,true);z.shellAt=streamRange(p,z).dist;z.shellReveal=0;streamStats.shells++;
+  bake(g);z.shell=r79StreamFade.prepare(g,true);z.shellAt=streamRange(p,z).dist;z.shellReveal=0;z.shellStarted=performance.now();streamStats.shells++;
  }
  function advanceFull(z,p){
   if(!z.pending){
@@ -647,7 +647,7 @@ const loopR26=(()=>{
    work.push(()=>bake(pave),()=>bake(g));
    work.push(()=>{
     z.paving=r79StreamFade.prepare(pave);z.full=r79StreamFade.prepare(g);
-    z.fullAt=streamRange(p,z).dist;z.reveal=0;streamStats.fullPatches++;
+    z.fullAt=streamRange(p,z).dist;z.reveal=0;z.detailStarted=performance.now();streamStats.fullPatches++;
    });
    z.pending={work,i:0};
    return;
@@ -784,7 +784,7 @@ const loopR26=(()=>{
    a=p.a+(p.v<-.05?PI:0),v=min(35,abs(p.v)),
    forward=dist>.001?max(0,(-dx*sin(a)+ds*cos(a))/dist):1;
   const front=ease(forward);
-  return {dist,forward,detail:154+front*(57+v*6.4),proxy:245+front*(65+v*5.5),infra:154+front*(28+v*4.2)};
+  return {dist,forward,detail:154+front*(72+v*7.8),proxy:285+front*(78+v*8.0),infra:154+front*(28+v*4.2)};
  }
  function streamSnapshot(p){
   return {stats:{...streamStats,jobKinds:{...streamStats.jobKinds},jobMax:{...streamStats.jobMax}},patches:shopPatches.map(z=>{
@@ -798,7 +798,7 @@ const loopR26=(()=>{
  function update(p){
   const v=min(35,abs(p.v)),bd=Math.hypot(p.x+B,p.s-270),distance=Math.min(...zones.map(z=>streamRange(p,z).dist)),
    needWorld=distance<245||bd<215;
-  streamStats.ahead=211+v*6.4;streamStats.behind=154;streamStats.proxyAhead=310+v*5.5;
+  streamStats.ahead=226+v*7.8;streamStats.behind=154;streamStats.proxyAhead=363+v*8.0;
   streamStats.lastJob='';streamStats.lastMs=0;r79StreamFade.stats.activeFades=0;streamTick++;
   let builtThisFrame=false;
   const run=(kind,job)=>{
@@ -859,10 +859,11 @@ const loopR26=(()=>{
   for(const [z,layer] of natureNodes){const d=streamRange(p,z).dist;
    r79StreamFade.set(layer,0,ease((172-d)/52));
   }
+  const fadeNow=performance.now();
   for(const z of shopPatches){
    const d=streamRange(p,z).dist;
-   if(z.shell)z.shellReveal=min(1,z.shellReveal+.16);
-   if(z.full)z.reveal=min(1,z.reveal+.12);
+   if(z.shell)z.shellReveal=min(1,(fadeNow-z.shellStarted)/630);
+   if(z.full)z.reveal=min(1,(fadeNow-z.detailStarted)/820);
    const detail=z.full?ease((126-d)/55)*ease(z.reveal):0,
     // A real cold resume can be inside the silhouette horizon. Its first
     // appearance is softly revealed, not a fresh opaque row popping in.

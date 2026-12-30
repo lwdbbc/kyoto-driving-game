@@ -6,7 +6,7 @@ const tourR17=(()=>{
     river:{tag:'真实地点参考 · 鸭川',intro:'鸭川贯穿京都市区，沿岸是散步、休憩与看水的好地方。四条一带过河即可继续走向祇园。',look:'留意踏石、河面与堤岸步道。黄昏时可观察临水町屋的灯光。',tip:'在游戏河畔车位停车；下车后可选相册照片制成纪念明信片。',source:'https://kyoto.travel/en/travel-inspiration/choosing-accommodation-key-features-of-each-area/'},
     mall:{tag:'真实区域参考 · 四条河原町',intro:'四条河原町是京都中心商业街区，从这里步行可到鸭川和祇园，附近还有锦市场。',look:'观察商铺业态、橱窗与商场街口，感受现代商业区与古都相邻的反差。',tip:'游戏内从商场 B1 车位停车后步行观光，停车费按游戏账本计算。',source:'https://www.kyoto.travel/en/getting-around/comfortable-access-to-gion-yasaka-jinja-shrine/'},
     gion:{tag:'真实地点参考 · 八坂神社 / 祇园',intro:'八坂神社位于祇园东侧，与京都祇园祭及地区传统文化关系密切。祇园的茶屋和町屋形成了独特的街巷风貌。',look:'观察朱红色神社门、木格町屋、暖帘和暮灯；参观时尊重居民与地面通行。',tip:'游戏只允许在外围车位停车，不需要驶入神社或步行街。',source:'https://kyoto.travel/en/destinations/yasakajinja-shrine/'},
-    coin:{tag:'游戏原创组合街区 · 格子町',intro:'以京都传统町屋的木格窗、窄面宽和沿街生活为灵感组合的街区，并非真实同名景点。',look:'寻找格栅的明暗层次、独立店招和门口的小摆设。',tip:'使用游戏投币停车场，赏景和打卡不额外收费。'},
+    coin:{tag:'游戏原创组合街区 · 花见小路',intro:'以京都传统町屋的木格窗、窄面宽和沿街生活为灵感组合的街区，并非真实同名景点。',look:'寻找格栅的明暗层次、独立店招和门口的小摆设。',tip:'使用游戏投币停车场，赏景和打卡不额外收费。'},
     garden:{tag:'游戏原创组合景点 · 青枫庭院',intro:'以日本传统庭院中的水面、松枫、石灯笼与踏石为灵感。它是本游戏的观光停靠点，不指向某座现实庭院。',look:'观察池水倒影与前后景关系，树木和石景之间的留白。',tip:'停入庭院车位，挂 P 挡拉手刹后打开相册。'},
     street:{tag:'游戏原创组合景点 · 竹影小径',intro:'以日本庭园和京都街巷的竹影、石墙、木质门面为灵感设计的安静停留点。',look:'细看竹叶层次、光影的移动与狭窄街巷的纵深。',tip:'路边仅在黄色车位内驻车；不要占据通行车道。'},
     temple:{tag:'真实地点参考 · 清水寺 / 东山',intro:'清水寺本堂依山而建，著名的木结构舞台可俯瞰京都。东山参道与老街巷串联了寺院及街区。',look:'观察木构舞台、坡地与城市远眺，留意石板参道上的传统建筑。',tip:'游戏从外围停车场下车；真实参道以步行为主，不照搬游戏线路。',source:'https://www.kiyomizudera.or.jp/history/'},
@@ -22,7 +22,7 @@ const tourR17=(()=>{
   const plans=[
     {id:'free',name:'自由兜风',desc:'不设打卡目标，随心停靠。',ids:[]},
     {id:'classic',name:'古都经典',desc:'河畔、祇园、八幡神社、清水寺。',ids:['river','gion','hachiman','peak']},
-    {id:'slow',name:'街巷慢游',desc:'商场、格子町、庭院和竹径，体验街巷生活。',ids:['river','mall','gion','coin','garden','street','peak']},
+    {id:'slow',name:'街巷慢游',desc:'商场、花见小路、庭院和竹径，体验街巷生活。',ids:['river','mall','gion','coin','garden','street','peak']},
     {id:'landmarks',name:'新回程慢游',desc:'清水寺 → B 十字路口 → 二年坂 → 三年坂 → A 起点。',ids:['peak','ninen','sannen']},
     {id:'all',name:'十景全收集',desc:'原去程八景，新回程二景，不重复。',ids:['river','mall','gion','coin','garden','street','hachiman','peak','ninen','sannen']}
   ];

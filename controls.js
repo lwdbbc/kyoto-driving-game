@@ -180,8 +180,12 @@ function showGuidance(p, nav) {
   }
   // Existing navigation retains the next manoeuvre/distance. A single
   // compact row gives actual auto state and a deliberate touch action.
+  const parkingHint = tourR18.render(p, nav, spot, ready);
+  const parkFlow=!!(p.entry||p.leaving||parkingHint&&['setup','hold','settled','entering'].includes(parkingHint.kind));
   const card=el('autoTourR33'),q=r31Autopilot.view(p),button=el('autoTourAction');
-  card.hidden=!!(auto||trip.ended||p.finish);
+  // One owner for each parking action. Do not show the normal tour-setting
+  // card or a second gear/start action while a parking flow owns it.
+  card.hidden=!!(auto||trip.ended||p.finish||parkFlow);
   card.dataset.kind=q.kind;
   r36Hud.auto(q);
   card.title=q.detail;
@@ -189,7 +193,6 @@ function showGuidance(p, nav) {
   changeText(el('autoTourDetail'),q.detail);
   changeText(button,q.label);button.disabled=q.action==='none';
   button.setAttribute('aria-label',q.label);
-  const parkingHint = tourR18.render(p, nav, spot, ready);
   updateSpotBar(p, frame);
   const bar = el('driverBar'),
     quick = el('quickKeys');
@@ -210,7 +213,8 @@ function showGuidance(p, nav) {
   changeText(next.lastElementChild,keyLabel('R',p));
   next.setAttribute('aria-label',p.gear<0?'切换前进挡':'切换倒车挡');
   const pursuing=r35Enforcement.activeChase();
-  contextAction.hidden=pursuing||action==='R';
+  contextAction.hidden=pursuing||action==='R'||parkingAction==='Y'||
+    !!(parkingAction&&action===parkingAction)||!!(parkFlow&&parkingHint?.kind==='hold'&&!parkingAction);
   contextAction.disabled=waiting;
   contextAction.dataset.code=action;
   changeText(contextAction.firstElementChild,waiting?String(Math.ceil(3-p.stopTime)):action);

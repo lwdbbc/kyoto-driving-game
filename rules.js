@@ -146,9 +146,10 @@ function offense(code, what, amount, detail={}) {
     code,
     what,
     at: trip.time,
-    where: code==='red'&&what==='十字路口闯红灯'?'B 十字路口':namedPlace(state),
-    x: state.x,
-    s: state.s,
+    where: detail.r76Parking?.where ?? (code==='red'&&what==='十字路口闯红灯'?'B 十字路口':namedPlace(state)),
+    x: detail.r76Parking?.x ?? state.x,
+    s: detail.r76Parking?.s ?? state.s,
+    ...(detail.r76Parking?{r76ParkingId:detail.r76Parking.id,r76ParkingAt:detail.r76Parking.at}:{}),
     amount: paid,
     deposit: depositPart,
     nominal: scaled,
@@ -459,6 +460,9 @@ function lockInterceptedPlayer(p) {
 }
 function illegalParkingInfo(p, lot) {
   if (lot || (typeof bayAt === 'function' && bayAt(p))) return null;
+  // Automatic parking entry/exit, waiting behind traffic, and a stopped
+  // vehicle recovering from a contact are not deliberate lane parking.
+  if(p.entry&&(p.r31ParkWait||p.r31ParkTurning||p.r31ParkCommitted)||p.contact)return null;
   if (p.s <= 27 && p.x >= -15) return null;
   // B junction traffic waiting and collision recovery is never storage parking.
   if(loopR26.protectedBWait(p)||r73TrafficClearanceWait(p))return null;
@@ -475,11 +479,11 @@ function illegalParkingInfo(p, lot) {
     };
   }
   if(r35Enforcement.lawfulWait(p)||lawfulParkingYield(p)||typeof r31Autopilot!=='undefined'&&r31Autopilot.lawfulWait(p)||typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
-  const queue = p.gear>0&&!p.hand&&r54CollisionCars(p).some(c=>{const dx=c.x-p.x,ds=c.s-p.s,f=ds*cos(p.a)-dx*sin(p.a),l=dx*cos(p.a)+ds*sin(p.a);return f>0&&f<16&&abs(l)<2.1&&abs(c.v||0)<2;});
+  const queue = r54CollisionCars(p).some(c=>{const dx=c.x-p.x,ds=c.s-p.s,f=ds*cos(p.a)-dx*sin(p.a),l=dx*cos(p.a)+ds*sin(p.a);return f>0&&f<16&&abs(l)<2.1&&abs(c.v||0)<2;});
   if (queue && !wrongLane) return null;
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;
   const waitRedCross = p.x < -14 && p.x > -42 && p.s > 226 && p.s < 237 && signalState.crossPhase!==0;
-  const legalRedWait = (waitRedBridge || waitRedCross) && !(p.gear === 0 && p.hand);
+  const legalRedWait = waitRedBridge || waitRedCross;
   if (legalRedWait && !wrongLane) return null;
   if (inIntersection) {
     return {
@@ -501,6 +505,33 @@ function illegalParkingInfo(p, lot) {
     desc: '主干道禁停路段停车提醒',
   };
 }
+// R76: short stops in a travel lane are not police events. Warnings are
+// cumulative until one actual check, but each independently stopped
+// episode first receives a fresh five-second grace. No wall-clock timers.
+function r76ParkingStep(p,dt,info,protectedResponse=false){
+ const f=trip.flags;
+ const w=f.r76ParkingWarning||(f.r76ParkingWarning={elapsed:0,next:5,count:0,last:-999});
+ if(protectedResponse){
+   // A separate traffic/accident/flight case owns its own HUD and response.
+   // Never carry a partial stationary timer or third-warning dispatch into it.
+   w.elapsed=0;w.next=5;w.count=0;w.last=-999;
+   return;
+ }
+ if(!info){w.elapsed=0;w.next=5;return;}
+ w.elapsed+=dt;
+ const messages=['请尽快驶离车道','请勿在行车道久停','请驶往安全停车处'];
+ if(w.count<messages.length&&w.elapsed>w.next+1e-7){
+   flash(messages[w.count],2.4);w.count++;w.next+=5;w.last=trip.time;
+   if(typeof saveTrip==='function')saveTrip();
+ }
+ // Give the third reminder its whole brief display interval, then let
+ // the existing single-car inspection workflow handle the stop.
+ if(w.elapsed>5+1e-7&&w.count>=messages.length&&trip.time-w.last>=2.45){
+   if(r35Enforcement.requestParkingCheck(p,info)){
+     w.elapsed=0;w.next=5;w.count=0;w.last=-999;
+   }
+ }
+}
 function ruleStep(p, dt, prev) {
   if (trip.mode === 'demo' || trip.ended) return;
   const f = trip.flags,
@@ -518,15 +549,13 @@ function ruleStep(p, dt, prev) {
   // R65: a confirmed moving or parking violation has one response
   // owner. A legal stop/queue/parking bay is not a violation.
   if(!f.impounded&&(f.wanted||f.trapped)&&!r35Enforcement.r65Response())r35Enforcement.parkingPursuit(p,true);
-  if(r35Enforcement.policeStep(p,dt))return;
-  const parkInfo=kmh<.35?illegalParkingInfo(p,lot):null,grace=PRICES.grace||5;
-  if(!r35Enforcement.r65Response()&&!trip.ended){
-   if(parkInfo){
-    f.parking=(f.parking||0)+dt;
-    if(f.parking>=2.5&&!f.parkingWarned){f.parkingWarned=true;flash('禁停区，请驶离',1.2);}
-    if(f.parking>=grace&&!f.parkingLock){f.parkingLock=true;offense(parkInfo.code,parkInfo.title,PRICES.penalties[parkInfo.code]||500);}
-   }else{f.parking=0;f.parkingLock=false;f.parkingWarned=false;f.anchor=null;}
-  }
+  const response=r35Enforcement.r65Response();
+  const handled=r35Enforcement.policeStep(p,dt);
+  if(response||handled||r35Enforcement.r65Response()||trip.ended)r76ParkingStep(p,dt,null,true);
+  else r76ParkingStep(p,dt,kmh<.35?illegalParkingInfo(p,lot):null);
+  // Keep the original moving-rule checks on all samples where the
+  // police controller did not consume this rule step.
+  if(handled||trip.ended)return;
   if (
     p.gear>0 &&
     p.v > 0 &&

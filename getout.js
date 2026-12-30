@@ -311,7 +311,9 @@
       '<strong>' +
       htmlText(item.title || spot.name) +
       '</strong>' +
-      (item.info ? '<span class="go-info">' + htmlText(item.info) + '</span>' : '');
+      (item.info ? '<span class="go-info">' + htmlText(item.info) + '</span>' : '') +
+      (!item.blob&&['ninen','sannen'].includes(spot.id)&&/^r76-real-0[12]\.webp$/.test(item.file||'')
+        ? ' <a class="go-info" style="color:#f4d697" href="./photos/credits-r76.html" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">摄影署名与许可</a>' : '');
     el('goPage').textContent =
       current + 1 + ' / ' + photos.length + (pausedSlide ? ' · 已暂停' : ' · 轻点中央显隐控制栏 · 右上角随时回到车上');
     el('goEmpty').hidden = true;
@@ -356,7 +358,7 @@
     const custom=b.id==='gas'?null:await storage('photos/'+b.id).catch(()=>null);
     if(!Array.isArray(custom))await freshConfig(b.id);
     if (seq!==openSeq || spot !== b || !getOutOpen) return;
-    const list=Array.isArray(custom)?custom.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
+    const list=['ninen','sannen'].includes(b.id)&&Array.isArray(custom)&&Array.isArray(albums[b.id])?albums[b.id]:Array.isArray(custom)?custom.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
     if(b.id!=='gas')albums[b.id]=list;
     photos=list.map(item=>({...item,src:photoURL(item,getOutURLs)}));
     if (photos.length) {

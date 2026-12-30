@@ -82,6 +82,8 @@ function currentPhotoEntry(item,id) {
 // uploads, order, custom titles and all archived album rows. Never re-add
 // a default someone deliberately removes after this first migration.
 const r28AlbumMigrated=storage('r28-album-v1').catch(()=>null);
+// Add verified real photographs once to the two formerly preview-only albums.
+// Existing user uploads and historical preview rows are preserved.
 const albumsReady = Promise.all(
   albumSights.map(async (b) => {
     const saved=await storage('photos/' + b.id).catch(() => null);
@@ -94,6 +96,15 @@ const albumsReady = Promise.all(
         if(preview){list=[preview,...list];changed=true;}
       }
       if(changed)await storage('photos/'+b.id,list).catch(()=>null);
+    }
+    const migrateKey='r76-real-photos-v1/'+b.id;
+    if(['ninen','sannen'].includes(b.id)&&!(await storage(migrateKey).catch(()=>null))){
+      const real=localSet(b.id).filter(item=>item.file.startsWith('r76-real-'));
+      const missing=real.filter(item=>!list.some(old=>!old.blob&&old.file===item.file));
+      if(missing.length)list=[...missing,...list];
+      // Write the merged list before marking completion. An interrupted save
+      // retries on a later launch while the current session retains the photos.
+      try{if(Array.isArray(saved)&&missing.length)await storage('photos/'+b.id,list);await storage(migrateKey,true);}catch{}
     }
     albums[b.id]=list;
   }),
@@ -514,7 +525,9 @@ async function slide(i, session = slideSession) {
     '</strong><br>' +
     htmlText(entry.title || session.b.desc) +
     '　' +
-    htmlText(entry.info);
+    htmlText(entry.info) +
+    (!entry.blob&&['ninen','sannen'].includes(session.b.id)&&/^r76-real-0[12]\.webp$/.test(entry.file||'')
+      ? '　<a href="./photos/credits-r76.html" target="_blank" rel="noopener noreferrer" style="color:#f4d697;pointer-events:auto">摄影署名与许可</a>' : '');
   if (session.unlock) {
     let id = session.b.id;
     let photos = (trip.photos[id] ??= []);

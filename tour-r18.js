@@ -15,7 +15,13 @@ const tourR18=(()=>{
   }
   function hint(p,nav,spot,ready){
     const f=nav.frame;
-    if(!p.go||p.finish||trip.ended||trip.mode==='demo'||showingTour||auto||nav.icon==='stop'&&!(p.entry&&!p.leaving))return null;
+    if(!p.go||p.finish||trip.ended||trip.mode==='demo'||showingTour||auto)return null;
+    if(r31Autopilot.parkingTarget){const b=spotBy(r31Autopilot.parkingTarget);return status('available','已预选停车 · '+name(b),'汽车将驶向安全入口 · 点击取消','G',b);}
+    // A valid side entrance may coexist with an oncoming-car stop cue on
+    // the curved hill approach (notably 青枫庭院). Driver still selects G;
+    // the original swept-bay and traffic-conflict rules remain in effect.
+    // Keep genuine signals / other stop cues dominant outside that window.
+    if(nav.icon==='stop'&&!(p.entry&&!p.leaving)&&!(ready&&spot&&hillMeetR24.cue(p)))return null;
     const bay=bayAt(p),local=spotBy(p.entry)||bay||inLot(p);
     if(p.leaving)return null;
     if(bay&&r31Autopilot.canDepart(p))return status('settled','重新启动离场 · '+name(bay), '赏景自愿 · 点击后按引导驶回主路','Y',bay);
@@ -48,6 +54,7 @@ const tourR18=(()=>{
     if(!row)return null;
     const b=row.b,d=row.m-f.m;
     if(d>100||b.id==='peak')return null;
+    if(r31Autopilot.advanceGarden(p,b,f))return status('available','点击预选停车 · '+name(b),metres(d)+' · 待安全入口自动入位','G',b);
     // G eligibility uses the game's exact speed-sensitive entryMargin. A
     // missed entrance is never treated as a reason to stop on the roadway.
     const sameRoad=parkR31.candidate(p,b);

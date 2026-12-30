@@ -2,7 +2,7 @@
 // Full touring assist. Generates pedals/steering only; never changes pose,
 // collision handling, fines, motion limits, or parking geometry.
 const r31Autopilot=(()=>{
- let parkingResume=null;
+ let parkingResume=null,parkingTarget=null;
  let enabled=false,returningMode=false,waitingForTraffic=false,route='old',phase='off',goalKm=null,alignCache=null,status='关闭 · 触碰方向盘、油门或刹车即接管',stalled=0;
  const box=()=>document.getElementById('autoDriveR31');
  function syncUI(){
@@ -18,13 +18,13 @@ const r31Autopilot=(()=>{
    b.setAttribute('aria-label',b.title);
   }
  }
- function reset(){parkingResume=null;enabled=false;returningMode=false;waitingForTraffic=false;route='old';phase='off';goalKm=null;alignCache=null;stalled=0;status='关闭 · 触碰方向盘、油门或刹车即接管';syncUI();}
+ function reset(){parkingResume=null;parkingTarget=null;enabled=false;returningMode=false;waitingForTraffic=false;route='old';phase='off';goalKm=null;alignCache=null;stalled=0;status='关闭 · 触碰方向盘、油门或刹车即接管';syncUI();}
  function show(msg){status=msg;syncUI();lastHUD='';}
  function takeover(msg='已手动接管 · 自动和半辅助均已关闭',reason='handed'){
   if(!enabled)return false;
   const guidedParking=phase==='parkingIn'||phase==='parkingOut';
   if(guidedParking){clearParkingGuide(state);parkingResume=null;}
-  enabled=false;returningMode=false;waitingForTraffic=false;stalled=0;phase=reason;goalKm=null;alignCache=null;
+  parkingTarget=null;enabled=false;returningMode=false;waitingForTraffic=false;stalled=0;phase=reason;goalKm=null;alignCache=null;
   const p=state;p.home=false;p.guided=false;p.parkAssist=false;p.returning=false;
   p.gas=0;p.brake=0;
   // Semi-assist explicitly re-enabled by V/menu only; no hidden route steering.
@@ -78,7 +78,22 @@ const r31Autopilot=(()=>{
   if(loopR26.branch(p)&&!p.home)route='new';
   if(auto){auto=false;if(trip.mode==='demo')trip.mode='free';}
   start();setAssist(false,true);p.guided=false;p.returning=false;p.parkAssist=false;
-  enabled=true;returningMode=!!p.home;phase='running';goalKm=null;stalled=0;show('自动准备起步');return true;
+  parkingTarget=null;enabled=true;returningMode=!!p.home;phase='running';goalKm=null;stalled=0;show('自动准备起步');return true;
+ }
+ // The garden has a long compound bend followed by a short entry window.
+ // A deliberate advance choice keeps normal cruising until the original
+ // geometry accepts the entrance; no teleport, late turn, or surprise stop.
+ function advanceGarden(p,b,frame=navFrame(p)){
+  if(!enabled||phase!=='running'||b?.id!=='garden'||parkingTarget||p.entry||p.leaving||inLot(p)||p.gear!==1||p.hand||!p.engine||p.v<-.04||r35Enforcement.activeChase())return false;
+  const row=frame.trace.stations.find(o=>o.b.id===b.id),distance=row?row.m-frame.m:Infinity;
+  return distance>0&&distance<=100&&entryMargin(p,b)>=0;
+ }
+ function beginParking(p,b){
+  const saved={p,id:b.id,home:!!p.home,route,homeRoute:p.r29HomeRoute};
+  chooseStop(p);
+  if(p.entry!==b.id)return false;
+  parkingTarget=null;parkingResume=saved;returningMode=false;phase='parkingIn';stalled=0;
+  show('驶向 '+b.name+' · 操作即接管');flash('自动入位 · 注意让行',2);return true;
  }
  // R45 player explicitly selects a legitimate parking entrance while cruising.
  function requestParking(p){
@@ -88,13 +103,12 @@ const r31Autopilot=(()=>{
    else flash('正在车位引导 · 触碰方向盘、油门或刹车可接管');
    return true;
   }
+  if(parkingTarget){parkingTarget=null;show('沿当前路线行驶');flash('已取消庭院停车预选',2);return true;}
   const b=nearStop(p);
-  if(!canEnter(p,b)){flash('请在沿途停车提示出现时选择车位');return true;}
-  const saved={p,id:b.id,home:!!p.home,route,homeRoute:p.r29HomeRoute};
-  chooseStop(p);
-  if(p.entry!==b.id)return true;
-  parkingResume=saved;returningMode=false;phase='parkingIn';stalled=0;
-  show('驶向 '+b.name+' · 操作即接管');flash('自动入位 · 注意让行',2);return true;
+  if(canEnter(p,b)){beginParking(p,b);return true;}
+  const garden=spotBy('garden');
+  if(advanceGarden(p,garden)){parkingTarget=garden.id;show('已选定青枫庭院 · 安全入口自动引导');flash('已选青枫庭院停车',2);return true;}
+  flash('请在沿途停车提示出现时选择车位');return true;
  }
  function canDepart(p){
   const b=bayAt(p);
@@ -113,6 +127,7 @@ const r31Autopilot=(()=>{
    if(!p.home){p.gear=0;p.hand=true;flash('请先对齐返程车道');return false;}
    if(resumeAuto){parkingResume=null;enabled=true;returningMode=true;phase='running';show('准备自动返程');flash('自动返程已启动',2);}
    else flash('已启动 · 按住油门沿返程引导离场');
+   el('getOut').hidden=true;el('sideStop').hidden=true;
    return true;
   }
   chooseStop(p);
@@ -121,6 +136,7 @@ const r31Autopilot=(()=>{
    route=resume.route;returningMode=false;enabled=true;phase='parkingOut';stalled=0;
    show('重新启动 · 正在礼让出场');flash('自动离场 · 礼让来车',2);
   }else flash('已启动 · 按住油门沿出场引导驶回主路');
+  el('getOut').hidden=true;el('sideStop').hidden=true;
   return true;
  }
  function beforeStep(p){
@@ -162,6 +178,11 @@ const r31Autopilot=(()=>{
   return {goal:max(0,goal),why};
  }
  function control(p,dt){
+  if(parkingTarget){
+   const b=spotBy(parkingTarget);
+   if(r35Enforcement.activeChase()||!b||entryMargin(p,b)<0){parkingTarget=null;flash('停车口已过 · 沿主路继续',2);}
+   else if(nearStop(p)===b&&canEnter(p,b))beginParking(p,b);
+  }
   if(phase==='parkingIn'||phase==='parkingOut'){
    const c={gas:0,brake:.75,steer:0};
    const b=spotBy(p.entry),inbound=phase==='parkingIn';
@@ -267,5 +288,5 @@ const r31Autopilot=(()=>{
   }
  }
  function lawfulWait(p){return enabled&&waitingForTraffic&&p.gear===1&&!p.hand&&abs(p.v)<.1;}
- return {lawfulWait,get enabled(){return enabled;},get status(){return status;},get route(){return route;},view,action,setRoute,setEnabled,takeover,requestParking,canDepart,depart,control,beforeStep,reset,syncUI};
+ return {lawfulWait,get enabled(){return enabled;},get status(){return status;},get route(){return route;},get parkingTarget(){return parkingTarget;},advanceGarden,view,action,setRoute,setEnabled,takeover,requestParking,canDepart,depart,control,beforeStep,reset,syncUI};
 })();

@@ -26,7 +26,10 @@ const r36Hud=(()=>{
   }
   if(old?.timer)clearTimeout(old.timer);
   const verdict=id==='notice'&&trip?.flags?.r35Case?.stage==='released'&&trip.flags.r35Case.r70Decision&&key.startsWith(trip.flags.r35Case.r70Decision);
-  const ttl=Math.max(.5,Math.min(sec,id==='autoTourR33'?3.2:verdict?2.8:1.2)),row={key,rest,gameStart:clock(),wallStart:now(),expired:false};
+  // R76 text-only stop reminders stay readable a little longer than
+  // ordinary brief driving alerts, still on the small right rail.
+  const parking=id==='notice'&&['请尽快驶离车道','请勿在行车道久停','请驶往安全停车处'].includes(key);
+  const ttl=Math.max(.5,Math.min(sec,id==='autoTourR33'?3.2:verdict?2.8:parking?2.4:1.2)),row={key,rest,gameStart:clock(),wallStart:now(),expired:false};
   row.gameEnd=row.gameStart+ttl;row.wallEnd=row.wallStart+ttl*1000;
   rows.set(id,row);e.dataset.r36Pulse='live';if(center)e.dataset.r38Center='yes';else delete e.dataset.r38Center;
   if(id==='notice')e.style.opacity='1';

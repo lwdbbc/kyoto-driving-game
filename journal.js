@@ -278,6 +278,96 @@ function r73EventList(t){
    '<div class="r73-event-result"><small>'+htmlText(R54_CATEGORIES[e.r.category])+'</small><span>'+htmlText(e.penalty)+'</span></div></li>').join('')+'</ol>':
    '<p class="r73-events-empty">无交通事件或车辆处置记录</p>')+'</div>';
 }
+// R74: cosmetic journey verdict. Evaluate only recorded in-game conduct;
+// repairs, service charges, and unconfirmed chase telemetry do not create
+// extra offenses or change the financial ledger.
+const R74_VERDICTS=[
+ {name:'模范司机',sub:'京都金方向盘',ink:'#236449',pale:'#eef8d8',accent:'#f0c76b',rim:'#59875c',
+  words:'宣判：授予京都金方向盘奖！交警今天只负责点赞，连罚单打印机都提前下班了。'},
+ {name:'惜刹车学徒',sub:'青铜回炉章',ink:'#746633',pale:'#fff3d6',accent:'#e4ae5f',rim:'#b88f47',
+  words:'宣判：罚你给方向盘泡一壶茶，冷静三秒再出发。下一圈还有机会夺金！'},
+ {name:'路口迷糊王',sub:'信号灯复习章',ink:'#7e541e',pale:'#fff0cd',accent:'#f7c35a',rim:'#c39843',
+  words:'宣判：本局荣获路口复习资格。建议给导航和刹车介绍一下，它俩还没认识够！'},
+ {name:'京都马路小霸王',sub:'橙色冷静章',ink:'#92402e',pale:'#ffe7d2',accent:'#e99b54',rim:'#cf764f',
+  words:'宣判：取消本局马路霸主竞选资格。方向盘请回去读说明书，刹车踏板申请加班补贴。'},
+ {name:'京都交警加班王',sub:'赤色停课章',ink:'#992f46',pale:'#ffe1e3',accent:'#e76873',rim:'#ce5e68',
+  words:'宣判：本局交警复印机已启动加班模式。暂停荣誉评比，下一圈请让刹车先发表意见。'},
+ {name:'京都交通终审大王',sub:'紫金回炉章',ink:'#66365f',pale:'#f9e4f7',accent:'#c18bb9',rim:'#975e9a',
+  words:'宣判：本局方向盘被请去开紧急会议，绿灯都替它捏把汗。下次重新开考，争取别让交警再加班！'}
+];
+// A small set of illustrated medal paths, used in both the SVG displayed
+// in the modal and the synchronous PNG renderer. No network-loaded assets.
+const R74_BADGE_ICONS=[
+ // Trophy with a star, laurel and tiny handles
+ [['M46 25H82V47Q82 62 65 65Q48 62 46 47Z','#fff1b1','#503f23',2],['M46 31H36V40Q36 51 48 51M82 31H92V40Q92 51 80 51M65 65V77M49 81H81V76H49Z','none','#503f23',3],['M64 33L67 40L75 41L69 46L71 54L64 50L57 54L59 46L53 41L61 40Z','#bb7933']],
+ // Cup, saucer, little curls
+ [['M40 42H79V59Q77 71 60 71Q43 71 40 59ZM79 45H85Q96 45 91 57Q89 61 80 61Z','#fff1b1','#624d31',2.5],['M31 75Q64 84 97 75M53 33Q46 27 54 21M64 33Q56 27 65 20M76 33Q68 27 76 24','none','#624d31',3]],
+ // Three-light signal
+ [['M53 23H75Q81 23 81 30V72Q81 79 75 79H53Q47 79 47 72V30Q47 23 53 23Z','#273b3f','#423128',2],['M59 34A5 5 0 1 0 69 34A5 5 0 0 0 59 34Z','#ff8f75'],['M59 50A5 5 0 1 0 69 50A5 5 0 0 0 59 50Z','#ffd873'],['M59 66A5 5 0 1 0 69 66A5 5 0 0 0 59 66Z','#80d3a3'],['M66 79V85M55 85H77','none','#423128',3]],
+ // Steering wheel and exclamation
+ [['M64 24A29 29 0 1 0 64 82A29 29 0 1 0 64 24ZM64 32A21 21 0 1 1 64 74A21 21 0 1 1 64 32Z','#513c34'],['M43 49H85L72 62V76H56V62Z','#513c34'],['M64 41V54M64 62V63','none','#ffe8cd',4]],
+ // Police beacon on base; motion lines
+ [['M47 65H81L78 40Q77 29 64 29Q51 29 50 40Z','#b63249','#6b3441',2],['M64 36Q73 37 73 54L72 61H64Z','#ffd1c7'],['M40 65H88V75H40Z','#50363c'],['M30 39L38 44M90 44L98 39M64 16V25M40 25L45 31M88 25L83 31','none','#81293e',3]],
+ // Open folder, stamp and emphatic lines
+ [['M39 38H54L61 45H88V75H39Z','#f0be74','#563855',2],['M34 47H94L86 78H34Z','#ffe1a0','#563855',2],['M44 55H58M44 62H73M44 69H66','none','#986b54',2],['M70 24L86 29L77 49L61 44Z','#6e3b6d','#563855',2],['M58 41L82 49L80 55L56 47Z','#8a4a85','#563855',2],['M92 18L98 11M95 27L104 26','none','#6e3b6d',3]]
+];
+function r74VerdictData(t){
+ const records=Array.isArray(t?.infractions)?t.infractions:[],events=[];
+ for(const row of records){
+  const x=r38TrafficRow(row,t);
+  if(x.category==='driving'||(x.category==='plot'&&(row.r65Traffic||row.actualImpact||row.plotEvidence)))events.push({row,x});
+ }
+ const count=events.length,types=new Set(events.map(e=>e.row.code)).size,
+  major=events.filter(e=>e.x.risk).length,
+  points=events.reduce((n,e)=>n+e.x.points,0),
+  pedestrian=events.filter(e=>e.row.code==='pedestrianHit'&&e.row.actualImpact).length,
+  departed=events.filter(e=>e.row.code==='hitAndRun'&&e.row.plotEvidence).length,
+  repairs=records.filter(row=>r38TrafficRow(row,t).category==='expense').length,
+  weight=points+count*2+types*3+major*14;
+ let rank=0;
+ if(count){
+  rank=weight<=20?1:weight<=50?2:weight<=100?3:weight<=155?4:5;
+  if(major)rank=Math.max(3,rank);
+  if(pedestrian||departed)rank=Math.max(4,rank);
+  if(major>=3||pedestrian+departed>=2)rank=5;
+ }
+ const v=R74_VERDICTS[rank];
+ return {...v,rank,count,types,major,points,words:count===0&&repairs?
+  '宣判：无交通违章扣分，维修账单另册登记！金方向盘请收好，下回让车漆也拿满分。':v.words};
+}
+function r74BadgePaths(v){
+ return [
+  ['M40 73L29 110L48 101L57 117L64 89L71 117L80 101L99 110L88 73Z',v.rim,v.ink,1.6],
+  ['M64 4A52 52 0 1 0 64 108A52 52 0 1 0 64 4Z',v.ink,'#fff3d7',1.1],
+  ['M64 9A47 47 0 1 0 64 103A47 47 0 1 0 64 9Z',v.accent,v.rim,1.1],
+  ['M64 15A41 41 0 1 0 64 97A41 41 0 1 0 64 15Z',v.pale,v.ink,1],
+  ['M24 41L28 45L24 49L20 45ZM104 41L108 45L104 49L100 45ZM35 84L39 88L35 92L31 88ZM93 84L97 88L93 92L89 88Z',v.rim],
+  ...R74_BADGE_ICONS[v.rank],
+  ['M43 95Q64 103 85 95L83 109Q64 116 45 109Z',v.rim,v.ink,1],
+ ];
+}
+function r74BadgeSVG(v){
+ const paths=r74BadgePaths(v).map(([d,fill,stroke,width])=>'<path d="'+d+'" fill="'+fill+'"'+(stroke?' stroke="'+stroke+'" stroke-width="'+width+'" stroke-linejoin="round" stroke-linecap="round"':'')+'/>').join('');
+ return '<svg class="r74-emblem" viewBox="0 0 128 120" role="img" aria-label="'+htmlText(v.sub)+'" xmlns="http://www.w3.org/2000/svg">'+paths+'<text x="64" y="107" text-anchor="middle" font-size="10" font-weight="900" fill="#fff7e6">'+['S','A','B','C','D','E'][v.rank]+'</text></svg>';
+}
+function r74BadgeDraw(q,v,x,y,size){
+ q.save();q.translate(x,y);q.scale(size/128,size/128);
+ q.lineCap='round';q.lineJoin='round';
+ for(const [d,fill,stroke,width] of r74BadgePaths(v)){
+  const p=new Path2D(d);
+  if(fill!=='none'){q.fillStyle=fill;q.fill(p);}
+  if(stroke){q.strokeStyle=stroke;q.lineWidth=width;q.stroke(p);}
+ }
+ q.fillStyle='#fff7e6';q.font='900 10px sans-serif';q.textAlign='center';q.fillText(['S','A','B','C','D','E'][v.rank],64,107);q.restore();
+}
+function r74VerdictCard(t){
+ const v=r74VerdictData(t);
+ return '<section class="r74-combined-verdict" data-rank="'+v.rank+'" style="--r74-ink:'+v.ink+';--r74-pale:'+v.pale+';--r74-accent:'+v.accent+'">'+
+ '<div class="r74-verdict-badge">'+r74BadgeSVG(v)+'<span>'+htmlText(v.sub)+'</span></div>'+
+ '<div class="r74-verdict-body"><small>本局综合判决 · 游戏趣味评级</small>'+
+ '<h3>'+htmlText(v.name)+'</h3><p>'+htmlText(v.words)+'</p>'+
+ '<div class="r74-verdict-kpis"><span>违章 <b>'+v.count+'</b> 次</span><span>种类 <b>'+v.types+'</b> 项</span><span>严重 <b>'+v.major+'</b> 次</span><span>扣分 <b>'+v.points+'</b></span></div></div></section>';
+}
 function r53VerdictPanel(t){
  const v=r53Verdict(t),r=r38ReportStats(t),actual=v.actionCash+v.dispositionCash;
  const balance=v.free?'免扣（应计 '+r38Yen(v.actionDue+v.dispositionDue)+'）':r38Yen(actual);
@@ -287,6 +377,7 @@ function r53VerdictPanel(t){
  const profile=t?.flags?.r35Case?.r66Result;
  return '<section class="r53-verdict" aria-label="游戏旅程结果">'+
  '<div class="r53-verdict-top"><span class="r53-case-mark">本局</span><div><small>京都兜风 · 游戏情节</small><b>'+htmlText(r58Outcome(t,v))+'</b></div><span class="r53-case-seal">游戏判决</span></div>'+
+ r74VerdictCard(t)+
  '<div class="r53-conclusion"><div><small>旅程结果</small><strong>'+htmlText(t?.flags?.r35Case?.r65Outcome==='inspection'?'检查完成':v.dispositions?'车辆暂停使用':v.free?'自由观光':'旅程结束')+'</strong><span>收藏照片保留，可重新出发</span></div>'+
  '<div><small>本局费用（含维修与停驶）</small><strong>'+htmlText(balance)+'</strong><span>游戏币结算，非现实处罚</span></div></div>'+
  '<div class="r59-decision"><b>本局处罚结果'+(profile?' · '+htmlText(profile.tier):'')+'</b><span>'+htmlText(decision)+'</span></div>'+
@@ -320,7 +411,7 @@ function reportCard() {
     visibleGroups=traffic.groups.filter(g=>g.category!=='challenge'||g.cash+g.deposit>0),
     rowCount=Math.max(1,Math.ceil(visibleGroups.length/2)),
     verdict=r53Verdict(trip),
-    extraVerdict=trip.ended?230:0,
+    extraVerdict=trip.ended?490:0,
     allEvents=r73EventRows(trip),
     printedEvents=allEvents.slice(0,Math.max(0,Math.floor((9800-1405-rowCount*47-extraVerdict-110)/64))),
     extraEvents=allEvents.length?110+printedEvents.length*64:0,
@@ -374,6 +465,13 @@ function reportCard() {
     print('收藏照片保留，可重新出发',85,tail+60,30,'#204238');
     print('本局剧情：'+(verdict.cases.map(g=>r58GameLabel(g.label)+' '+g.count+'次').join(' / ')||'无事故剧情'),85,tail+104,26,'#35554a');
     print('游戏表现评分，不代表现实行为',85,tail+148,25,'#69513b');
+    const v=r74VerdictData(trip),panelY=tail+190;
+    q.fillStyle=v.pale;q.fillRect(65,panelY,1310,238);q.strokeStyle=v.rim;q.lineWidth=3;q.strokeRect(65,panelY,1310,238);
+    r74BadgeDraw(q,v,92,panelY+21,198);
+    print('本局综合判决 · 游戏趣味评级',320,panelY+38,25,v.ink,'sans-serif',960);
+    print(v.name+' · '+v.sub,318,panelY+91,43,v.ink,'sans-serif',980);
+    print(v.words,320,panelY+136,26,v.ink,'sans-serif',990);
+    print('违章 '+v.count+' 次    ·    '+v.types+' 项种类    ·    严重 '+v.major+' 次    ·    扣 '+v.points+' 分',320,panelY+188,26,v.ink);
   }
   if(allEvents.length){
    const top=tail+extraVerdict-28;

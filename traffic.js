@@ -1164,7 +1164,7 @@ function bridgeFlowPlan(p,s,halfL,speed,desired,kind){
       plan.follow(-c.s,c.mesh.halfL,c.v);
   if((p.unit??106)>-31&&p.s<212&&p.x>-80)plan.follow(-(p.unit??106),2.47,p.unitSpeed??8.27);
   if(abs(p.x-2.15)<2.45)plan.follow(-p.s,2.45,max(0,-(p.v||0)*cos(p.a||0)));
-  for(const u of r57PriorityUnits())if(abs(u.x-2.15)<2.45)plan.follow(-u.s,2.45,max(0,-u.v*cos(u.a)));
+  for(const u of r74Fleet(p).filter(o=>['primary','support','reinforcement'].includes(o.key)).map(o=>o.c))if(abs(u.x-2.15)<2.45)plan.follow(-u.s,2.45,max(0,-u.v*cos(u.a)));
   if(signalState.phase!==0)plan.stopAt(-(kind==='bus'?245.5:249));
   // A vehicle already inside the junction must yield at the zebra too.
   if(crossingBusy()&&s>228.5+halfL)plan.stopAt(-(228.5+halfL));
@@ -1220,7 +1220,8 @@ function updateExtraTraffic(p,dt){
     if(!c.pending&&r72HoldTraffic(p,c)){c.v=0;syncExtraTrafficVisual(c,p,dt,true);continue;}
     if(c.pending){
       const spawn=c.lane==='bridge'?-257:-126;
-      if(!trafficSpawnClear(p,c.lane,spawn,c.mesh.halfL,c.kind)){
+      const spawnPose={x:c.lane==='bridge'?2.15:spawn,s:c.lane==='bridge'?-spawn:234.4,a:c.a,mesh:c.mesh};
+      if(!trafficSpawnClear(p,c.lane,spawn,c.mesh.halfL,c.kind)||!r74MotionClear(p,c,spawnPose,spawnPose,true)){
         if(!c.spawnHold){trafficFlowStats.heldSpawns++;c.spawnHold=true;}
         syncExtraTrafficVisual(c,p,0,false);continue;
       }
@@ -1229,6 +1230,7 @@ function updateExtraTraffic(p,dt){
     }
     // Small smooth differences in road speed avoid mechanically synchronized
     // cars. Bus slowest, commercial sedan fastest; no random sudden braking.
+    const old={...c};
     const desired=c.baseV*(.965+.035*sin(p.time*.24+c.phase));
     let next;
     if(c.lane==='bridge'){
@@ -1256,7 +1258,7 @@ function updateExtraTraffic(p,dt){
       const plan=flowPlan(c.x,c.mesh.halfL,c.v,desired);
       for(const o of extraTraffic)if(o!==c&&o.lane==='cross'&&!o.pending)plan.follow(o.x,o.mesh.halfL,o.v);
       if(abs(p.s-c.s)<2.45)plan.follow(p.x,2.45,max(0,-(p.v||0)*sin(p.a||0)));
-      for(const u of r57PriorityUnits())if(abs(u.s-c.s)<2.45)plan.follow(u.x,2.45,max(0,-u.v*sin(u.a)));
+      for(const u of r74Fleet(p).filter(o=>['primary','support','reinforcement'].includes(o.key)).map(o=>o.c))if(abs(u.s-c.s)<2.45)plan.follow(u.x,2.45,max(0,-u.v*sin(u.a)));
       const crossGreen=signalState.crossPhase===0;
       if(!crossGreen)plan.stopAt(-13.75-c.mesh.halfL);
       if(typeof trafficR14!=='undefined'&&c.kind==='taxi'&&!c.serviceDone&&c.x>-111&&c.x<-98.0){
@@ -1273,6 +1275,7 @@ function updateExtraTraffic(p,dt){
       c.x=next.axis;c.v=next.v;
       if(c.x>46){c.pending=true;c.v=0;}
     }
+    if(!r74MotionClear(p,c,old,c)){Object.assign(c,old,{v:0});next.braking=true;}
     syncExtraTrafficVisual(c,p,dt,next.braking);
   }
 }

@@ -544,7 +544,7 @@ const loopR26=(()=>{
  for(let d=922;d<=940;d+=.5)pushNorth(-d,272+7*ease((d-922)/18));
  function northPoint(m){let i=1;while(i<northPath.length-1&&northPath[i].m<m)i++;let a=northPath[i-1],b=northPath[i],t=sat((m-a.m)/(b.m-a.m||1));return {x:mix(a.x,b.x,t),s:mix(a.s,b.s,t),a:Math.atan2(a.x-b.x,b.s-a.s)};}
  function createCar(dir){let mesh=dir>0?buildKyotoTaxi():buildKeiTruck(),kind=dir>0?'taxi':'truck';trafficArt.registerHill(mesh);return {mesh,kind,dir,m:dir>0?115:length-65,v:dir>0?6.5:6.4,pending:false,signalSide:0,serial:1,commitNorth:false,turned:false,met:false,phase:'lane'};}
- function trafficCars(){const list=cars.filter(c=>!c.pending&&c.mesh.root.visible);const bus=typeof r31Stops!=='undefined'?r31Stops.current():null;if(bus?.mesh.root.visible)list.push(bus);return list;}
+ function trafficCars(physical=false){const list=cars.filter(c=>!c.pending&&(physical||c.mesh.root.visible));const bus=typeof r31Stops!=='undefined'?r31Stops.current():null;if(bus&&(physical||bus.mesh.root.visible))list.push(bus);return list;}
  function trafficGap(p,q){
   if(!q)return null;let best=null;
   for(const c of [...cars,...(typeof r31Stops!=='undefined'&&r31Stops.current()?[r31Stops.current()]:[])]){if(c.pending||!['lane','turn','leaveA','bridge','dwell','merge'].includes(c.phase))continue;let dx=c.x-p.x,ds=c.s-p.s,along=ds*cos(p.a)-dx*sin(p.a),lat=dx*cos(p.a)+ds*sin(p.a);
@@ -558,7 +558,7 @@ const loopR26=(()=>{
    spawned=true;
    for(let dir of [1,-1]){let idx=dir>0?0:1,c=cars[idx];if(!c){c=createCar(dir);cars[idx]=c;}else Object.assign(c,{dir,m:dir>0?115:length-65,v:6.2,pending:false,signalSide:0,phase:'lane',commitNorth:false,turned:false,met:false,stopped:false});
     if(dir<0&&branch(p)&&!alongReturn(p,project(p.x,p.s))){const f=project(p.x,p.s);c.m=max(northM+30,f.m-75);}
-    Object.assign(c,npcPose(c.m,c.dir));if(dir>0){c.pending=true;c.phase='spawn';c.mesh.root.visible=false;}else trafficStats.spawned++;
+    Object.assign(c,npcPose(c.m,c.dir));if(dir>0){c.pending=true;c.phase='spawn';c.mesh.root.visible=false;}else if(!r74MotionClear(p,c,c,c,true)){c.pending=true;c.phase='end';c.mesh.root.visible=false;}else trafficStats.spawned++;
    }
   }
   for(const c of cars){
@@ -567,12 +567,12 @@ const loopR26=(()=>{
     if(f&&(alongReturn(p,f)?f.m<length-130:f.m>110)){const m=alongReturn(p,f)?f.m+65:f.m-65,pt=npcPose(m,1);
      // Start around the next bend only when the driver has entered. The
      // car is then a real visible leader, not always far out of view.
-     if(Math.hypot(p.x-pt.x,p.s-pt.s)>46){Object.assign(c,pt,{m,v:5.5,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0});trafficStats.spawned++;}
+     if(Math.hypot(p.x-pt.x,p.s-pt.s)>46&&r74MotionClear(p,c,{...pt,mesh:c.mesh},pt,true)){Object.assign(c,pt,{m,v:5.5,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0});trafficStats.spawned++;}
     }
    }
    if(c.pending&&c.phase!=='spawn'&&spawned&&branch(p)){
     const m=c.dir>0?45:length-65,q=npcPose(m,c.dir);
-    if(Math.hypot(p.x-q.x,p.s-q.s)>128&&cars.every(o=>o===c||o.pending||Math.hypot(o.x-q.x,o.s-q.s)>18)){
+    if(Math.hypot(p.x-q.x,p.s-q.s)>128&&r74MotionClear(p,c,{...q,mesh:c.mesh},q,true)&&cars.every(o=>o===c||o.pending||Math.hypot(o.x-q.x,o.s-q.s)>18)){
      Object.assign(c,q,{m,v:5,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0});trafficStats.spawned++;
     }
    }
@@ -642,7 +642,7 @@ const loopR26=(()=>{
      return abs(f)<c.mesh.halfL+2.45*abs(cos(da))+1.02*abs(sin(da))+.20&&abs(l)<c.mesh.halfW+1.02*abs(cos(da))+2.45*abs(sin(da))+.16;
     });
     const playerConflict=carContactDepth(p,{...q,mesh:c.mesh})>1e-6;
-    if(policeConflict||busConflict||playerConflict&&!r72Separation(p,c,q)){c.v=0;c.m=oldM;c.n=oldN;c.phase=oldPhase;}else Object.assign(c,q);
+    if(!r74MotionClear(p,c,c,q)||policeConflict||busConflict||playerConflict&&!r72Separation(p,c,q)){c.v=0;c.m=oldM;c.n=oldN;c.phase=oldPhase;}else Object.assign(c,q);
    }
    if(!c.stopped&&c.v<.07&&prevV>.15)trafficStats.stops++;c.stopped=c.v<.07;
    syncExtraTrafficVisual(c,p,dt,c.v<prevV-.025||c.v<.07);

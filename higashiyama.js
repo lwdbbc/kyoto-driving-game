@@ -630,6 +630,7 @@ for (let [u, col] of [
 ]) {
   let car = sedan(terrace, paint(col));
   car.root.position.set(-u, 0.007, 9.95);
+  r74RegisterParked(car);
 }
 // 山景由远近不同的山脊、树带、城下屋顶和寺塔组成，侧窗转头时有视差。
 const vista = hillPart(group(scene, -LOT - 14, gradeY(LOT), -LOT_S), LOT, 256);

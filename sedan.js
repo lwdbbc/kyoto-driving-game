@@ -504,6 +504,14 @@ centerMirrorTarget.texture.repeat.x=-1;centerMirrorTarget.texture.offset.x=1;
 const mirrorSurface = unlit(0xe6f2fe, { map: mirrorTarget.texture });
 mirrorTarget.texture.repeat.x = -1;
 mirrorTarget.texture.offset.x = 1;
+// Static vehicles in parking areas are physical bodies too. Capture their
+// true world transform when constructed (including nested terrace groups).
+const r74ParkedCars=[];
+function r74RegisterParked(car){
+  const q=car.root.getWorldPosition(new T.Vector3()),rot=car.root.getWorldQuaternion(new T.Quaternion());
+  const heading=new T.Vector3(0,0,-1).applyQuaternion(rot);
+  r74ParkedCars.push({x:q.x,s:-q.z,y:q.y,a:Math.atan2(-heading.x,-heading.z),v:0,mesh:{halfL:2.45,halfW:.96},r74Parked:true});
+}
 const player = sedan(scene, bottle, true),
   lead = sedan(scene, pearl),
   opposite = sedan(scene, paint(0x424f65));

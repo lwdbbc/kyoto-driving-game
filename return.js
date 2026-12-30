@@ -160,13 +160,14 @@ function trafficPosition(p, dt) {
   // entrance as the bus. Wait for a safe gap instead of jumping into an
   // occupied lane, and keep the original first-drive starting position.
   if(p.passPending){
-    if(!trafficSpawnClear(p,'bridge',-257,2.47,'opposite'))return;
+    if(!trafficSpawnClear(p,'bridge',-257,2.47,'opposite')||!r74MotionClear(p,'opposite',null,{x:2.15,s:257,a:PI},true))return;
     p.oncoming=257;p.passSpeed=7.6;p.passPending=false;p.passSerial=(p.passSerial||0)+1;
   }
   const pos=passingS(p),speed=p.passSpeed??8.62;
   const desired=8.62*(.975+.025*sin(p.time*.21+.6));
   const next=bridgeFlowPlan(p,pos,2.47,speed,desired,'opposite').step(dt,4.6,2.1);
-  p.passSpeed=next.v;p.oncoming=-next.axis;
+  const old={x:2.15,s:pos,a:PI,mesh:r74CarSize},q={...old,s:-next.axis};
+  if(r74MotionClear(p,'opposite',old,q)){p.passSpeed=next.v;p.oncoming=q.s;}else{p.passSpeed=0;p.oncoming=pos;}
   if(p.oncoming<-30){p.passPending=true;p.passSpeed=0;p.oncoming=-9999;}
 }
 function logStep(p, dt) {

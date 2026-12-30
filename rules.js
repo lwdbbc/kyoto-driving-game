@@ -378,6 +378,7 @@ function r61ShowCommittedEnding(c){
      const points=driving.reduce((n,x)=>n+(Number.isFinite(Number(x.points))&&x.points!=null?Math.max(0,Number(x.points)):R38_TRAFFIC_TYPES[x.code]?.[1]||0),0);
      summary.textContent='违章行为统计：'+driving.length+' 次 · 游戏扣分 '+points+' 分 · 本局费用 ¥'+rows.reduce((n,x)=>n+(Number(x.amount)||0)+(Number(x.deposit)||0),0).toLocaleString();
      grid.appendChild(summary);
+    try{if(typeof r74VerdictCard==='function'){mod.querySelectorAll('.r53-verdict,.r74-combined-verdict').forEach(e=>e.remove());grid.insertAdjacentHTML('beforeend',r74VerdictCard(trip));}}catch(_){}
      let entries;
      try{entries=r73EventRows(trip);}catch(_){
       entries=rows.filter(r=>!['refusal','escape','unresolved','hitAndRun'].includes(r.code)||r.r65Confirmed||r.plotEvidence||r.amount||r.deposit).slice().sort((a,b)=>(a.at||0)-(b.at||0)).map(r=>({
@@ -547,7 +548,8 @@ function mobilePatrol(p, dt) {
   if (obstacle > 0 && abs(p.x - 2.17) < 2.16) target = min(target, sqrt(3 * max(0, obstacle - 7)));
   for(const u of r57PriorityUnits())if(abs(u.x-2.17)<2.16&&p.unit>u.s&&p.unit-u.s<31)target=min(target,sqrt(3*max(0,p.unit-u.s-7)));
   p.unitSpeed = toward(p.unitSpeed ?? 8.27, target, dt * 4.6);
-  p.unit -= dt * p.unitSpeed;
+  const old={x:2.17,s:p.unit,a:PI,mesh:r74PoliceSize},q={...old,s:p.unit-dt*p.unitSpeed};
+  if(r74MotionClear(p,'patrol',old,q))p.unit=q.s;else p.unitSpeed=0;
 }
 function checkPerson(p, q, last, kind = 'pedestrian') {
   if (!q || p.v === 0) return false;

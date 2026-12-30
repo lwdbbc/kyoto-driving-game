@@ -172,7 +172,7 @@ const r35Enforcement=(()=>{
     const m=g.m+g.dir*off;if(m<g.lo+4||m>g.hi-4)continue;
     const q=pose(g,m,1);
     if(off>0)q.a+=PI;
-    if(Math.hypot(q.x-p.x,q.s-p.s)<20||!clear(q))continue;
+    if(Math.hypot(q.x-p.x,q.s-p.s)<20||!clear(q)||!r74MotionClear(p,'reinforcement',null,q,true))continue;
     if(!r62ExtraCar){
      // Shared mesh/texture references; no new GPU geometry or textures.
      r62ExtraCar=r68ClonePatrol();scene.add(r62ExtraCar.root);
@@ -190,7 +190,7 @@ const r35Enforcement=(()=>{
   const target=gap<11?0:Math.min(10,(gap-11)*.55);
   const v=toward(u.v,target,dt*3.8),m=sat(u.m+u.sign*g.dir*v*dt,g.lo,g.hi),q=pose(g,m,u.lane);
   if(u.sign<0)q.a+=PI;
-  if(clear(q)&&clear({x:mix(u.x,q.x,.5),s:mix(u.s,q.s,.5),a:u.a+angleDiff(q.a,u.a)*.5})){
+  if(r74MotionClear(p,'reinforcement',u,q)&&clear(q)&&clear({x:mix(u.x,q.x,.5),s:mix(u.s,q.s,.5),a:u.a+angleDiff(q.a,u.a)*.5})){
    const turn=angleDiff(q.a,u.a)/max(.001,dt);Object.assign(u,q,{m,v});positionCar(r62ExtraCar,q.x,q.s,q.a);r68CarMotion(r62ExtraCar,v,turn,dt);
   }else{u.v=0;r68CarMotion(r62ExtraCar,0,0,dt);}
  }
@@ -226,9 +226,10 @@ const r35Enforcement=(()=>{
   moveCar(car,v,sat(q.yaw*.29,-.42,.42),v<.5||q.acc<-1.2,0,dt);
  }
  function r68SupportPose(q,v,dt){
+  if(!r74MotionClear(state,'support',support,q)){support.v=0;return false;}
   const turn=dt?angleDiff(q.a,support.a)/dt:0;
   Object.assign(support,q,{v});positionCar(supportCar,q.x,q.s,q.a);
-  r68CarMotion(supportCar,v,turn,dt);
+  r68CarMotion(supportCar,v,turn,dt);return true;
  }
  function renderSupport(p){
   if((!support&&!r62ExtraPose())||!supportCar)return;
@@ -238,7 +239,7 @@ const r35Enforcement=(()=>{
   if(r62ExtraPose()){r62ExtraCar.root.getObjectByName('r62-red').material=l.a.material;r62ExtraCar.root.getObjectByName('r62-blue').material=l.b.material;}
  }
  function supportClear(q,p,list){
-  return safePose(q)&&trafficClearPose(q,list)&&
+  return safePose(q)&&trafficClearPose(q,list)&&r74MotionClear(p,'support',null,q,true)&&
    carContactDepth(q,p)<=0&&(!impoundScene.active||carContactDepth(q,impoundScene)<=0)&&
    Math.hypot(q.x-p.x,q.s-p.s)>5.7;
  }
@@ -299,7 +300,7 @@ const r35Enforcement=(()=>{
    const next=min(1,e.t+dt/e.duration),at=u=>{const t=u*u*(3-2*u),a=angleDiff(e.end.a,e.start.a);return {x:(1-t)**2*e.start.x+2*t*(1-t)*e.mid.x+t*t*e.end.x,s:(1-t)**2*e.start.s+2*t*(1-t)*e.mid.s+t*t*e.end.s,a:e.start.a+a*t*t*(3-2*t)};};
    const q=at(next),mid=at((next+e.t)*.5);
    if(supportClear(q,p,list)&&supportClear(mid,p,list)){
-    const v=Math.hypot(q.x-support.x,q.s-support.s)/max(.001,dt);r68SupportPose(q,v,dt);e.t=next;
+    const v=Math.hypot(q.x-support.x,q.s-support.s)/max(.001,dt);if(!r68SupportPose(q,v,dt)){support.v=0;return true;}e.t=next;
     if(next===1){support.r68Entry=null;support.v=0;r68CarMotion(supportCar,0,0,dt);}
    }else{
     // End at the last non-overlapping pose, without a teleport or ghost
@@ -377,7 +378,7 @@ const r35Enforcement=(()=>{
    let best=-1,d=Infinity;for(let i=0;i<trail.length;i++){const q=trail[i],n=Math.hypot(q.x-support.x,q.s-support.s);if(n<d){best=i;d=n;}}
    if(best>=0){const t=trail[min(trail.length-1,best+3)],dx=t.x-support.x,ds=t.s-support.s,dist=Math.hypot(dx,ds);
     if(dist>.06){const v=toward(support.v,min(22,max(2,abs(p.v)+3)),dt*5),k=min(dist,v*dt)/dist,q={x:support.x+dx*k,s:support.s+ds*k,a:support.a+angleDiff(Math.atan2(-dx,ds),support.a)*min(1,dt*3)};
-     if(supportClear(q,p,list)){Object.assign(support,q,{v});positionCar(supportCar,q.x,q.s,q.a);moveCar(supportCar,v,0,v<.5,0,dt);}else support.v=0;
+     if(supportClear(q,p,list)&&r74MotionClear(p,'support',support,q)){Object.assign(support,q,{v});positionCar(supportCar,q.x,q.s,q.a);moveCar(supportCar,v,0,v<.5,0,dt);}else support.v=0;
     }else support.v=0;
    }else support.v=0;
    const h=frame(support);if(g&&h&&g.key===h.key&&g.dir===h.dir){const ll=closestLane(h,support);if(ll.d<.7){support.key=h.key;support.dir=h.dir;support.m=h.m;support.lane=ll.lane;}}
@@ -399,7 +400,7 @@ const r35Enforcement=(()=>{
   const v=toward(support.v,desired,dt*5.8),m=sat(support.m+g.dir*v*dt,g.lo,g.hi),q=pose(g,m,support.lane=toward(support.lane,support.role==='gate'?support.lane:0,dt*.4));
   let safe=supportClear(q,p,list),distance=Math.hypot(q.x-support.x,q.s-support.s),n=Math.ceil(distance/.65);
   for(let i=1;i<n&&safe;i++){const u=i/n;safe=supportClear({x:mix(support.x,q.x,u),s:mix(support.s,q.s,u),a:support.a+angleDiff(q.a,support.a)*u},p,list);}
-  if(safe){Object.assign(support,q,{v,m});positionCar(supportCar,q.x,q.s,q.a);moveCar(supportCar,v,0,v<.5,0,dt);}
+  if(safe&&r74MotionClear(p,'support',support,q)){Object.assign(support,q,{v,m});positionCar(supportCar,q.x,q.s,q.a);moveCar(supportCar,v,0,v<.5,0,dt);}
   else{support.v=0;support.lane=prevLane;}
  }
  // Actual local patrol poses only. Same ground level and connected road
@@ -761,7 +762,7 @@ const r35Enforcement=(()=>{
   const casualties=r62Incident.bodies(state);
   return casualties.every(o=>fixtureContactDepth(q,o)<=1e-6)&&!r45Solid.near(q.x,q.s,y,4).some(o=>fixtureContactDepth(q,o)>1e-6);
  }
- function trafficClearPose(q,list){return !list.some(({c:o})=>{const z=relative(q,o,q.a);return abs(z.f)<(o.mesh?.halfL||2.5)+2.55&&abs(z.l)<(o.mesh?.halfW||.98)+1;});}
+ function trafficClearPose(q,list){return !list.some(({c:o})=>{const z=relative(q,o,q.a);return carContactDepth({...q,mesh:r74PoliceSize},o)>1e-6||abs(z.f)<(o.mesh?.halfL||2.5)+2.55&&abs(z.l)<(o.mesh?.halfW||.98)+1;});}
  function show(msg,sub){
   const b=document.getElementById('impoundBanner');if(!b)return;b.hidden=false;b.dataset.stage='police';b.dataset.r35='yes';
   const c=trip.flags.r35Case;
@@ -773,9 +774,10 @@ const r35Enforcement=(()=>{
   r36Hud.police('r38-'+(c?.stage||'pending')+':'+!!c?.severe+':'+!!c?.spawned+':'+(c?.round||1),c?.stage!=='released'&&c?.stage!=='detained');
  }
  function placePolice(q,v,dt=0){
+  if(!r74MotionClear(state,'primary',impoundScene,q,!dt||!impoundScene.active||!impoundCar.root.visible)){impoundScene.v=0;return false;}
   const turn=dt?angleDiff(q.a,impoundScene.a)/dt:0;
   Object.assign(impoundScene,q,{v});
-  impoundCar.root.visible=true;positionCar(impoundCar,q.x,q.s,q.a);r68CarMotion(impoundCar,v,turn,dt);
+  impoundCar.root.visible=true;positionCar(impoundCar,q.x,q.s,q.a);r68CarMotion(impoundCar,v,turn,dt);return true;
  }
  function spawnPatrol(p,g,c,initial=false){
   const list=cars(p);
@@ -793,7 +795,7 @@ const r35Enforcement=(()=>{
    for(const lane of lanes){
     const q=pose(g,m,lane);
     if(Math.hypot(q.x-p.x,q.s-p.s)>=11&&safePose(q)&&trafficClearPose(q,list)){
-     placePolice(q,distance<0?0:min(18,max(5,Math.abs(p.v)*.90)));impoundScene.active=true;impoundScene.phase='r35_tail';
+     if(!placePolice(q,distance<0?0:min(18,max(5,Math.abs(p.v)*.90))))continue;impoundScene.active=true;impoundScene.phase='r35_tail';
      c.policeM=m;c.policeKey=g.key;c.policeDir=g.dir;c.lane=lane;c.spawned=true;c.accidentBypass=lane===1;return true;
     }
    }
@@ -805,7 +807,7 @@ const r35Enforcement=(()=>{
   for(const d of [16,12,20,24,28,9])for(const f of [-1,1])for(const l of [-2.05,2.05,0,-4.1,4.1]){
    const q={x:p.x-f*d*sin(p.a)+l*cos(p.a),s:p.s+f*d*cos(p.a)+l*sin(p.a),a:p.a};
    if(!safePose(q)||!trafficClearPose(q,list)||carContactDepth(q,p)>0)continue;
-   placePolice(q,0);impoundScene.active=true;impoundScene.phase='r35_tail';c.spawned=true;const h=frame(q);if(h){c.policeKey=h.key;c.policeDir=h.dir;c.policeM=h.m;c.lane=closestLane(h,q).lane;}return true;
+   if(!placePolice(q,0))continue;impoundScene.active=true;impoundScene.phase='r35_tail';c.spawned=true;const h=frame(q);if(h){c.policeKey=h.key;c.policeDir=h.dir;c.policeM=h.m;c.lane=closestLane(h,q).lane;}return true;
   }return false;
  }
  function startCase(p,g,repeated,reason,accident=false,req={}){
@@ -857,7 +859,7 @@ const r35Enforcement=(()=>{
   if(g&&g.key===c.policeKey&&g.dir===c.policeDir&&impoundScene.active){
    const gap=(g.m-c.policeM)*g.dir,desired=arcade?min(impoundScene.v,7):min(g.passable?27:15,max(0,abs(p.v)+(gap-9)*.7));
    const v=toward(impoundScene.v,desired,dt*6),m=sat(c.policeM+g.dir*v*dt,g.lo,g.hi),q=pose(g,m,c.lane=toward(c.lane,0,dt*.5));
-   if(safePose(q)&&trafficClearPose(q,list)&&(!support||carContactDepth(q,support)<=0)&&Math.hypot(q.x-p.x,q.s-p.s)>7){c.policeM=m;placePolice(q,v,dt);}
+   if(safePose(q)&&trafficClearPose(q,list)&&(!support||carContactDepth(q,support)<=0)&&Math.hypot(q.x-p.x,q.s-p.s)>7){if(placePolice(q,v,dt))c.policeM=m;else impoundScene.v=0;}
   }else if(impoundScene.active&&!arcade){
    moveTrail(p,c,dt);const h=frame(impoundScene);if(g&&h&&g.key===h.key&&g.dir===h.dir){const ll=closestLane(h,impoundScene);if(ll.d<.7){c.policeKey=h.key;c.policeDir=h.dir;c.policeM=h.m;c.lane=ll.lane;}}
   }
@@ -1007,6 +1009,7 @@ const r35Enforcement=(()=>{
  // player. Physical swept poses maintain a tiny bumper clearance; no
  // collision penetration, warp or remote forced steering is introduced.
  function frontClear(q,p,list,other){
+  q={...q,mesh:r74PoliceSize};
   if(!safePose(q)||list.some(({c:o})=>carContactDepth(q,o)>1e-6)||carContactDepth(q,p)>1e-6||
      other&&carContactDepth(q,other)>-.025)return false;
   if(typeof r45Fixtures==='function'&&r45Fixtures(q,4).some(o=>fixtureContactDepth(q,o)>0))return false;
@@ -1028,8 +1031,8 @@ const r35Enforcement=(()=>{
   const build=(z,sign,other)=>{
    const q=z.q,aligned=cos(angleDiff(q.a,p.a))>=0?p.a:p.a+PI;
    const goal={x:p.x-sign*4.87065*sin(p.a),s:p.s+sign*4.87065*cos(p.a),a:aligned};
-   if(carContactDepth(q,p)>=-.012&&Math.sign(z.f)===sign&&abs(z.l)<2.65)return {id:z.id,path:[],goal:{x:q.x,s:q.s,a:q.a},sign,finished:true};
-   const clear=r=>safePose(r)&&list.every(({c:o})=>carContactDepth(r,o)<=1e-6)&&carContactDepth(r,p)<=1e-6&&(!other||carContactDepth(r,other)<=-.025)&&localFixtures.every(o=>fixtureContactDepth(r,o)<=0);
+   if(carContactDepth(p,q)>=-.012&&Math.sign(z.f)===sign&&abs(z.l)<2.65)return {id:z.id,path:[],goal:{x:q.x,s:q.s,a:q.a},sign,finished:true};
+   const clear=r=>{r={...r,mesh:r74PoliceSize};return safePose(r)&&list.every(({c:o})=>carContactDepth(r,o)<=1e-6)&&carContactDepth(r,p)<=1e-6&&(!other||carContactDepth(r,other)<=-.025)&&localFixtures.every(o=>fixtureContactDepth(r,o)<=0);};
    if(!clear(goal))return null;
    // Try nearby lane-change waypoints, never crossing the player. Each
    // segment is swept before use, and will be swept again as it moves.
@@ -1105,8 +1108,8 @@ const r35Enforcement=(()=>{
   const mid={x:mix(q.x,candidate.x,.5),s:mix(q.s,candidate.s,.5),a:q.a+da*fraction*.5};
   const list=cars(p);
   if(frontClear(candidate,p,list,other)&&frontClear(mid,p,list,other)){
-   if(f.id==='primary')placePolice(candidate,d*fraction/dt,dt);
-   else r68SupportPose(candidate,d*fraction/dt,dt);
+   const moved=f.id==='primary'?placePolice(candidate,d*fraction/dt,dt):r68SupportPose(candidate,d*fraction/dt,dt);
+   if(!moved)return true;
    if(fraction>=.999999){f.path.shift();if(!f.path.length)q.v=0;}
    f.blocked=0;
   }else if((f.blocked=(f.blocked||0)+dt)>1.5){resumeChase(c);return true;}
@@ -1124,7 +1127,7 @@ const r35Enforcement=(()=>{
   const goal=(z,sign)=>({x:p.x-sign*4.87065*sin(p.a),s:p.s+sign*4.87065*cos(p.a),a:aligned(z)});
   // Existing bumper contacts are already real blockages. Preserve that
   // body rather than moving it away just to force a cinematic orientation.
-  const touch=z=>carContactDepth(z.q,p)>=-.012;
+  const touch=z=>carContactDepth(p,z.q)>=-.012;
   const frontGoal=touch(fwd)?{x:fwd.q.x,s:fwd.q.s,a:fwd.q.a}:goal(fwd,1);
   const rearGoal=touch(back)?{x:back.q.x,s:back.q.s,a:back.q.a}:goal(back,-1);
   if(!frontClear(frontGoal,p,list,back.q)||!frontClear(rearGoal,p,list,fwd.q)||carContactDepth(frontGoal,rearGoal)>0)return false;
@@ -1179,7 +1182,7 @@ const r35Enforcement=(()=>{
   if(!f.finished){
    const goals=[f.front,f.rear].map((z,i)=>{const sign=i===0?1:-1,q=unit(z.id);return {x:p.x-sign*4.87065*sin(p.a),s:p.s+sign*4.87065*cos(p.a),a:cos(angleDiff(q.a,p.a))>=0?p.a:p.a+PI};});
    for(const [z,goal] of [[f.front,goals[0]],[f.rear,goals[1]]]){
-    if(z.pinned&&carContactDepth(unit(z.id),p)>=-.012)continue;z.pinned=false;
+    if(z.pinned&&carContactDepth(p,unit(z.id))>=-.012)continue;z.pinned=false;
     if(Math.hypot(goal.x-z.goal.x,goal.s-z.goal.s)>.0004||abs(angleDiff(goal.a,z.goal.a))>.001){z.goal=goal;if(z.finished){z.finished=false;z.phase='close';}}
    }
    advance(f.front,unit(f.rear.id));advance(f.rear,unit(f.front.id));f.phase=f.front.phase;
@@ -1322,7 +1325,7 @@ const r35Enforcement=(()=>{
   const u=support,dist=Math.hypot(u.x-p.x,u.s-p.s);if(dist<=10){u.v=0;return true;}
   if(g.key!==u.key||g.dir!==u.dir)return false;
   const v=min(5.4,max(0,(dist-8.5)*.8)),m=sat(u.m-g.dir*v*dt,g.lo,g.hi),q=pose(g,m,u.lane);q.a+=PI;
-  if(supportClear(q,p,cars(p))){Object.assign(u,q,{m,v});positionCar(supportCar,q.x,q.s,q.a);moveCar(supportCar,v,0,v<.1,0,dt);}else u.v=0;
+  if(supportClear(q,p,cars(p))&&r74MotionClear(p,'support',u,q)){Object.assign(u,q,{m,v});positionCar(supportCar,q.x,q.s,q.a);moveCar(supportCar,v,0,v<.1,0,dt);}else u.v=0;
   return true;
  }
  function r65LocalResponse(p,c,g){
@@ -1331,7 +1334,7 @@ const r35Enforcement=(()=>{
   const list=cars(p);const h=gradeY(-p.x)+garageDepth(-p.x,p.s);
   for(const d of [16,13,19,10])for(const f of [1,-1])for(const l of [0,2.05,-2.05,4.1,-4.1]){
    const q={x:p.x-f*d*sin(p.a)+l*cos(p.a),s:p.s+f*d*cos(p.a)+l*sin(p.a),a:p.a+(f>0?PI:0)};
-   if(abs(gradeY(-q.x)+garageDepth(-q.x,q.s)-h)>1.5||!supportClear(q,p,list)||support&&carContactDepth(q,support)>0)continue;
+   if(abs(gradeY(-q.x)+garageDepth(-q.x,q.s)-h)>1.5||!supportClear(q,p,list)||support&&carContactDepth(q,support)>0||!r74MotionClear(p,'reinforcement',null,q,true))continue;
    if(!supportCar)makeSupport();if(!r62ExtraCar){r62ExtraCar=r68ClonePatrol();scene.add(r62ExtraCar.root);}
    const m=frame(q);r62Extra={...q,active:true,v:0,key:m?.key||'',dir:m?.dir||1,m:m?.m||0,lane:0,role:'r65-stop'};r62ExtraCar.root.visible=true;positionCar(r62ExtraCar,q.x,q.s,q.a);r68CarMotion(r62ExtraCar,0,0,0);return;
   }
@@ -1496,7 +1499,7 @@ const r35Enforcement=(()=>{
      swept=safePose(mid)&&trafficClearPose(mid,list)&&(abs(z.f)>5.8||abs(z.l)>2.05);
     }
    }
-   if(swept&&safePose(q)&&clearPlayer&&clearTraffic){c.policeM=m;placePolice(q,v,dt);}else{impoundScene.v=0;c.lane=priorLane;}
+   if(swept&&safePose(q)&&clearPlayer&&clearTraffic){if(placePolice(q,v,dt))c.policeM=m;else{impoundScene.v=0;c.lane=priorLane;}}else{impoundScene.v=0;c.lane=priorLane;}
    if(c.stage==='block'){
     const z=relative(p,impoundScene,g.a);
     const actualThreshold=c.stopOrder?max(8,min(14,stopGap*.64)):stopGap;

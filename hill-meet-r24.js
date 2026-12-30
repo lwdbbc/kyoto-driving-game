@@ -52,6 +52,7 @@ const hillMeetR24=(()=>{
             car={kind:'truck',mesh:buildKeiTruck(),serial:1,signalSide:0};
             trafficArt.registerHill(car.mesh);
           }
+          const initial=poseAt(start,-dir);if(!r74MotionClear(p,car,{...initial,mesh:car.mesh},initial,true))return;
           used.add(dir+':'+gate);active=true;met=false;lastStopped=false;
           Object.assign(car,{d:start,dir:-dir,v:3.25,pending:false,braking:false,signalSide:0,serial:stats.spawned+1});
           stats.spawned++;
@@ -85,7 +86,7 @@ const hillMeetR24=(()=>{
     // Prevent the moving NPC from driving into a stationary car. Check
     // the proposed position in its own local coordinate frame.
     const loc=carLocalOffset(p.x,p.s,q);
-    if(sameRoad&&abs(loc.fwd)<4.65&&abs(loc.lat)<1.94&&!r72Separation(p,car,q)||r57PriorityUnits().some(u=>carContactDepth(q,u)>-.08)){
+    if(!r74MotionClear(p,car,car,q)||sameRoad&&abs(loc.fwd)<4.65&&abs(loc.lat)<1.94&&!r72Separation(p,car,q)||r57PriorityUnits().some(u=>carContactDepth(q,u)>-.08)){
       v=0;
     }else{
       car.d=nextD;Object.assign(car,q);

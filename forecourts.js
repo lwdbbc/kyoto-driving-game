@@ -206,6 +206,7 @@ function buildForecourt(b) {
       let S = lineS(d) - o - 3.8;
       parked.root.position.set(-d, Y(d, o + 3.8) + 0.041, -S);
       parked.root.rotation.set(incline(d), PI / 2, 0, 'YXZ');
+      r74RegisterParked(parked);
       if (!gas) {
         gate = group(root, x + 0.51, Y(mid, 4.57) + 1.24, s + 4.57);
         box(gate, 0xf3e8d2, 0, 0, 1.39, 0.116, 0.136, 2.86);
@@ -221,6 +222,7 @@ function buildForecourt(b) {
       let c = sedan(root, paint(0x283847));
       c.root.position.set(-10.99, 0.001, -4.73);
       c.root.rotation.y = -PI / 2;
+      r74RegisterParked(c);
     }
   }
   bake(g);
@@ -911,6 +913,17 @@ function stepOfficerAvoidingCars(spot, maxSpd, p, dt) {
   return { mvX, mvS, mvDist, arrived: distToGoal <= 0.24 };
 }
 function updateImpoundScene(p) {
+  if(!impoundScene.active)return;
+  const old={x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,phase:impoundScene.phase,mesh:r74PoliceSize};
+  updateImpoundSceneLegacy(p);
+  if(impoundScene.active&&impoundCar.root.visible&&
+     (Math.hypot(impoundScene.x-old.x,impoundScene.s-old.s)>1e-8||abs(angleDiff(impoundScene.a,old.a))>1e-8)&&
+     !r74MotionClear(p,'primary',old,impoundScene)){
+    Object.assign(impoundScene,{x:old.x,s:old.s,a:old.a,phase:old.phase,v:0});
+    positionCar(impoundCar,old.x,old.s,old.a);moveCar(impoundCar,0,0,true,0,0);
+  }
+}
+function updateImpoundSceneLegacy(p) {
   if (!impoundScene.active) return;
   // Legacy pursuit poses are retired; the physics tick migrates them to
   // R55 before any old animation can move a car or trigger a lock.

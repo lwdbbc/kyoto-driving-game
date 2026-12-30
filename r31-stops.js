@@ -112,7 +112,7 @@ const r31Stops=(()=>{
   for(const c of extraTraffic)if(!c.pending)list.push(c);
   if(!p.passPending)list.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,mesh:sedanDimensions});
   if((p.unit??106)>-31&&p.s<212&&p.x>-80)list.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,mesh:sedanDimensions});
-  list.push(...r57PriorityUnits());
+  list.push(...r74Fleet(p).filter(o=>['primary','support','reinforcement','lead'].includes(o.key)).map(o=>o.c));
   return list;
  }
  function conflict(q,obs,margin=.55){return obs.some(c=>{const dx=c.x-q.x,ds=c.s-q.s;return abs(ds*cos(q.a)-dx*sin(q.a))<4.1+(c.mesh?.halfL??2.47)+margin&&abs(dx*cos(q.a)+ds*sin(q.a))<1.32+(c.mesh?.halfW??.98)+margin;});}
@@ -157,6 +157,7 @@ const r31Stops=(()=>{
    const first=targets[0];if(!first)return;
    const m=max(36,first.m-73),q=routePose(m);if(Math.hypot(q.x-p.x,q.s-p.s)<48)return;obs=obstacles(p,cars);if(conflict(q,obs,2)||!roadFitsBus(q))return;
    if(!bus){const mesh=buildKyotoBus();trafficArt.registerStopBus(mesh);bus={kind:'bus',mesh,serial:0};}
+   if(!r74MotionClear(p,bus,{...q,mesh:bus.mesh},q,true))return;
    Object.assign(bus,q,{m,v:5,phase:'lane',pending:false,dir:1,signalSide:0,doorOpen:0,dwell:0,serviceDone:false,served:new Set(),serial:bus.serial+1,stop:null});
    stats.spawned++;
   }
@@ -184,13 +185,12 @@ const r31Stops=(()=>{
    }
    b.v=toward(b.v,target,dt*(target<b.v?4.5:1.65));
    next=min(loopR26.length,b.m+b.v*dt,stop?.m??Infinity,signalM);
-   if(stop&&stop.m-next<.025&&b.v<.20){
-    b.phase='dwell';b.stop=stop;b.dwell=0;b.v=0;b.doorOpen=0;b.signalSide=0;stats.stops++;stats.stations.push(stop.id);
-   }
+   const arrived=stop&&stop.m-next<.025&&b.v<.20;
    q=routePose(next);
    if(!roadFitsBus(q)){stats.roadViolations++;b.v=0;return;}
-   if(conflict(q,obs)&&!(r72Separation(p,b,q)&&!conflict(q,obs.slice(1)))){b.v=0;return;}
+   if(!r74MotionClear(p,b,b,q)||conflict(q,obs)&&!(r72Separation(p,b,q)&&!conflict(q,obs.slice(1)))){b.v=0;return;}
    Object.assign(b,q,{m:next});
+   if(arrived){b.phase='dwell';b.stop=stop;b.dwell=0;b.v=0;b.doorOpen=0;b.signalSide=0;stats.stops++;stats.stations.push(stop.id);}
    if(b.m>=loopR26.length-.05){b.phase='bridge';b.signalSide=0;}
   }else if(b.phase==='dwell'){
    b.v=0;b.dwell+=dt;b.doorOpen=ease((b.dwell-.35)/.95)*(1-ease((b.dwell-10.3)/1));b.signalSide=0;
@@ -203,7 +203,7 @@ const r31Stops=(()=>{
   }else if(b.phase==='bridge'){
    const plan=bridgeFlowPlan(p,b.s,b.mesh.halfL,b.v,5.7,'r31-bus');
    next=plan.step(dt,4.5,1.65);q={x:2.15,s:-next.axis,a:PI};
-   if(!conflict(q,obs)||r72Separation(p,b,q)&&!conflict(q,obs.slice(1))){Object.assign(b,q);b.v=next.v;}else b.v=0;
+   if(r74MotionClear(p,b,b,q)&&(!conflict(q,obs)||r72Separation(p,b,q)&&!conflict(q,obs.slice(1)))){Object.assign(b,q);b.v=next.v;}else b.v=0;
    if(b.s<-24&&Math.hypot(p.x-b.x,p.s-b.s)>75){b.pending=true;b.mesh.root.visible=false;}
   }
   if(b.phase==='lane'&&b.stop&&b.m>b.stop.m+22){b.signalSide=0;b.stop=null;}

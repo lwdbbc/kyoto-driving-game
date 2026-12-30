@@ -248,6 +248,8 @@ function driveAI(dt) {
   }
   // 前方白车过了鸭川大桥红绿灯后沿开放主路快速驶离并永久消失（不穿北侧断头路障），后续不再出现
   if(r72HoldTraffic(p,ai)){ai.v=0;ai.stopped=true;lead.root.visible=true;return;}
+  const oldAI={x:ai.x,s:ai.s,a:ai.a,mesh:r74CarSize};
+  const oldD=ai.d;
   if (ai.departing || ai.d >= 223) {
     ai.departing = true;
     ai.stopped = false;
@@ -255,7 +257,8 @@ function driveAI(dt) {
     const reviewed=r72MayResume(p,ai),departSpeed=reviewed?(ai.d<233.8?4.5:9.2):16.8;
     ai.v = toward(ai.v, departSpeed, dt * (reviewed?(ai.v>departSpeed?4.5:2.2):5.2));
     ai.d += ai.v * dt;
-    Object.assign(ai, pose(ai.d));
+    const q=pose(ai.d);
+    if(r74MotionClear(p,'lead',oldAI,q))Object.assign(ai,q);else{ai.d=oldD;ai.v=0;ai.stopped=true;}
     const farAway = Math.hypot(ai.x - p.x, ai.s - p.s) > 95;
     if (ai.x < -124 || farAway) {
       ai.gone = true;
@@ -292,7 +295,8 @@ function driveAI(dt) {
   ai.stopped = target < ai.v - 0.08 || target < 0.21;
   ai.v = toward(ai.v, target, dt * (ai.v > target ? max(3, (ai.v * ai.v) / (2 * max(0.16, gap))) : 1.86));
   ai.d += ai.v * dt;
-  Object.assign(ai, pose(ai.d));
+  const q=pose(ai.d);
+  if(r74MotionClear(p,'lead',oldAI,q))Object.assign(ai,q);else{ai.d=oldD;ai.v=0;ai.stopped=true;}
   lead.root.visible = true;
 }
 function followCurve(p, d) {
@@ -357,19 +361,52 @@ function roadFits(p){
 }
 // R54: real bodies, not stale or hidden traffic coordinates. The same
 // collision roster guards normal movement, nearby clearance and recovery.
-function r54CollisionCars(p){
+// R74: one physical fleet, independent of traffic-signal priority and LOD.
+const r74PoliceSize={halfL:2.45,halfW:.96};
+const r74CarSize={halfL:2.45,halfW:.96};
+// Stable identities for recreated legacy lane poses and patrol wrappers.
+function r74Fleet(p,includePlayer=false){
  const rows=[];
- if(ai&&!ai.gone)rows.push(ai);
- if((p.unit??106)>-31&&p.s<212&&p.x>-80)rows.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,r72Key:'patrol',serial:0});
- if(!p.passPending&&passingS(p)>-31)rows.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,r72Key:'opposite',serial:p.passSerial||0});
- if(typeof impoundScene!=='undefined'&&impoundScene.active&&typeof impoundCar!=='undefined'&&impoundCar.root.visible&&impoundScene.phase!=='evaded')
-   rows.push({x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,isPolice:true});
- const supportPolice=r35Enforcement.supportPose();if(supportPolice)rows.push({...supportPolice,isPolice:true});
- const extraPolice=r35Enforcement.r62ExtraPose();if(extraPolice)rows.push({...extraPolice,isPolice:true});
- if(typeof extraTraffic!=='undefined')for(const c of extraTraffic)if(!c.pending&&c.mesh.root.visible)rows.push(c);
- rows.push(...loopR26.trafficCars().filter(c=>!c.pending));
- const meeting=hillMeetR24.current();if(meeting)rows.push(meeting);
+ const add=(key,c)=>{if(c&&Number.isFinite(c.x+c.s+c.a)&&!c.pending&&!c.gone)rows.push({key,c});};
+ if(includePlayer)add('player',p);
+ add('lead',ai);
+ if((p.unit??106)>-31)add('patrol',{x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,r72Key:'patrol',serial:0,mesh:r74PoliceSize,r74Police:true});
+ if(!p.passPending&&passingS(p)>-31)add('opposite',{x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,r72Key:'opposite',serial:p.passSerial||0,mesh:r74CarSize});
+ if(typeof impoundScene!=='undefined'&&impoundScene.active&&impoundCar.root.visible&&impoundScene.phase!=='evaded')
+   add('primary',{x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v,isPolice:true,mesh:r74PoliceSize});
+ const support=r35Enforcement.supportPose();if(support)add('support',{...support,isPolice:true,mesh:r74PoliceSize});
+ const extra=r35Enforcement.r62ExtraPose();if(extra)add('reinforcement',{...extra,isPolice:true,mesh:r74PoliceSize});
+ if(typeof extraTraffic!=='undefined')for(const c of extraTraffic)add(c,c);
+ for(const c of loopR26.trafficCars(true))add(c,c);
+ const meeting=hillMeetR24.current();if(meeting)add(meeting,meeting);
+ for(const c of r74ParkedCars)add(c,c);
  return rows;
+}
+function r74SameDeck(p,c){
+ return !c.r74Parked||Math.abs(c.y-(gradeY(-p.x)+garageDepth(-p.x,p.s)+loopR26.deckOffset(p.x,p.s)))<1.5;
+}
+function r54CollisionCars(p){return r74Fleet(p).map(o=>o.c).filter(c=>r74SameDeck(p,c));}
+// The same oriented SAT shapes protect both directions of every pair.
+// Sweep every candidate, including turns in place. Existing contact may
+// separate, but may not deepen or cross through the other body.
+function r74MotionClear(p,key,from,to,spawn=false){
+ if(!to||!Number.isFinite(to.x+to.s+to.a))return false;
+ const shape=from?.mesh||(key==='player'?null:['primary','support','reinforcement','patrol'].includes(key)?r74PoliceSize:r74CarSize);
+ const a0=spawn?to.a:from.a,dx=spawn?0:to.x-from.x,ds=spawn?0:to.s-from.s,da=spawn?0:angleDiff(to.a,a0);
+ const reach=Math.hypot(dx,ds)+Math.abs(da)*5;
+ const old=spawn?{...to,mesh:shape}:{x:from.x,s:from.s,a:a0,mesh:shape};
+ const near=r74Fleet(p,true).filter(o=>o.key!==key&&o.c!==from&&Math.hypot(o.c.x-old.x,o.c.s-old.s)<reach+12);
+ if(!near.length)return true;
+ const count=Math.max(1,Math.ceil(reach/.18));
+ const depths=near.map(o=>spawn?0:carContactDepth(old,o.c));
+ for(let j=1;j<=count;j++){
+  const t=j/count,q={x:old.x+dx*t,s:old.s+ds*t,a:a0+da*t,mesh:shape};
+  for(let i=0;i<near.length;i++){
+   const d=carContactDepth(q,near[i].c);
+   if(r74SameDeck(q,near[i].c)&&d>1e-6&&(spawn||depths[i]<=0||d>depths[i]+1e-7||j===count&&d>=depths[i]-1e-7))return false;
+  }
+ }
+ return true;
 }
 function r54PoliceLocked(p){
  const flags=trip.flags||{},c=flags.r35Case;
@@ -543,7 +580,7 @@ function recoverCar(p){
 // Positive depth means two oriented bumper rectangles intersect. A negative
 // result is a real separation on at least one of the four SAT axes.
 function carContactDepth(p,c){
- const ah=2.42,aw=.92,bh=c.mesh?.halfL??2.45,bw=c.mesh?.halfW??.96;
+ const ah=p.mesh?.halfL??(p===ai?2.45:2.42),aw=p.mesh?.halfW??(p===ai ? .96 : .92),bh=c.mesh?.halfL??(c===state?2.42:2.45),bw=c.mesh?.halfW??(c===state ? .92 : .96);
  const dx=c.x-p.x,ds=c.s-p.s;
  if(abs(dx)>ah+aw+bh+bw||abs(ds)>ah+aw+bh+bw)return -1;
  const aa=p.a,ba=c.a??0,rot=ba-aa,co=abs(cos(rot)),si=abs(sin(rot));
@@ -772,8 +809,8 @@ function movePlayerStep(p,prev,dt){
   // At high speed, consume the same integrated velocity over small
   // increments. A fast frame cannot jump past a thin curb or car body.
   // Stop this tick at first contact; the next step can scrape/escape.
-  const distance=abs(p.v)*dt,swept=abs(p.v)>12&&distance>.65;
-  const count=swept?Math.ceil(distance/.65):1,part=dt/count;
+  const distance=abs(p.v)*dt;
+  const count=Math.max(1,Math.ceil(distance/.65)),part=dt/count;
   let contact=false;
   for(let j=0;j<count;j++){
     const last=j===0?prev:{x:p.x,s:p.s,a:p.a,v:p.v};

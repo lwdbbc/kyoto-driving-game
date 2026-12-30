@@ -25,7 +25,8 @@ with sync_playwright() as pw:
  const want=Math.atan2(state.x-z.x,z.s-state.s);touchDrive.axis=sat(angleDiff(want,state.a)*4.5,-.98,.98);
  keys.KeyW=!brake&&state.v<cap/3.6;keys.KeyS=brake||state.v>(cap+2)/3.6;touchDrive.gas=keys.KeyW;step(.05);
  const c=trip.flags.r35Case,u=r35Enforcement.supportPose(),ex=r35Enforcement.r62ExtraPose();
- rows.push({t:trip.time,x:state.x,s:state.s,v:state.v,contact:state.contact,fit:roadFits(state),crash:trip.flags.r52Crash?.phase||null,stage:c?.stage||null,gas:state.gas,steer:state.steer,trapped:!!trip.flags.trapped,officer:impoundOfficer.root.visible,reading:!!impoundOfficer.citationPad?.visible,gesture:!!c?.r62ArrestGesture,review:c?.review||0,main:impoundScene.active,dist:Math.hypot(impoundScene.x-state.x,impoundScene.s-state.s),support:!!u,extra:!!ex,primaryPose:{x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v},supportPose:u?{x:u.x,s:u.s,a:u.a,v:u.v,role:u.role}:null,extraPose:ex?{x:ex.x,s:ex.s,a:ex.a,v:ex.v}:null,extraDepth:ex?carContactDepth(state,ex):0,closure:c?r35Enforcement.physicalClosure(state,c,true):false,body:!!r62Incident.body(state),rows:trip.infractions.map(r=>({code:r.code,severity:r.severity,actual:r.actualImpact}))});
+ const fleet=r74Fleet(state,true);let fleetDepth=-1;for(let i=0;i<fleet.length;i++)for(let j=i+1;j<fleet.length;j++)fleetDepth=max(fleetDepth,carContactDepth(fleet[i].c,fleet[j].c));
+ rows.push({fleetDepth,t:trip.time,x:state.x,s:state.s,v:state.v,contact:state.contact,fit:roadFits(state),crash:trip.flags.r52Crash?.phase||null,stage:c?.stage||null,gas:state.gas,steer:state.steer,trapped:!!trip.flags.trapped,officer:impoundOfficer.root.visible,reading:!!impoundOfficer.citationPad?.visible,gesture:!!c?.r62ArrestGesture,review:c?.review||0,main:impoundScene.active,dist:Math.hypot(impoundScene.x-state.x,impoundScene.s-state.s),support:!!u,extra:!!ex,primaryPose:{x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v},supportPose:u?{x:u.x,s:u.s,a:u.a,v:u.v,role:u.role}:null,extraPose:ex?{x:ex.x,s:ex.s,a:ex.a,v:ex.v}:null,extraDepth:ex?carContactDepth(state,ex):0,closure:c?r35Enforcement.physicalClosure(state,c,true):false,body:!!r62Incident.body(state),rows:trip.infractions.map(r=>({code:r.code,severity:r.severity,actual:r.actualImpact}))});
  }keys={};touchDrive.gas=false;touchDrive.axis=0;return rows;};
  window.r62Summary=()=>({crash:trip.flags.r52Crash,case:trip.flags.r35Case,stats:trip.flags.r38Pursuit,ending:trip.ended,rows:trip.infractions,modal:!document.getElementById('impoundModal').hidden,text:document.getElementById('impoundModal').textContent});}"""
  page.evaluate(harness)
@@ -57,6 +58,7 @@ with sync_playwright() as pw:
  out=page.evaluate('r62Summary()')
  (D/'results.json').write_text(json.dumps({'setup':setup,'rows':rows,'out':out,'errors':errors},ensure_ascii=False,indent=2))
  print('RESULT',out['ending'],out['crash'],out['stats'],errors,flush=True)
+ assert max(r['fleetDepth'] for r in rows)<=1e-5, max(r['fleetDepth'] for r in rows)
  assert not errors and out['crash']['phase']=='fled' and out['ending'] and out['modal']
  assert rows[-1]['t']<35, 'stationary chase took too long to conclude'
  # Measure actual mesh/collision-body change, not the recorded v field.

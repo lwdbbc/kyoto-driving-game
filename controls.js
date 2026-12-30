@@ -21,6 +21,7 @@ const extraActions = {
   H: '加油',
   T: '返程引导',
   J: '旅行日志',
+  L: '重看相册',
   F: '视线回正',
 };
 function keyHTML(k, name, id = '') {
@@ -53,6 +54,7 @@ el('quickKeys').innerHTML = Object.entries(extraActions)
   .join('');
 el('allKeys').setAttribute('aria-controls', 'quickKeys');
 el('contextAction').hidden=true;
+el('quickKeys').querySelector('[data-code=L]').hidden=true;
 el('nextAction').setAttribute('aria-label','切换前进倒车挡');
 const heldButtons = new Map();
 function releaseDriveKeys() {
@@ -139,7 +141,7 @@ function keyLabel(k, p) {
     case 'Y':
       return '重新启动离场';
     case 'G':
-      return p.entry && !p.parked ? '取消引导' : p.parked ? '出场' : '停车引导';
+      return r31Autopilot.parkingTarget||p.entry&&!p.parked ? '取消引导' : p.parked ? '出场' : '停车引导';
     case 'T':
       return p.home?'取消返程':'返程引导';
     case 'H':
@@ -203,22 +205,27 @@ function showGuidance(p, nav) {
   // return guidance or the journal. During pursuit these suggestions
   // stay in More instead of distracting from the physical controls.
   let next = el('nextAction'), contextAction=el('contextAction');
-  const parkingAction = parkingHint?.action;
-  const action = parkingAction==='G' && (!key||key==='W') ? 'G' : 'PBIHGTLJ'.includes(key) && key ? key : p.gear === 0 ? 'P' : p.hand ? 'B' : 'R';
-  const waiting =
-    p.hand && p.gear === 0 && p.stopTime > 0 && p.stopTime < 3 && nav.icon === 'done' && !key;
+  const parkingAction = parkingHint?.secondary?'':parkingHint?.action;
+  const navAction = 'PBIHGTLJ'.includes(key)&&key?key:'';
+  const waiting = !!(parkingHint?.kind==='hold'&&p.hand&&p.gear===0&&p.stopTime<3&&!navAction);
+  const action = parkingAction || navAction || (p.gear===0?'P':p.hand?'B':'R');
   next.disabled=false;
   next.dataset.code='R';
   changeText(next.firstElementChild,'R');
   changeText(next.lastElementChild,keyLabel('R',p));
   next.setAttribute('aria-label',p.gear<0?'切换前进挡':'切换倒车挡');
   const pursuing=r35Enforcement.activeChase();
-  contextAction.hidden=pursuing||action==='R'||parkingAction==='Y'||
-    !!(parkingAction&&action===parkingAction)||!!(parkFlow&&parkingHint?.kind==='hold'&&!parkingAction);
+  // Restore the original contextual control rail above the brake: G/P/B/Y
+  // are the actual single actions, while sideStop carries the instruction.
+  // Never offer a premature restart or shift while parking is settling.
+  contextAction.hidden=pursuing||action==='R'||!!(parkingHint?.kind==='hold'&&!waiting&&!parkingAction&&!navAction);
   contextAction.disabled=waiting;
   contextAction.dataset.code=action;
   changeText(contextAction.firstElementChild,waiting?String(Math.ceil(3-p.stopTime)):action);
-  changeText(contextAction.lastElementChild,waiting?'秒停稳':keyLabel(action,p));
+  let actionLabel=waiting?'停稳 '+Math.ceil(3-p.stopTime)+' 秒':keyLabel(action,p);
+  if(action==='G'&&parkingHint?.title.startsWith('点击预选停车'))actionLabel='预选停车';
+  changeText(contextAction.lastElementChild,actionLabel);
+  contextAction.setAttribute('aria-label',actionLabel);
   changeText(bar.children[0].lastElementChild, p.gear === -1 ? '倒车' : '加速');
   for (let b of bar.children) {
     const k = b.dataset.code;
@@ -226,6 +233,8 @@ function showGuidance(p, nav) {
     b.classList.toggle('suggested', key === k || (b===contextAction&&!!parkingAction&&action===parkingAction));
     b.classList.toggle('braking', k === 'S' && key === k);
   }
+  const reviewBay=bayAt(p),reopen=!!(reviewBay&&tourR18.hasReturned(reviewBay)&&tourR17.legal(reviewBay,p,trip));
+  const review=quick.querySelector('[data-code=L]');review.hidden=!reopen;
   if (!quick.hidden) {
     for (let b of quick.children) {
       let k = b.dataset.code;
@@ -237,10 +246,13 @@ function showGuidance(p, nav) {
           (k === 'B' && p.hand) ||
           (k === 'P' && p.gear === 0),
       );
+      // A shown parking action has one owner; More only exposes alternative
+      // manual operations, not another copy of the same promoted control.
+      b.hidden=k==='L'?!reopen:k===parkingAction&&!contextAction.hidden;
       b.disabled =
         (k === 'T' && trip.leg !== 1) ||
-        (k === 'G' && !p.entry && !p.parked && !ready) ||
-        (k === 'L' && p.stopTime < 3);
+        (k === 'G' && !p.entry && !p.parked && !ready&&!r31Autopilot.parkingTarget) ||
+        (k === 'L' && !reopen);
     }
   }
   changeText(el('sound').lastElementChild, muted ? '静音' : '声音');

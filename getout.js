@@ -102,7 +102,7 @@
 
   function parkedSpot() {
     const p = state;
-    if (!p.go || trip.mode === 'demo' || p.finish || trip.ended) return null;
+    if (!p.go || trip.mode === 'demo' || p.finish || trip.ended || trip.flags?.r35Case&&!trip.flags.r35Case.done) return null;
     if (abs(p.v) >= 0.001) return null;
     const b = bayAt(p);
     if (!b) return null;
@@ -135,7 +135,7 @@
     nextParkPoll=now+100;
     const eligible=!getOutOpen&&!paused&&!otherDialogOpen();
     const b=eligible?parkedSpot():null;
-    const show=!!b;
+    const show=!!b&&!tourR18.hasReturned(b);
     if (btn.hidden === !!show) btn.hidden = !show;
     if (show && b) {
       const seen = trip.visited.includes(b.id);
@@ -243,7 +243,7 @@
     panel.hidden=false;dlg.classList.add('r17-panel-open');return true;
   }
   function closePanel(resume=true){
-    panelSeq++;tourR17.resetViewer();el('r17TourPanel').hidden=true;dlg.classList.remove('r17-panel-open');
+    panelSeq++;tourR17.resetViewer();el('r17TourPanel').hidden=true;el('goBack').hidden=false;dlg.classList.remove('r17-panel-open');
     if(resume&&getOutOpen){pausedSlide=panelWasPaused;syncPauseBtn();if(photos.length&&!loadedPhoto)showPhoto(current<0?0:current);else if(!pausedSlide&&photos.length)scheduleNext(slideToken);showChrome(pausedSlide?0:3500);}
   }
   function showGuide(){
@@ -261,7 +261,7 @@
     if(result.missing&&loadedPhoto&&photos[current]){
       const make=document.createElement('button');make.type='button';make.id='r32RepairCard';make.className='r32-repair';make.textContent='用当前照片重制 · 不重复打卡';make.onclick=()=>checkIn(true);host.append(make);
     }
-    if(!result.error){const actions=host.querySelector('.r17-card-actions');const back=document.createElement('button');back.type='button';back.textContent='回到车上';back.className='r18-return';back.onclick=()=>closeGetOut(false);actions?.append(back);}
+    if(!result.error){const actions=host.querySelector('.r17-card-actions');const back=document.createElement('button');back.type='button';back.textContent='回到车上';back.className='r18-return';back.onclick=()=>closeGetOut(false);if(actions){actions.append(back);el('goBack').hidden=true;}}
   }
   function showPhoto(i) {
     if (!photos.length||!el('r17TourPanel').hidden) return;
@@ -324,6 +324,12 @@
   }
 
   async function openGetOut(forcedSpot = null) {
+    // An explicit album close performs one same-page history pop. Do not
+    // reopen while that asynchronous Safari pop is still in flight.
+    if(window.kyotoAlbumBackPending)await new Promise(resolve=>{
+      const done=()=>{clearTimeout(timer);removeEventListener('popstate',done);resolve();};
+      const timer=setTimeout(done,1700);addEventListener('popstate',done,{once:true});
+    });
     const b = forcedSpot?.id==='gas'&&state.go&&!trip.ended&&inBay(state,forcedSpot)&&Math.abs(state.v)<.001&&state.gear===0 ? forcedSpot : parkedSpot();
     if (!b || getOutOpen || showingTour || (forcedSpot&&forcedSpot.id!==b.id)) return;
     if (typeof kyotoSyncViewport === 'function') kyotoSyncViewport();
@@ -399,13 +405,20 @@
     if (!fromPopState && pushedHistory) {
       pushedHistory = false;
       try {
-        if (history.state?.kyotoAlbum) history.back();
-      } catch {}
+        if(history.state?.kyotoAlbum){
+          // The game-wide back guard must not mistake the deliberate
+          // 回到车上 button for an attempt to leave the game.
+          const token=performance.now()+1;window.kyotoAlbumBackPending=token;
+          setTimeout(()=>{if(window.kyotoAlbumBackPending===token)window.kyotoAlbumBackPending=0;},1600);
+          history.back();
+        }
+      } catch {window.kyotoAlbumBackPending=0;}
     } else {
       pushedHistory = false;
     }
   }
   window.addEventListener('popstate', () => {
+    if(window.kyotoAlbumBackPending){window.kyotoAlbumBackPending=0;return;}
     if (getOutOpen) closeGetOut(true);
   });
 
@@ -516,7 +529,7 @@
         e.stopImmediatePropagation();
         return;
       }
-      if (e.code === 'KeyO' && !e.repeat && !btn.hidden) {
+      if (e.code === 'KeyO' && !e.repeat && parkedSpot()&&!paused&&!otherDialogOpen()) {
         e.preventDefault();
         openGetOut();
       }

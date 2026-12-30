@@ -399,6 +399,11 @@ function r61ShowCommittedEnding(c){
 }
 function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = '', customDesc = '', isWanted = false, movingCase = null) {
   const f = trip.flags;
+  // A confirmed pursuit may only commit the captured ending from the
+  // live boxed review and the present officer. Do not let a legacy or
+  // stale save bypass the same geometric gate used by the controller.
+  if(!f.impounded&&!trip.ended&&r35Enforcement.activeFlight()&&
+     !r35Enforcement.r77CaptureReady(p,movingCase))return;
   // Only one financial disposition per trip, even if the handler is retried.
   if(f.impounded||trip.ended){if(f.r61Settlement&&!trip.ended)trip.ended=f.r61Settlement.customTitle||'行程中止';if(f.r61Settlement&&document.getElementById('impoundModal')?.hidden)r61ShowCommittedEnding(f.r61Settlement);return;}
   f.impounded = true;

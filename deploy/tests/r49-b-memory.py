@@ -34,7 +34,7 @@ with sync_playwright() as pw:
   assert parking['ok'] and not parking['contact'] and not parking['errors'],parking
   q.keyboard.press('KeyP');q.keyboard.press('KeyB');q.evaluate('advance(3.1);render()')
   assert q.evaluate("!document.getElementById('getOut').hidden&&document.getElementById('sideStop').innerText.includes('重新启动离场')")
-  q.locator('#sideStop[data-code=Y]').click()
+  q.locator('#contextAction[data-code=Y]').click()
   d=drive('new-back');assert d['tour']['last']['full'] and d['tour']['circuits']==1,d
   assert not errs,(version,errs)
   zone=[x for x in rows if math.hypot(x['x']+700,x['s']-270)<200]

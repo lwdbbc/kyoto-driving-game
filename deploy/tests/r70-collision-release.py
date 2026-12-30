@@ -121,7 +121,20 @@ with sync_playwright() as pw:
   q=status()
   if q['ended']:break
  print('VEHICLE DEPARTURE',q['stage'],q['ended'],q['modal'],flush=True)
- assert q['ended'] and q['modal'] and q['stage']=='detained' and q['case']['r65Outcome']=='pursued'
+ # R77: this fixture merely applies brakes after departure; it does not
+ # guarantee a physical police enclosure. A stationary open-lane player
+ # must not automatically be captured. If the actual patrols do enclose
+ # the car, a completed boxed review is still a valid pursued result.
+ if q['ended']:
+  assert q['modal'] and q['stage']=='detained' and q['case']['r65Outcome']=='pursued' and q['case']['r65ReviewKind']=='boxed' and q['case']['r59Proof']['contacts'],q
+ else:
+  assert not q['modal'] and not (q['stage']=='review' and q['case']['r65ReviewKind']!='boxed'),q
+  # Resume pedal input on the existing route. No control freeze or
+  # scripted forced relocation at an open end of the pursuit.
+  continued=p.evaluate("""()=>{const at={x:state.x,s:state.s};r52Drive(40,false,0);return {distance:Math.hypot(state.x-at.x,state.s-at.s),v:state.v,ended:trip.ended}}""")
+  print('VEHICLE DEPARTURE still drives',continued,flush=True)
+  assert continued['distance']>.3 and not continued['ended'],continued
+  q['continued']=continued
  results['vehicle-departure']=q
  (D/'results.json').write_text(json.dumps(results,ensure_ascii=False,indent=2))
  assert not errs,errs

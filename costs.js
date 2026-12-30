@@ -102,7 +102,7 @@ function fuelStep(p, dt, last) {
     p.engine = false;
     p.v = p.gas = 0;
     flash('燃油耗尽 · H 道路救援', 5);
-    if (!inBay(p, spotBy('gas')) && trip.amount < PRICES.rescue) result('燃油耗尽，救援资金不足');
+    if (!inBay(p, spotBy('gas')) && trip.amount < PRICES.rescue && !r35Enforcement.activeFlight()) result('燃油耗尽，救援资金不足');
   }
 }
 function refuel(p, want, unit = 'litres') {
@@ -123,7 +123,10 @@ function refuel(p, want, unit = 'litres') {
 function roadsideRescue() {
   if (trip.fuel > 0 || trip.ended) return false;
   if (!unlimited() && trip.amount < PRICES.rescue) {
-    result('燃油耗尽，救援资金不足');
+    // Running out of fuel still stops the engine, but does not turn a
+    // fictional pursuit into a premature generic game ending.
+    if(r35Enforcement.activeFlight())flash('燃油耗尽 · 救援资金不足');
+    else result('燃油耗尽，救援资金不足');
     return false;
   }
   trip.fuel = min(PRICES.tank, PRICES.rescueLitres);

@@ -4,7 +4,8 @@
 const tourR18=(()=>{
   let returned=null;
   const noteReturn=b=>{if(b)returned={trip,id:b.id,epoch:trip.active?.n};};
-  const firstOpen=b=>!tourR17.has(b.id)&&!trip.visited.includes(b.id)&&!(returned?.trip===trip&&returned.id===b.id&&returned.epoch===trip.active?.n);
+  const hasReturned=b=>!!(b&&returned?.trip===trip&&returned.id===b.id&&returned.epoch===trip.active?.n);
+  const firstOpen=b=>!tourR17.has(b.id)&&!trip.visited.includes(b.id)&&!hasReturned(b);
   const rate=b=>unlimited()?'免费':b.id==='gas'?'¥'+PRICES.litre+'/L':'¥'+b.rate+'/次';
   const name=b=>b.id==='gion'?'八坂神社 · 祇园':b.name;
   const status=(kind,title,detail,action='',b=null)=>({kind,title,detail,action,b});
@@ -24,7 +25,10 @@ const tourR18=(()=>{
     if(nav.icon==='stop'&&!(p.entry&&!p.leaving)&&!(ready&&spot&&hillMeetR24.cue(p)))return null;
     const bay=bayAt(p),local=spotBy(p.entry)||bay||inLot(p);
     if(p.leaving)return null;
-    if(bay&&r31Autopilot.canDepart(p))return status('settled','重新启动离场 · '+name(bay), '赏景自愿 · 点击后按引导驶回主路','Y',bay);
+    if(bay&&r31Autopilot.canDepart(p)){
+      return status('settled','停车已结算 · '+name(bay),
+        hasReturned(bay)?'已回到车上 · 右侧重新启动离场':'赏景自愿 · 右侧重新启动离场','Y',bay);
+    }
     if(local&&local.id!=='gas'){
       const b=local;
       if(b.id==='peak'&&!p.reverseOK)return null; // original reverse parking instructions have priority
@@ -66,13 +70,22 @@ const tourR18=(()=>{
   function render(p,nav,spot,ready){
     const box=el('sideStop'),h=hint(p,nav,spot,ready);
     box.hidden=!h;
-    if(!h){box.disabled=true;box.dataset.code='G';return null;}
-    box.dataset.stage=h.kind;box.dataset.code=h.action||'G';box.disabled=!h.action;
-    changeText(box.firstElementChild,h.action|| (h.kind==='missed'?'→':h.kind==='hold'?'◷':'P'));
+    if(!h){box.disabled=true;box.removeAttribute('data-code');box.removeAttribute('role');return null;}
+    // The ordinary parking action lives above the brake, exactly once.
+    // Fuel is the separate service workflow: I/H/B/P stay available there,
+    // while skipping refuel is an optional, genuinely different Y action.
+    const secondary=h.b?.id==='gas'&&h.action==='Y'&&['I','H','B','P'].includes(nav.key);
+    h.secondary=secondary;
+    box.dataset.stage=h.kind;box.disabled=!secondary;
+    if(secondary){box.dataset.code=h.action;box.removeAttribute('role');}
+    else{box.removeAttribute('data-code');box.setAttribute('role','status');}
+    changeText(box.firstElementChild,secondary?h.action:(h.kind==='missed'?'→':h.kind==='hold'?'◷':'P'));
     const span=box.lastElementChild;
     if(span.children.length!==2)span.innerHTML='<b></b><small></small>';
-    changeText(span.firstElementChild,h.title);changeText(span.lastElementChild,h.detail);
-    box.title=h.title+'；'+h.detail;
+    const title=secondary?'重新启动离场 · '+name(h.b):h.title.replace(/^点击/, '');
+    const detail=secondary?'可跳过加油 · 引导驶回主路':h.action==='G'?h.detail.replace(/点击|点按/g,'用右侧按钮'):h.detail.replace(/点此/g,'用右侧按钮');
+    changeText(span.firstElementChild,title);changeText(span.lastElementChild,detail);
+    box.title=title+'；'+detail;
     if(h.action==='G'&&typeof preloadSpotPhotos==='function')preloadSpotPhotos(h.b.id);
     return h;
   }
@@ -88,5 +101,5 @@ const tourR18=(()=>{
       (next?metres(Math.max(0,next.m-f.m))+' · '+rate(next.b):'沿原路线行驶')+'</span></div>'+
       (r.all?'<small>已打卡 '+r.done+'/'+r.all+' · 前方未打卡停车费估算 '+(unlimited()?'免费':'¥'+fees.toLocaleString())+'（不含返访、油费或交通扣款）</small>':'<small>自由观光 · 可按实际停车提示选择景点</small>');
   }
-  return {hint,render,overview,noteReturn,firstOpen};
+  return {hint,render,overview,noteReturn,hasReturned,firstOpen};
 })();

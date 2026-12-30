@@ -34,7 +34,7 @@ with sync_playwright() as pw:
   info=p.evaluate("""()=>({legal:tourR17.legal(spotBy('peak')),getOut:[...document.querySelectorAll('button')].filter(x=>x.getClientRects().length&&x.innerText.trim().startsWith('下车')).map(x=>x.id),depart:document.querySelector('#sideStop').innerText,photo:showingTour,visited:trip.visited.length})""")
   print('PARK_UI',info,flush=True);assert info['legal'] and info['getOut']==['getOut'] and '重新启动离场' in info['depart'] and not info['photo'],info
   p.screenshot(path=str(out/f'{route}-park-choice.png'),timeout=120000)
-  p.locator('#sideStop[data-code=Y]').click();print('DEPART_UI',p.evaluate("({enabled:r31Autopilot.enabled,home:state.home,engine:state.engine,hand:state.hand,gear:state.gear,photo:showingTour,status:r31Autopilot.status,notice:document.getElementById('notice').textContent})"),flush=True);assert p.evaluate('r31Autopilot.enabled&&state.home&&state.engine&&!state.hand&&state.gear===1&&!showingTour')
+  p.locator('#contextAction[data-code=Y]').click();print('DEPART_UI',p.evaluate("({enabled:r31Autopilot.enabled,home:state.home,engine:state.engine,hand:state.hand,gear:state.gear,photo:showingTour,status:r31Autopilot.status,notice:document.getElementById('notice').textContent})"),flush=True);assert p.evaluate('r31Autopilot.enabled&&state.home&&state.engine&&!state.hand&&state.gear===1&&!showingTour')
   p.evaluate('render()');p.screenshot(path=str(out/f'{route}-departure.png'),timeout=120000)
   r=drive(route+'-back');print(route,'final',r,flush=True);assert not r['enabled'] and r['tour']['last']['full'] and r['tour']['circuits']==1 and abs(r['v'])<.08 and not r['infractions'] and not r['errors'],r
  print('errors',errs,flush=True);assert not errs;b.close()

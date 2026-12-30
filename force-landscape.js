@@ -219,6 +219,9 @@
     document.addEventListener(ev, armBackGuard, { capture: true, passive: true, once: true }),
   );
   window.addEventListener('popstate', () => {
+    // 相册的主动「回到车上」只撤回相册自己的历史记录；不重压游戏守卫，
+    // 也不误报边缘误触。真正的系统返回仍按原逻辑。
+    if(window.kyotoAlbumBackPending)return;
     // 若正在浏览相册，由 getout.js 负责关闭相册，不重复拦截
     const album = document.getElementById('getOutAlbum');
     if (album && !album.hidden) return;

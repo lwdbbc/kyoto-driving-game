@@ -22,23 +22,23 @@ with sync_playwright() as pw:
  print('PRESELECT',prep,flush=True);assert prep['enabled'] and not prep['can'] and '预选停车' in prep['hint'] and '青枫庭院' in prep['hint'],prep
  # A single actual touch action toggles reservation off then on; it does
  # not stop or reposition the car before reaching its legitimate curve.
- q.locator('#sideStop[data-code=G]').click();q.evaluate('render()');assert q.evaluate("r31Autopilot.parkingTarget==='garden'&&!state.entry")
- q.locator('#sideStop[data-code=G]').click();q.evaluate('render()');assert q.evaluate("!r31Autopilot.parkingTarget&&!state.entry")
- q.locator('#sideStop[data-code=G]').click();q.evaluate('render()');assert q.evaluate("r31Autopilot.parkingTarget==='garden'&&!state.entry")
+ q.locator('#contextAction[data-code=G]').tap();q.evaluate('render()');assert q.evaluate("r31Autopilot.parkingTarget==='garden'&&!state.entry")
+ q.locator('#contextAction[data-code=G]').tap();q.evaluate('render()');assert q.evaluate("!r31Autopilot.parkingTarget&&!state.entry")
+ q.locator('#contextAction[data-code=G]').tap();q.evaluate('render()');assert q.evaluate("r31Autopilot.parkingTarget==='garden'&&!state.entry")
  screenshot('01-garden-selected')
  parked=q.evaluate("""()=>{let contacts=0,off=0,entryAt=null;const b=spotBy('garden');for(let i=0;i<3000;i++){step(.04);contacts+=+state.contact;off+=+!roadFits(state);if(state.entry==='garden'&&entryAt===null)entryAt=-state.x;if(tourR17.legal(b))break;}render();return {entryAt,x:state.x,s:state.s,v:state.v,gear:state.gear,hand:state.hand,stop:state.stopTime,contacts,off,legal:tourR17.legal(b),infractions:trip.infractions,ledger:trip.ledger,enabled:r31Autopilot.enabled}}""")
  print('PARKED',parked,flush=True);assert parked['entryAt'] is not None and parked['legal'] and not parked['contacts'] and not parked['off'] and not parked['infractions'] and len(parked['ledger'])==1,parked
  q.wait_for_function("!document.getElementById('getOut').hidden",timeout=15000)
- parkedUI=buttons();print('PARKED_UI',parkedUI,flush=True);assert parkedUI['getOut']==['getOut'] and parkedUI['departure']==['sideStop'] and not parkedUI['settings'] and not parkedUI['context'] and parkedUI['reverse'],parkedUI
+ parkedUI=buttons();print('PARKED_UI',parkedUI,flush=True);assert parkedUI['getOut']==['getOut'] and parkedUI['departure']==['contextAction'] and not parkedUI['settings'] and parkedUI['context'] and parkedUI['reverse'],parkedUI
  screenshot('02-garden-parked')
- q.locator('#getOut').click()
+ q.locator('#getOut').tap()
  q.wait_for_function("showingTour && document.getElementById('goImage').naturalWidth>0",timeout=25000)
  assert q.evaluate("document.querySelectorAll('#getOut').length===1&&document.querySelectorAll('#goBack').length===1")
  screenshot('03-garden-album')
- q.locator('#goBack').click();q.wait_for_function("!showingTour&&!document.getElementById('getOut').hidden",timeout=15000)
- q.evaluate('render()')
- returnedUI=buttons();print('RETURNED_UI',returnedUI,flush=True);assert returnedUI['getOut']==['getOut'] and returnedUI['departure']==['sideStop'] and not returnedUI['settings'] and not returnedUI['context']
- q.locator('#sideStop[data-code=Y]').click()
+ q.locator('#goBack').tap();q.wait_for_function("!showingTour&&document.getElementById('getOut').hidden&&!history.state?.kyotoAlbum&&!window.kyotoAlbumBackPending",timeout=15000)
+ q.evaluate('render()');assert q.evaluate("!el('notice').textContent.includes('已拦截边缘误触返回')")
+ returnedUI=buttons();print('RETURNED_UI',returnedUI,flush=True);assert not returnedUI['getOut'] and returnedUI['departure']==['contextAction'] and not returnedUI['settings'] and returnedUI['context']
+ q.locator('#contextAction[data-code=Y]').tap()
  q.evaluate('render()')
  departUI=buttons();print('STARTED_UI',departUI,flush=True);assert not departUI['getOut'] and not departUI['departure'] and not departUI['settings'] and not departUI['context'] and departUI['reverse']
  screenshot('04-garden-restart')

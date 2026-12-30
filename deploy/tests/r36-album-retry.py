@@ -32,7 +32,10 @@ with sync_playwright() as pw:
  assert q.evaluate("tourR17.legal(spotBy('ninen'))")
  opens=[]
  for turn in range(3):
-  q.wait_for_function("!document.getElementById('getOut').hidden",timeout=20000)
+  # R77's once-per-visit orange button no longer pops up after return.
+  # O remains an intentional album reopen, including retry after a failure.
+  if turn==0 or base:q.wait_for_function("!document.getElementById('getOut').hidden",timeout=20000)
+  else:q.wait_for_function("document.getElementById('getOut').hidden",timeout=20000)
   q.keyboard.press('o')
   q.wait_for_function("!document.getElementById('goCheckin').disabled && document.getElementById('goImage').naturalWidth>0",timeout=20000)
   opens.append({'requestCount':hits['config'],'imageWidth':q.evaluate("document.getElementById('goImage').naturalWidth")})

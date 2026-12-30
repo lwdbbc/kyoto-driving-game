@@ -127,7 +127,7 @@ const r31Autopilot=(()=>{
    if(!p.home){p.gear=0;p.hand=true;flash('请先对齐返程车道');return false;}
    if(resumeAuto){parkingResume=null;enabled=true;returningMode=true;phase='running';show('准备自动返程');flash('自动返程已启动',2);}
    else flash('已启动 · 按住油门沿返程引导离场');
-   el('getOut').hidden=true;el('sideStop').hidden=true;
+   el('getOut').hidden=true;el('sideStop').hidden=true;if(el('contextAction').dataset.code==='Y')el('contextAction').hidden=true;
    return true;
   }
   chooseStop(p);
@@ -136,7 +136,7 @@ const r31Autopilot=(()=>{
    route=resume.route;returningMode=false;enabled=true;phase='parkingOut';stalled=0;
    show('重新启动 · 正在礼让出场');flash('自动离场 · 礼让来车',2);
   }else flash('已启动 · 按住油门沿出场引导驶回主路');
-  el('getOut').hidden=true;el('sideStop').hidden=true;
+  el('getOut').hidden=true;el('sideStop').hidden=true;if(el('contextAction').dataset.code==='Y')el('contextAction').hidden=true;
   return true;
  }
  function beforeStep(p){

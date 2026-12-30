@@ -21,7 +21,7 @@ with sync_playwright() as pw:
   ui=q.evaluate("""()=>({buttons:[...document.querySelectorAll('button')].filter(x=>x.getClientRects().length&&x.innerText.trim().startsWith('下车')).map(x=>x.id),departure:document.querySelector('#sideStop').innerText,photo:showingTour,visited:trip.visited.length,ready:r31Autopilot.canDepart(state)})""")
   print('ui',ui,flush=True);assert ui['buttons']==['getOut'] and ui['ready'] and not ui['photo'] and '重新启动离场' in ui['departure'],ui
   if id=='mall' and di==1:q.screenshot(path=str(D/'mall-auto-park-optional.jpg'),type='jpeg',quality=90,timeout=120000)
-  q.locator('#sideStop[data-code=Y]').click();assert q.evaluate('state.gear===1&&!state.hand&&state.engine&&!showingTour')
+  q.locator('#contextAction[data-code=Y]').click();assert q.evaluate('state.gear===1&&!state.hand&&state.engine&&!showingTour')
   if not full:q.keyboard.down('KeyW')
   end=q.evaluate("""()=>{let contacts=0,off=0;for(let i=0;i<4200&&state.entry;i++){step(.04);contacts+=+state.contact;off+=+!roadFits(state);}render();return {entry:state.entry,v:state.v,x:state.x,s:state.s,contacts,off,enabled:r31Autopilot.enabled,visited:trip.visited.length,photo:showingTour,infractions:trip.infractions}}""")
   if not full:q.keyboard.up('KeyW')

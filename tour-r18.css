@@ -19,3 +19,6 @@
 #sideStop span b,#sideStop span small{letter-spacing:0!important}
 #sideStop span b{font-size:14px}
 #sideStop span small{font-size:12px;line-height:1.35}
+
+/* R77: left panel is information; the original touch action is above the brake. */
+#sideStop[role=status]{background:#153f38ed;color:#edf9eb;border-color:#9ad9b575;cursor:default;pointer-events:none}

@@ -89,10 +89,10 @@ const bambooMat = (function () {
   // 正宗京都岚山/东山孟宗竹纹理（青翠竖纤维 + 淡金竹节环 + 轻微漆面光泽）
   const cv = canvas(64, 256, (a, w, h) => {
     const gr = a.createLinearGradient(0, 0, w, 0);
-    gr.addColorStop(0, '#5a7335');
-    gr.addColorStop(0.35, '#86a24c');
-    gr.addColorStop(0.7, '#6f8b3e');
-    gr.addColorStop(1, '#4e662e');
+    gr.addColorStop(0, '#49673b');
+    gr.addColorStop(0.35, '#9bbd5d');
+    gr.addColorStop(0.7, '#739d54');
+    gr.addColorStop(1, '#3f633d');
     a.fillStyle = gr;
     a.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 3) {
@@ -423,15 +423,20 @@ function roadside(g, d0, d1, sign, style) {
           y = gradeY(D),
           top = rand(6.2, 12),
           tilt = rand(-1, 1);
-        rod(g, bambooMat, [x, y, z], [x + tilt, y + top, z + sign * 0.5], 0.075, 0.047, 6);
+        rod(g, bambooMat, [x, y, z], [x + tilt, y + top, z + sign * 0.5], 0.095, 0.060, 6);
+        // A second row of slender canes behind the first, fully outside
+        // the established stone retaining wall; silhouettes are real
+        // geometry and keep the bamboo section recognisable at speed.
+        const backZ=z-sign*.72,backH=top*.84;
+        rod(g,bambooMat,[x+.33,y,backZ],[x+.33+tilt*.51,y+backH,backZ+sign*.25],.068,.044,5);
         for (let t of [0.12, 0.21, 0.31, 0.44])
           rod(
             g,
             0x65743d,
             [x + tilt * t, y + t * top, z + t * sign * 0.5],
             [x + tilt * t, y + t * top + 0.061, z + t * sign * 0.5],
-            0.086,
-            0.086,
+            0.106,
+            0.106,
             6,
           );
         plane(g, leaves[i % 3], x + tilt, y + top * 0.859, z, 4.28, 5.24, rand(-2, 2), -0.41);
@@ -673,10 +678,10 @@ for (let j = 0; j < 4; j++) {
   forest.map.repeat.x = 3;
   hillVistaMats.push(forest);
   const crest = (x, j) =>
-    13 -
-    j * 4.8 +
-    7 * sin(x * 0.046 + 1.86 * j) +
-    3.9 * sin(0.087 * x + 1.63 * j) +
+    19 -
+    j * 5.7 +
+    8.4 * sin(x * 0.046 + 1.86 * j) +
+    4.6 * sin(0.087 * x + 1.63 * j) +
     2.2 * cos(0.171 * x + j * 0.57) +
     0.64 * sin(0.41 * x - j * 0.17) +
     0.48 * cos(0.93 * x);
@@ -731,7 +736,12 @@ for (let i = 0; i < 106; i++) {
     z = rand(-106, -38),
     h = rand(4.4, 12.7);
   box(vista, pick([0xb8ad94, 0xcdc6b3, 0x978778]), x, -12.3 - h * 0.5, z, 7.5, h, 5.6);
-  box(vista, 0x535453, x, -12.3, z, 8, 0.45, 6.3);
+  const rh=1.25+(i%4)*.21;
+  for(const side of [-1,1])grid(vista,tileMat,1,1,(u,v)=>[x+(u-.5)*8,-12.04+rh*v,z+side*3.15*(1-v)]);
+  box(vista,0x535453,x,-12.04+rh,z,8,.10,.14);
+  // Small long clerestory strip on the townhouses; atmospheric fog
+  // still softens silhouettes at their actual far distances.
+  if(i%3===0)box(vista,0x99866c,x,-13.0,z+2.83,5.5,.42,.045);
 }
 for (let j = 0; j < 33; j++)
   tree(vista, rand(-74, 74), rand(-54, -22), rand(7, 14), rand(-17, -11.8), true);
@@ -838,7 +848,13 @@ for (let [d, msg] of [
 bake(hillSigns);
 function hillView(p) {
   const d = -p.x;
-  for (let { g, d: q, range: r } of hillParts) g.visible = abs(d - q) < r && abs(p.s-centerS(d))<105;
+  for (let { g, d: q, range: r } of hillParts){
+    // Summit and modular assets retain their original scene rules. The
+    // already-combined roadside scenery fades before its outer cutoff.
+    const main=abs(p.s-centerS(d))<105&&!(loopR26.branch(p)&&abs(p.s-centerS(d))>18);
+    if(g!==vista&&g!==terrace&&typeof r79OldFade==='function')r79OldFade(g,main,abs(d-q),r);
+    else g.visible=main&&abs(d-q)<r;
+  }
   // Summit backdrop belongs to the summit, not the new northward arm.
   vista.visible=d>850&&abs(p.s-centerS(d))<75&&!loopR26.branch(p);
   if(loopR26.branch(p)&&abs(p.s-centerS(d))>18){for(const item of hillParts)item.g.visible=false;}

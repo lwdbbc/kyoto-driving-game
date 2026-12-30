@@ -170,14 +170,19 @@ const r37BJunction=(()=>{
  function floorRect(g,x,s,a,w,d,mat,h){
   grid(g,mat,2,3,(u,v)=>{const q=world(x,s,a,(u-.5)*w,(v-.5)*d);return [q.x,gradeY(-q.x)+h,-q.s];});
  }
- function plaza(g,x0,x1,s0,s1){
+ function* plaza(g,x0,x1,s0,s1){
   let accepted=0;const pos=[],uv=[],idx=[];
   // Ground-only, sloped 0.8m tiles: clear the actual curb outline and
   // leave historic pagoda, storefronts, road and bus bay untouched.
-  for(let x=x0;x<x1-.01;x+=.8)for(let s=s0;s<s1-.01;s+=.8){
+  let row=0;
+  for(let x=x0;x<x1-.01;x+=.8){for(let s=s0;s<s1-.01;s+=.8){
    const w=min(.8,x1-x),d=min(.8,s1-s),X=x+w/2,S=s+d/2,b={x0:x-.04,x1:x+w+.04,s0:s-.04,s1:s+d+.04};
    if(!outsideShop(b)||!rectClear(X,S,0,w+.08,d+.08))continue;
    const i=pos.length/3;for(const [u,v] of [[0,0],[1,0],[0,1],[1,1]]){const xx=x+u*w,ss=s+v*d;pos.push(xx,gradeY(-xx)+.125,-ss);uv.push(u,v);}idx.push(i,i+1,i+3,i,i+3,i+2);accepted++;
+  }
+   // The rectangle surveys are CPU-intensive. Yield every two tile
+   // rows without exposing the incomplete plaza or changing geometry.
+   if(++row%2===0)yield;
   }
   if(accepted){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();mesh(g,geo,padMat);}
   stats.plazas.push({x0,x1,s0,s1,tiles:accepted});
@@ -237,11 +242,11 @@ const r37BJunction=(()=>{
   nightR19.register(x,gradeY(-x)+.213,-s,4.0,4.4,0,0);
   stats.pedestrianHeads.push({dir:a.dir,side,x:p.x,s:p.s,a:heading,phase:2});
  }
- function cornerFurniture(g){
+ function* cornerFurniture(g){
   const corners=[[-713.5,286.7],[-686.7,286.4],[-713.5,255.6],[-686.7,257.9]];
   const colors=[[0x718c61,0x8da26a,0xc8aeb8],[0x56764d,0x7a975d,0xd3bd8c],[0x45644e,0x829c62,0xd0c29b],[0x647f56,0x92a06f,0xcd956d]];
   for(let i=0;i<corners.length;i++){
-   let q=null;const [cx,cs]=corners[i],a=i<2?0:PI;
+   yield;let q=null;const [cx,cs]=corners[i],a=i<2?0:PI;
    fit:for(let dx of [0,-1.4,1.4,-2.8,2.8])for(let ds of [0,1.3,-1.3,2.6,-2.6]){
     const x=cx+dx,s=cs+ds,b=bounds(x,s,a,2.55,2.55);
     if(fitWaiting(x,s,a,2.55,2.55)&&!stats.cornerFurniture.some(o=>overlaps(o,b))){q={x,s,a,...b};break fit;}
@@ -268,7 +273,7 @@ const r37BJunction=(()=>{
  // Four distinct Kyoto-style public spaces outside the sight triangle.
  // The actual road survey, shop footprint, traffic furniture and crossing
  // waiting pads decide whether a feature fits. Nothing can move a road.
- function r52Corners(g){
+ function* r52Corners(g){
   const layouts=[
    {kind:'tourist information',x:-720,s:287.8,a:0,w:4.4,d:3.3},
    {kind:'maple rest garden',x:-680,s:285.9,a:0,w:4.5,d:4.0},
@@ -276,7 +281,7 @@ const r37BJunction=(()=>{
    {kind:'stone flower garden',x:-680.9,s:256.9,a:PI,w:4.6,d:3.8}
   ];
   for(let i=0;i<layouts.length;i++){
-   const b=layouts[i];let q=null;
+   yield;const b=layouts[i];let q=null;
    fit:for(const dx of [0,-1.5,1.5,-3,3])for(const ds of [0,-1.2,1.2,-2.4,2.4]){
     const x=b.x+dx,s=b.s+ds,o=bounds(x,s,b.a,b.w,b.d);
     if(Math.hypot(x+700,s-270)<17||!fitWaiting(x,s,b.a,b.w,b.d)||stats.cornerFurniture.some(j=>overlaps(o,j))||stats.r52Corners.some(j=>overlaps(o,j)))continue;
@@ -328,13 +333,13 @@ const r37BJunction=(()=>{
    nightR19.register(q.x,gradeY(-q.x)+.36,-q.s,5,4,0,0);
   }
  }
- function buildCrossings(parent,approaches){
+ function* crossingJobs(parent,approaches){
   if(crossingRoot)return;
   crossingMats();crossingRoot=group(parent);crossingRoot.name='R38 B accessible crossing public realm';
   const solid=group(crossingRoot),signals=group(crossingRoot);
-  for(const b of [[-725,-706.9,276.3,293.55],[-693.0,-675.0,276.3,293.55],[-725,-704.7,247.65,264.65],[-695.1,-674.5,247.65,264.65]])plaza(solid,...b);
+  for(const b of [[-725,-706.9,276.3,293.55],[-693.0,-675.0,276.3,293.55],[-725,-704.7,247.65,264.65],[-695.1,-674.5,247.65,264.65]])yield* plaza(solid,...b);
   for(const input of approaches){
-   const a={...input,markA:input.dir===0?PI/2:input.a};
+   yield;const a={...input,markA:input.dir===0?PI/2:input.a};
    // A thin stop bar, with its leading stop geometry exactly on the
    // existing rule boundary; east approach now perpendicular to B pad.
    const z=world(a.stopX,a.stopS,a.markA,-2.05,0);
@@ -363,12 +368,14 @@ const r37BJunction=(()=>{
     vehicleTimers.push({dir:a.dir,cv,map,last:''});
    }
   }
-  cornerFurniture(solid);r52Corners(solid);
+  yield* cornerFurniture(solid);yield* r52Corners(solid);
+  yield;
   // Bake static materials, including the two shared pedestrian icon mats.
   // Retain only four small status plates as separate updateable meshes.
   bake(solid);
   for(const m of solid.children){m.castShadow=false;m.receiveShadow=true;stats.fixtureMeshes++;stats.fixtureTriangles+=(m.geometry.index?.count||0)/3;}
  }
+ function buildCrossings(parent,approaches){for(const _ of crossingJobs(parent,approaches)){} }
  function updateCrossings(p,aspect){
   if(!crossingRoot)return;
   const walk=aspect===0;
@@ -415,5 +422,5 @@ const r37BJunction=(()=>{
   stats.reserve={x,s,a,w:4.55,d:.65,r:.55};stats.footprints.push({type:'reserve',dir:'reserve',x,s,r:.55});
   return true;
  }
- return {build,stats,rectClear,pavement,reserveBoard,buildCrossings,updateCrossings};
+ return {build,stats,rectClear,pavement,reserveBoard,buildCrossings,crossingJobs,updateCrossings};
 })();

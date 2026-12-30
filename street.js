@@ -85,16 +85,16 @@ const asphaltCanvas = (function () {
   stripe = (function () {
     // 带微磨损颗粒的写实日本热熔道路白标线材质（告别纯色塑料感）
     const cv = canvas(128, 128, (a, w, h) => {
-      a.fillStyle = '#ede7d8';
+      a.fillStyle = '#f3efe3';
       a.fillRect(0, 0, w, h);
       for (let i = 0; i < 260; i++) {
-        a.fillStyle = rand() > 0.35 ? 'rgba(72,75,80,0.18)' : 'rgba(255,253,246,0.22)';
+        a.fillStyle = rand() > 0.35 ? 'rgba(72,75,80,0.12)' : 'rgba(255,253,246,0.22)';
         a.fillRect(rand(0, w), rand(0, h), rand(2, 5), rand(2, 5));
       }
     });
     const map = texture(cv, 1, 4);
     return context
-      ? new T.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.72, metalness: 0.03, emissive:0x796f5a, emissiveIntensity:.48, side: T.DoubleSide })
+      ? new T.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.72, metalness: 0.03, emissive:0x9a927a, emissiveIntensity:.50, side: T.DoubleSide })
       : material(0xf4eee0);
   })(),
   yellowStripe = (function () {

@@ -16,11 +16,11 @@ const r28Commerce=(()=>{
   // Individually laid stone setts; alpha-free, one local paint texture,
   // deterministic colors; no random calls and no external downloads.
   function stone(warm){
-   const cs=warm?['#b6a28c','#a99680','#c0b09a','#b9a58d','#d0bca0','#a5927b']:['#79766e','#8d8880','#686b67','#a39b8b','#777d76','#858178'];
+   const cs=warm?['#bea98c','#b3a387','#d2bfa1','#c2b397','#ddc6a0','#b0a083']:['#7c8991','#82919a','#697780','#a2adb0','#788992','#87939d'];
    const cv=canvas(256,128,(a,W,H)=>{
-    a.fillStyle=warm?'#928173':'#595b58';a.fillRect(0,0,W,H);
+    a.fillStyle=warm?'#928173':'#43505a';a.fillRect(0,0,W,H);
     for(let row=0;row<4;row++)for(let c=-1;c<6;c++){
-     const x=c*53+(row%2)*26,y=row*32,col=cs[((c+1)+row*3)%cs.length];
+     const x=c*53+(warm?row%2:0)*26,y=row*32,col=cs[((c+1)+row*3)%cs.length];
      a.fillStyle=col;a.fillRect(x+1,y+1,50,29);
      a.strokeStyle=warm?'rgba(248,231,200,.28)':'rgba(225,227,219,.23)';a.strokeRect(x+2,y+2,48,27);
      for(let r=0;r<9;r++){const hx=x+4+((r*37+row*13)%43),hy=y+4+((r*19+c*3+20)%22);a.fillStyle='rgba(25,20,13,.065)';a.fillRect(hx,hy,1.5,1.5);}
@@ -339,11 +339,15 @@ const r28Commerce=(()=>{
    for(let j=0;j<5;j++)rod(g,0xb7905b,[x-.36+j*.18,1.28,.28],[x-.36+j*.18+.06,1.78,.28],.016,.009,5);
   }
  }
- function shop(g,w,k,district,j,side,m){
+ function shopLayout(k,district,j,side){
   const n=district==='ninen',mix=mixes[district],type=mix[((j+(side>0?5:0))%mix.length+mix.length)%mix.length],t=types[type];
   const v=k%6,form=t.form,beam=n?[0x795239,0x514237,woodGold,0x77543e,0x45362d,0x8b6e4c][v]:(v%2?woodRed:woodDark);
   const wall=n?[0xddcdb3,0xbca98d,0xb89472,0xe4dfc9,0xa69780,0xcab699][v]:[0x54382d,0x422b25,0x836653,0x574036][v%4];
   const h=form==='market'?(n?3.3:4.35)+(v%3)*.29:form==='inn'?6.35:form==='workshop'?3.75+(v%2)*.6:form==='terrace'?4.65+(v%2)*.72:4.55+(v%3)*.51+(n?0:.45);
+  return {n,type,t,v,form,beam,wall,h};
+ }
+ function shop(g,w,k,district,j,side,m){
+  const {n,type,t,v,form,beam,wall,h}=shopLayout(k,district,j,side);
   r45Solid.building(g,0,0,-2.125,w,5.05);
   const d=4.65,door=form==='inn'?0:-w*.30,display=form==='inn'?0:w*.13,span=w*(form==='inn'?.72:form==='market'?.59:.49);
   box(g,0x9d8d78,0,-.17,-d/2,w,.34,d);tinted(box(g,facadeMat(n?'plaster':'wood'),0,h*.5,-d/2,w,h,d),wall,true);
@@ -354,10 +358,21 @@ const r28Commerce=(()=>{
    box(roof,iron,0,h+1.02,0,.14,.12,d+.38);
   }else roofHip(roof,h+.03,w+.42,d+.38,form==='inn'?1.13:.53+(v%4)*.15);
   box(g,beam,0,2.84,.08,w,.16,.18);
+  // District identity: Ninen-zaka light lime stucco with a ceramic-tile
+  // apron and workshop indigo accents; Sannen-zaka dark cedar machiya
+  // with a long vermilion eave and paper-screen upper stories. All trim
+  // is recessed against the registered building footprint.
+  if(n){
+   for(let i=0;i<8;i++)box(g,[0x708999,0x9d7959,0x83928b,0xd2c0a2][(i+v)%4],(i-3.5)*w*.114,.24,.065,w*.111,.27,.04);
+   if(form==='workshop')box(g,0x3d5469,0,h-.30,.06,w*.74,.19,.07);
+  }else{
+   box(g,0x794137,0,2.97,.06,w*.92,.075,.09);
+   box(g,0x382a25,0,3.14,.15,w*.95,.09,.18);
+  }
   if(h>4.4){
    const up=h-.82,uh=1.06;
    if(form==='inn'){box(g,lampAmber,0,up,.07,w*.80,uh,.07);for(let i=0;i<18;i++)box(g,beam,(i/17-.5)*w*.80,up,.14,.048,uh,.07);}
-   else{for(let k of [-1,1]){const u=k*w*.24;box(g,n?0x7a6a56:lampAmber,u,up,.07,w*.34,uh,.07);for(let i=0;i<(form==='glass'?3:7);i++)box(g,beam,u+(i/((form==='glass'?3:7)-1)-.5)*w*.31,up,.14,.06,uh,.08);box(g,beam,u,up,.15,w*.34,.07,.10);}}
+   else{for(let k of [-1,1]){const u=k*w*.24;box(g,n?0x8b8372:lampAmber,u,up,.07,w*.34,uh,.07);for(let i=0;i<(form==='glass'?3:7);i++)box(g,beam,u+(i/((form==='glass'?3:7)-1)-.5)*w*.31,up,.14,.06,uh,.08);box(g,beam,u,up,.15,w*.34,.07,.10);}}
    if(!n)box(g,woodRed,0,up-.69,.17,w*.87,.12,.27);
   }
   box(g,woodDark,door,1.25,.03,form==='inn'?w*.45:w*.25,2.33,.07);
@@ -509,37 +524,112 @@ const r28Commerce=(()=>{
    if(a.name==='ninen')stats.ninenVisitors++;else stats.sannenVisitors++;
   }
  }
- function build(g,z,lo=z.lo,hi=z.hi){
-  if(built.has(z)||!context)return;built.add(z);init();stats.zones++;
-  let detail=null,detailCount=0;
-  // Footway paving uses exact curve and grade, one material stripe per
-  // 3m cell, and leaves both lot entrances clear. No roadway mesh added.
-  for(const side of [-1,1]){
-   for(let m=lo;m<hi-.025;m+=3){const end=Math.min(hi,m+3),q=loopR26.point((m+end)*.5),a=area(q);
-    if(a&&(side>0||safeLeft(q,a,2.0)&&!busClear((m+end)*.5,1.5)))stonePath(g,m,end,side,a);}
-   // Global longitudinal centers: neighboring zones don't duplicate shops.
-   for(let j=Math.max(0,Math.ceil((lo-2.35)/shopPitch));j*shopPitch+2.35<hi;j++){
-    const m=j*shopPitch+2.35,q=loopR26.point(m),a=area(q);if(!a)continue;
-    const w=6.85+(j%4)*.14;
-    if(side<0&&(!safeLeft(q,a,w*.5+.3)||busClear(m,w*.5+.3)))continue;
-    const p=faceGroup(g,q,side<0?frontL:frontR,side);
-    if(!detail)detail=group(scene);frontDetail(faceGroup(detail,q,side<0?frontL:frontR,side),w,j+(side>0?(a.name==='ninen'?2:1):0),a.name,j,side);detailCount++;
-    if(a.name==='ninen'){
-     shop(p,w,j+(side>0?2:0),a.name,j,side,m);stats.ninen++;
-    }else{
-     shop(p,w,j+(side>0?1:0),a.name,j,side,m);stats.sannen++;
-    }
-   }
-   registerPeople(lo,hi,side);
+ // R79: shared placement records drive both the distant silhouettes and
+ // original detailed facades. No speculative buildings, shifted entrances
+ // or duplicate registration: dimensions/offsets are precisely those of
+ // the existing authored physical scene.
+ function shopSpots(lo,hi,fn){
+  for(const side of [-1,1])for(let j=Math.max(0,Math.ceil((lo-2.35)/shopPitch));j*shopPitch+2.35<hi;j++){
+   const m=j*shopPitch+2.35,q=loopR26.point(m),a=area(q);if(!a)continue;
+   const w=6.85+(j%4)*.14;
+   if(side<0&&(!safeLeft(q,a,w*.5+.3)||busClear(m,w*.5+.3)))continue;
+   const district=a.name,k=j+(side>0?(district==='ninen'?2:1):0);
+   fn({m,q,w,district,k,j,side});
   }
-  if(detail){bake(detail);detail.visible=false;for(const child of detail.children){child.castShadow=false;child.receiveShadow=true;stats.r32DetailTriangles+=(child.geometry?.index?.count||0)/3;}nearDetail.set(z,{g:detail,count:detailCount});stats.r32DetailZones++;stats.r32DetailShops+=detailCount;}
+ }
+ function proxyRoof(g,h,w,d,form,v){
+  // Same roof silhouette as the detailed shop, with only the large
+  // planes/ridge instead of tile relief, furniture or repeated lattice.
+  const roof=group(g,0,0,-d/2),mat=0x514b46;
+  if(form==='workshop'){
+   for(let side of [-1,1])grid(roof,mat,1,1,(u,t)=>[side*(w*.5+.20)*(1-t),h+.10+.90*t,(u-.5)*(d+.36)]);
+   box(roof,0x403b39,0,h+1.02,0,.14,.12,d+.38);return;
+  }
+  const W=w+.42,D=d+.38,y=h+.03,rise=form==='inn'?1.13:.53+(v%4)*.15;
+  for(let side of [-1,1]){
+   grid(roof,mat,2,1,(u,t)=>[(u-.5)*W*(1-.55*t),y+rise*t+.145*Math.pow(Math.abs(2*u-1),4)*(1-t),side*D*.5*(1-.68*t)]);
+   grid(roof,mat,2,1,(u,t)=>[side*W*.5*(1-.55*t),y+rise*t+.145*Math.pow(Math.abs(2*u-1),4)*(1-t),(u-.5)*D*(1-.68*t)]);
+  }
+  box(roof,0x403b39,0,y+rise-.01,0,W*.47,.10,D*.34);
+ }
+ function proxy(g,z,lo=z.lo,hi=z.hi){
+  if(!context)return 0;let count=0;
+  shopSpots(lo,hi,({q,w,district,k,j,side})=>{
+   const p=faceGroup(g,q,side<0?frontL:frontR,side),{n,t,v,form,beam,wall,h}=shopLayout(k,district,j,side),d=4.65;
+   // Wall/roof outlines and big openings preserve the rhythm, heights,
+   // broad chromatic identity and street profile of the original row.
+   box(p,0x9d8d78,0,-.17,-d/2,w,.34,d);
+   box(p,wall,0,h*.5,-d/2,w,h,d);proxyRoof(p,h,w,d,form,v);
+   box(p,beam,0,2.84,.08,w,.16,.18);
+   const door=form==='inn'?0:-w*.30,display=form==='inn'?0:w*.13,span=w*(form==='inn'?.72:form==='market'?.59:.49);
+   box(p,woodDark,door,1.25,.03,form==='inn'?w*.45:w*.25,2.33,.07);
+   if(form!=='inn')box(p,n?0x806f57:0x71573f,display,1.37,.04,span,2.20,.08);
+   if(h>4.4)box(p,n?0x7a6a56:0xa98a5f,0,h-.82,.07,w*.82,1.06,.07);
+   if(form==='market')box(p,t.color,display,2.55,.27,span+.12,.095,.62,0,-.16);
+   else if(form==='inn'||form==='eatery'||form==='terrace')box(p,beam,0,2.72,.31,w+.10,.12,.69,0,-.10);
+   count++;
+  });
+  // Keep Sannen's recognisable tiered roof on the horizon, in the same
+  // location/scale and with the same silhouette as the near ornament.
   const q=loopR26.project(-115,286);
-  if(q&&q.m>=lo&&q.m<hi)pagoda(g,loopR26.point(q.m+54));
+  if(q&&q.m>=lo&&q.m<hi){
+   const mid=loopR26.point(q.m+54),e=coord(mid,17.6),g2=group(g,e.x,e.y,-e.s,mid.a-PI/2);g2.scale.y=1.22;
+   box(g2,0x9a8c77,0,.19,0,5.65,.38,5.65);let y=.38;
+   for(let tier=0;tier<5;tier++){
+    const w=4.65-tier*.48,h=tier===0?2.68:1.87-tier*.09;
+    box(g2,[0x5e342b,0x694135,0x4f2e29][tier%3],0,y+h*.5,0,w*.75,h,w*.75);
+    // four broad planes reproduce the taper and cap without 8x4 roof meshes
+    for(let side of [-1,1]){
+     grid(g2,0x514b46,2,1,(u,v)=>[(u-.5)*(w+.62)*(1-.55*v),y+h+.54*v+.145*Math.pow(Math.abs(2*u-1),4)*(1-v),side*(w+.62)*.5*(1-.68*v)]);
+     grid(g2,0x514b46,2,1,(u,v)=>[side*(w+.62)*.5*(1-.55*v),y+h+.54*v+.145*Math.pow(Math.abs(2*u-1),4)*(1-v),(u-.5)*(w+.62)*(1-.68*v)]);
+    }
+    y+=h+.48;
+   }
+   rod(g2,0x45453b,[0,y-.18,0],[0,y+1.34,0],.065,.025,5);count++;
+  }
+  return count;
+ }
+ // Expensive storefronts are constructed one at a time while the
+ // already-drawn silhouette remains on screen. The completed batch is
+ // compacted only once; the near-detail and pavement bakes are separate
+ // jobs. No partially constructed fascia is ever attached visibly.
+ function prepareBuild(g,z,lo=z.lo,hi=z.hi,shopLayer=g){
+  if(built.has(z)||!context)return [];
+  built.add(z);init();stats.zones++;
+  let detail=null,detailCount=0;const jobs=[];
+  jobs.push(()=>{
+   for(const side of [-1,1]){
+    for(let m=lo;m<hi-.025;m+=3){const end=Math.min(hi,m+3),q=loopR26.point((m+end)*.5),a=area(q);
+     if(a&&(side>0||safeLeft(q,a,2.0)&&!busClear((m+end)*.5,1.5)))stonePath(g,m,end,side,a);}
+    registerPeople(lo,hi,side);
+   }
+  });
+  shopSpots(lo,hi,({q,w,district,k,j,side,m})=>jobs.push(()=>{
+   const p=faceGroup(shopLayer,q,side<0?frontL:frontR,side);
+   if(!detail){detail=group(scene);detail.visible=false;}
+   frontDetail(faceGroup(detail,q,side<0?frontL:frontR,side),w,k,district,j,side);detailCount++;
+   shop(p,w,k,district,j,side,m);stats[district]++;
+  }));
+  const q=loopR26.project(-115,286);
+  if(q&&q.m>=lo&&q.m<hi)jobs.push(()=>pagoda(shopLayer,loopR26.point(q.m+54)));
+  jobs.push(()=>{
+   if(!detail)return;
+   bake(detail);detail.visible=false;detail.name='r79-commercial-near-detail-'+z.lo;
+   for(const child of detail.children){child.castShadow=false;child.receiveShadow=true;stats.r32DetailTriangles+=(child.geometry?.index?.count||0)/3;}
+   nearDetail.set(z,{g:detail,count:detailCount,fade:r79StreamFade.prepare(detail)});stats.r32DetailZones++;stats.r32DetailShops+=detailCount;
+  });
+  return jobs;
+ }
+ // Retained for tooling and diagnostic callers; the runtime always runs
+ // prepareBuild() work in separate frames through the common budget.
+ function build(g,z,lo=z.lo,hi=z.hi,shopLayer=g){
+  for(const job of prepareBuild(g,z,lo,hi,shopLayer))job();
  }
  function update(p,dt){
   if(!lampAmber)return;
   stats.r32ActiveZones=0;stats.r32ActiveShops=0;const maxDist=typeof qualityMode!=='undefined'&&qualityMode==='high'?46:32;
-  for(const [z,d] of nearDetail){const dist=Math.hypot(p.x-z.mid.x,p.s-z.mid.s);d.g.visible=dist<maxDist+(d.g.visible?5:0);if(d.g.visible){stats.r32ActiveZones++;stats.r32ActiveShops+=d.count;}}
+  for(const [z,d] of nearDetail){const dist=Math.hypot(p.x-z.mid.x,p.s-z.mid.s),alpha=(z.full?ease(z.reveal):0)*ease((maxDist+11-dist)/19);
+   r79StreamFade.set(d.fade,0,alpha);if(d.g.visible){stats.r32ActiveZones++;stats.r32ActiveShops+=d.count;}}
   if(!stockBound&&typeof gionShopLife!=='undefined'){
    const map=gionShopLife.sharedStockMaterial?.()?.map;
    if(map){photo.map=map;photo.emissiveMap=map;photo.color.setHex(0xffffff);photo.needsUpdate=true;stockBound=true;}
@@ -550,5 +640,5 @@ const r28Commerce=(()=>{
    lastSeason=seasonR21.id;seasonR21.surface?.(stoneWarm,originalWarm,.40);seasonR21.surface?.(stoneDark,originalDark,.39);
   }
  }
- return {build,update,stats,get registeredVisitors(){return registered.size;}};
+ return {build,prepareBuild,proxy,update,stats,get registeredVisitors(){return registered.size;}};
 })();

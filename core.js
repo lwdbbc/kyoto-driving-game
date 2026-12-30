@@ -63,7 +63,7 @@ const r49Memory=(()=>{
  // merely the original B approach. Keep the admitted Apple GPU budget
  // until the encounter is over and old scene resources have aged out.
  const KEY='kyoto.r49.lastCorridor';
- const stats={active:false,recovery:false,geoFreed:0,texFreed:0,geoBytes:0,texPixels:0,geoReused:0,texReused:0,trackedGeo:0,trackedTex:0,scaledCanvases:0,canvasOriginal:0,canvasBudget:0,checkpoints:0,compactBakes:0,compactVertices:0,peakCompactBytes:0,chaseBudget:false,chaseFrames:0,markerWrites:0,residentGeoBytes:0,residentTexPixels:0,peakResidentGeoBytes:0,peakResidentTexPixels:0};
+ const stats={active:false,recovery:false,geoFreed:0,texFreed:0,geoBytes:0,texPixels:0,geoReused:0,texReused:0,trackedGeo:0,trackedTex:0,scaledCanvases:0,canvasOriginal:0,canvasBudget:0,checkpoints:0,compactBakes:0,compactVertices:0,peakCompactBytes:0,chaseBudget:false,chaseFrames:0,markerWrites:0,residentGeoBytes:0,residentTexPixels:0,peakResidentGeoBytes:0,peakResidentTexPixels:0,batchedSourceMeshes:0,batchedOutputMeshes:0,staticCasterBatches:0,staticCasterTriangles:0};
  const disposedGeo=new WeakSet(),disposedMap=new WeakSet();
  try{const old=JSON.parse(localStorage.getItem(KEY)||'null');recovery=!!(old&&Date.now()-old.at>=0&&Date.now()-old.at<900000);stats.recovery=recovery;}catch{}
  function begin(p){
@@ -397,14 +397,32 @@ function floor(p, c, x, y, z, w, h) {
 // directly. This avoids five large expandable JS arrays plus copied GPU
 // arrays coexisting during B/shop/landmark construction.
 function r49CompactBake(g){
- const batches=new Map(),meshes=[],sprites=[],v=V(),nm=new T.Matrix3(),tm=new T.Matrix4();
+ const batches=new Map(),meshes=[],sprites=[],v=V(),nm=new T.Matrix3(),tm=new T.Matrix4(),bb=new T.Box3(),extent=V();
  g.updateWorldMatrix(true,true);const inv=g.matrixWorld.clone().invert();
+ // R79: opt-in static road-scene groups need sun shadows on buildings,
+ // poles and tree trunks as soon as they stream in. Partition by caster
+ // role before combining materials so roads/ground aren't forced into the
+ // shadow pass. Untagged geometry keeps the accepted R78 batching exactly.
+ const shade=context&&!!g.userData.r79StaticShadow;
  g.traverse(o=>{
    if(o.isSprite){sprites.push({s:o,p:V().setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv)});return;}
    if(!o.isMesh)return;
    const mat=o.material,dest=(mat.userData?.isPlainBase||mat.isMeshLambertMaterial)&&!mat.map&&!mat.transparent&&!mat.alphaTest&&(!mat.emissive||!mat.emissive.getHex())?plain:mat;
-   let d=batches.get(dest);if(!d){d={verts:0,inds:0,vo:0,io:0,col:dest===plain||dest.vertexColors};batches.set(dest,d);}
    const geo=o.geometry,count=geo.attributes.position.count;
+   let caster=false;
+   if(shade&&!mat.transparent&&!mat.alphaTest&&!(mat.isMeshBasicMaterial||mat.emissive?.getHex())){
+    if(!geo.boundingBox)geo.computeBoundingBox();
+    if(geo.boundingBox){
+     tm.multiplyMatrices(inv,o.matrixWorld);
+     bb.copy(geo.boundingBox).applyMatrix4(tm).getSize(extent);
+     // A sloped terrain tile may vary in height, but large flat road
+     // surfaces aren't walls or trees. Building roofs/walls/trunks qualify.
+     caster=extent.y>.42&&Math.max(extent.x,extent.z)<31;
+    }
+   }
+   const k=shade?dest.uuid+(caster?'_caster':'_base'):dest;
+   let d=batches.get(k);
+   if(!d){d={mat:dest,caster,verts:0,inds:0,vo:0,io:0,col:dest===plain||dest.vertexColors};batches.set(k,d);}
    meshes.push({o,mat,dest,d});
    d.verts+=count;d.inds+=geo.index?geo.index.count:count;
  });
@@ -431,78 +449,31 @@ function r49CompactBake(g){
    d.vo+=A.position.count;
  }
  g.clear();
- for(const [m,d] of batches){
+ const st=r49Memory.stats;
+ for(const d of batches.values()){
    const geo=new T.BufferGeometry();geo.userData.r49Baked=true;
    geo.setAttribute('position',new T.BufferAttribute(d.p,3));geo.setAttribute('normal',new T.BufferAttribute(d.n,3));geo.setAttribute('uv',new T.BufferAttribute(d.uv,2));
-   if(d.c)geo.setAttribute('color',new T.BufferAttribute(d.c,3));geo.setIndex(new T.BufferAttribute(d.i,1));mesh(g,geo,m);
+   if(d.c)geo.setAttribute('color',new T.BufferAttribute(d.c,3));geo.setIndex(new T.BufferAttribute(d.i,1));const m=mesh(g,geo,d.mat);
+   if(shade){
+    // Every baked child has identity local transform. Parent visibility and
+    // transforms still update, while static local matrices need no rebuild.
+    m.updateMatrix();m.matrixAutoUpdate=false;m.userData.r79ShadowRole=true;
+    m.receiveShadow=!d.mat.transparent&&!d.mat.isMeshBasicMaterial;
+    m.castShadow=!!d.caster;
+    if(d.caster){st.staticCasterBatches++;st.staticCasterTriangles+=d.inds/3;}
+   }
  }
  for(const {s,p} of sprites){s.position.copy(p);g.add(s);}
- const st=r49Memory.stats;st.compactBakes++;st.compactVertices+=verts;st.peakCompactBytes=Math.max(st.peakCompactBytes,bytes);return g;
+ st.compactBakes++;st.compactVertices+=verts;st.peakCompactBytes=Math.max(st.peakCompactBytes,bytes);
+ st.batchedSourceMeshes+=meshes.length;st.batchedOutputMeshes+=batches.size;
+ if(shade&&renderer.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;
+ return g;
 }
 function bake(g) {
-  if(r49Memory.apple)return r49CompactBake(g);
-  let data = new Map();
-  g.updateWorldMatrix(true, true);
-  let inv = g.matrixWorld.clone().invert(),
-    v = V(),
-    nm = new T.Matrix3(),
-    tm = new T.Matrix4();
-  let sprites = [];
-  g.traverse((o) => {
-    if (o.isSprite) {
-      sprites.push({ s: o, p: V().setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv) });
-      return;
-    }
-    if (!o.isMesh) return;
-    let mat = o.material;
-    let dest =
-      (mat.userData?.isPlainBase || mat.isMeshLambertMaterial) &&
-      !mat.map &&
-      !mat.transparent &&
-      !mat.alphaTest &&
-      (!mat.emissive || !mat.emissive.getHex())
-        ? plain
-        : mat;
-    if (!data.has(dest)) data.set(dest, { p: [], n: [], uv: [], c: [], i: [] });
-    let d = data.get(dest),
-      base = d.p.length / 3,
-      geo = o.geometry,
-      A = geo.attributes;
-    tm.multiplyMatrices(inv, o.matrixWorld);
-    nm.getNormalMatrix(tm);
-    for (let j = 0; j < A.position.count; j++) {
-      v.fromBufferAttribute(A.position, j).applyMatrix4(tm);
-      d.p.push(v.x, v.y, v.z);
-      v.fromBufferAttribute(A.normal, j).applyNormalMatrix(nm).normalize();
-      d.n.push(v.x, v.y, v.z);
-      d.uv.push(A.uv.getX(j), A.uv.getY(j));
-      if (dest === plain) {
-        let q = mat.color;
-        if (A.color) d.c.push(A.color.getX(j), A.color.getY(j), A.color.getZ(j));
-        else d.c.push(q.r, q.g, q.b);
-      } else if (dest.vertexColors) {
-        if (A.color) d.c.push(A.color.getX(j), A.color.getY(j), A.color.getZ(j));
-        else d.c.push(1, 1, 1);
-      }
-    }
-    if (geo.index) for (let ind of geo.index.array) d.i.push(ind + base);
-    else for (let i = base; i < d.p.length / 3; i++) d.i.push(i);
-  });
-  g.clear();
-  for (let [m, d] of data) {
-    let geo = new T.BufferGeometry();geo.userData.r49Baked=true;
-    geo.setAttribute('position', new T.Float32BufferAttribute(d.p, 3));
-    geo.setAttribute('normal', new T.Float32BufferAttribute(d.n, 3));
-    geo.setAttribute('uv', new T.Float32BufferAttribute(d.uv, 2));
-    if (d.c.length) geo.setAttribute('color', new T.Float32BufferAttribute(d.c, 3));
-    geo.setIndex(d.i);
-    mesh(g, geo, m);
-  }
-  for (let { s, p } of sprites) {
-    s.position.copy(p);
-    g.add(s);
-  }
-  return g;
+  // The two-pass typed-buffer merge previously used only on Apple now
+  // avoids desktop/Android transient array copies as well. Local materials,
+  // vertex colors, index ordering, atlas UVs and collider data are retained.
+  return r49CompactBake(g);
 }
 function canvas(w, h, fn) {
   let cv = document.createElement('canvas');

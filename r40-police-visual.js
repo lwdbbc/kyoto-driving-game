@@ -302,7 +302,11 @@ const r40PoliceVisual=(()=>{
       // Compact devices: below the first tool row, still in the upper
       // quarter (well clear of center and lower steering/pedal regions).
       w=Math.min(184,Math.round(W*.28));left=Math.round((W-w)/2);
-      top=Math.min(Math.round(H*.18),Math.max(50,top+40));right=left+w;
+      // The old H*.18 shortcut moved the image over the 44px toolbar
+      // on short landscape screens. Use actual logical toolbar bounds.
+      const nav=tools?.querySelector('nav');
+      top=Math.max(56,header&&nav?header.offsetTop+tools.offsetTop+nav.offsetTop+nav.offsetHeight+4:top+54);
+      right=left+w;
     }else left=Math.round(left+(right-left-w)/2);
     w=Math.max(100,Math.floor(w));let h=Math.round(w*112/384)+4;
     const box={x:left,y:top,w,h};metrics.previewBox=box;const key=[left,top,w,h].join('/');

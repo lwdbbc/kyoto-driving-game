@@ -2,10 +2,81 @@
 // R27: approved V1. Old R26 independent Gion loop is retired. The original
 // outbound carriageway remains; after the summit the return turns at B and
 // reaches the SAME initial intersection A from its northern approach.
+// R79: opaque, depth-writing screen-door transitions for static, baked
+// scenery. The two sides of a LOD transition use complementary intervals
+// in the same screen-space pattern (no transparent building sorting or
+// double-opacity ghost). Materials and textures owned by other streets
+// remain untouched; only these small streaming batches create fade variants.
+const r79StreamFade=(()=>{
+ const stats={variants:0,activeFades:0};
+ function prepare(g,alwaysFog=false){
+  const source=[],interval={lo:{value:0},hi:{value:1}};
+  g.traverse(o=>{if((o.isMesh||o.isSprite)&&o.material&&!Array.isArray(o.material))
+   source.push({o,mat:o.material,cast:o.castShadow,variant:null});});
+  g.visible=false;
+  return {g,source,interval,alwaysFog,lastLo:-1,lastHi:-1};
+ }
+ function variant(rec,interval){
+  if(rec.variant)return rec.variant;
+  const original=rec.mat,mat=original.clone();
+  if(rec.o.isSprite||mat.isShaderMaterial){
+   mat.transparent=true;mat.depthWrite=false;rec.simple=true;
+  }else{
+   const inherited=original.onBeforeCompile,shaderKey=original.customProgramCacheKey?.()||'';
+   mat.onBeforeCompile=function(shader,r){
+    inherited?.call(this,shader,r);
+    shader.uniforms.r79LodLo=interval.lo;shader.uniforms.r79LodHi=interval.hi;
+    shader.fragmentShader='uniform float r79LodLo; uniform float r79LodHi;\n'+shader.fragmentShader;
+    const screenDoor=`float r79Pattern=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
+     if(r79Pattern<r79LodLo||r79Pattern>=r79LodHi)discard;`;
+    const marker=shader.fragmentShader.includes('#include <alphatest_fragment>')?'#include <alphatest_fragment>':'#include <fog_fragment>';
+    shader.fragmentShader=shader.fragmentShader.replace(marker,marker+'\n'+screenDoor);
+    // Add atmospheric perspective only to streamed scenery and only at a
+    // distance. The normal environment fog/color (seasons and night) is
+    // still authoritative, and the nearby player's view is unchanged.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
+     #ifdef USE_FOG
+       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,0.82*smoothstep(82.0,248.0,vFogDepth));
+     #endif`);
+   };
+   mat.customProgramCacheKey=()=>shaderKey+'|r79-opaque-fade-1';
+  }
+  rec.variant=mat;stats.variants++;return mat;
+ }
+ function sync(rec,mat,amount){
+  const src=rec.mat;
+  if(mat.color&&src.color)mat.color.copy(src.color);
+  if(mat.emissive&&src.emissive)mat.emissive.copy(src.emissive);
+  for(const k of ['emissiveIntensity','envMapIntensity','roughness','metalness','opacity','alphaTest'])
+   if(src[k]!==undefined)mat[k]=src[k];
+  if(rec.simple)mat.opacity=(src.opacity??1)*amount;
+  for(const k of ['map','emissiveMap','normalMap','envMap','roughnessMap','metalnessMap','alphaMap','aoMap'])
+   if(mat[k]!==src[k]){mat[k]=src[k];mat.needsUpdate=true;}
+ }
+ function set(layer,lo,hi){
+  if(!layer)return;
+  lo=sat(lo);hi=sat(hi);const amount=max(0,hi-lo),show=amount>.002;
+  layer.interval.lo.value=lo;layer.interval.hi.value=hi;
+  layer.lastLo=lo;layer.lastHi=hi;
+  if(!show){layer.g.visible=false;return;}
+  layer.g.visible=true;
+  const useOriginal=!context||(!layer.alwaysFog&&lo<.002&&hi>.998);
+  if(!useOriginal)stats.activeFades++;
+  for(const rec of layer.source){
+   const m=useOriginal?rec.mat:variant(rec,layer.interval);
+   if(!useOriginal)sync(rec,m,amount);
+   if(rec.o.material!==m)rec.o.material=m;
+   // Far silhouettes and partial transitions do not cast into the real
+   // near shadow map. Fully established geometry retains its original flag.
+   rec.o.castShadow=rec.cast&&useOriginal;
+  }
+ }
+ return {prepare,set,stats};
+})();
 const loopR26=(()=>{
  const B=700, roadS=318, returnS=286, half=6.6, leftEdge=-2.45,rightEdge=6.55,laneSeparation=4.1, ids=['ninen','sannen'],sites={ninen:590,sannen:115};
  const siteS=id=>id==='ninen'?roadS:returnS;
- const points=[],zones=[],nodes=new Map(),lots=new Map(),lamps=[];
+ const points=[],zones=[],nodes=new Map(),natureNodes=new Map(),lots=new Map(),lamps=[];
  function add(x,s){let a=points.at(-1);if(a&&Math.hypot(x-a.x,s-a.s)<.001)return;points.push({x,s,m:a?a.m+Math.hypot(x-a.x,s-a.s):0});}
  function line(x,s){let a=points.at(-1),n=Math.ceil(Math.hypot(x-a.x,s-a.s)/.6);for(let i=1;i<=n;i++)add(mix(a.x,x,i/n),mix(a.s,s,i/n));}
  function curve(b,c,d){let a=points.at(-1),n=Math.ceil((Math.hypot(a.x-b[0],a.s-b[1])+Math.hypot(b[0]-c[0],b[1]-c[1])+Math.hypot(c[0]-d[0],c[1]-d[1]))/.6);for(let i=1;i<=n;i++){let t=i/n,q=1-t;add(q*q*q*a.x+3*q*q*t*b[0]+3*q*t*t*c[0]+t*t*t*d[0],q*q*q*a.s+3*q*q*t*b[1]+3*q*t*t*c[1]+t*t*t*d[1]);}}
@@ -361,6 +432,17 @@ const loopR26=(()=>{
   return make(abs(turn)>.24?(turn>0?'bendL':'bendR'):'straight',p.s<280&&abs(p.x)<8?'A 十字路口 · 即将完成环线':'沿蓝色新回程 · '+stage(p),(p.home?'按住 W · 可接管':'T 启用返程引导')+' · 剩余 '+metres(f.left),p.home?'W':'T',stage(p));
  }
  for(let m=0;m<length;m+=36)zones.push({lo:m,hi:min(length,m+36),mid:point(m+18)});
+ // Split only the expensive commercial rows into 18m build batches.
+ // Infrastructure, signage, countryside and collision geometry keep their
+ // original 36m authored intervals.
+ const shopPatches=[];
+ for(const z of zones)for(let lo=z.lo;lo<z.hi;lo+=18){
+  let hi=min(z.hi,lo+18);
+  if(commercialRanges.some(r=>lo<r.hi+8&&hi>r.lo-8))
+   shopPatches.push({lo,hi,mid:point((lo+hi)/2),shell:null,full:null,paving:null,reveal:0,shellReveal:0});
+ }
+ let streamTick=0;
+ const streamStats={ahead:0,behind:0,proxyAhead:0,buildJobs:0,heavyJobs:0,lastJob:'',lastMs:0,maxJobMs:0,jobKinds:{},jobMax:{},shells:0,fullPatches:0,activeShell:0,activeFull:0,activeZones:0,activeBlend:0,nearMisses:0};
  function strip(g,z,lo,hi,mat,h=0){return grid(g,mat,max(1,Math.ceil((hi-lo)/1.2)),1,(u,v)=>{let p=point(mix(lo,hi,u)),w=mix(z[0],z[1],v),x=p.x+w*cos(p.a),s=p.s+w*sin(p.a);return [x,gradeY(-x)+h,-s];});}
  const signAudit=[];
  function sign(g,p,txt,side=1,backText=null){
@@ -377,7 +459,7 @@ const loopR26=(()=>{
   }
   signAudit.push({skipped:true,txt,x:p.x,s:p.s,a:p.a});
  }
- let base,hardware;
+ let base,hardware,hardwareWork=null,hardwareReady=false,bSurveyReady=false;
  function createBase(){
   base=group();
   // Low, continuous supporting ground between old road and new path. Avoid
@@ -440,8 +522,8 @@ const loopR26=(()=>{
   // The point is in the direction of travel (positive forward).
   grid(g,mat,2,2,(u,v)=>at((u-.5)*1.04*(1-v),mix(.35,1.32,v)));
  }
- function createHardware(){
-  hardware=group();
+ function* createHardware(){
+  hardware=group();hardware.visible=false;
   const yellow=unlit(0xffe0a1);
   const approaches=[
    {dir:0,stopX:-689,stopS:centerS(689),a:bearing(689),headX:-706,headS:265.8,txt:'清水寺　直進'},
@@ -476,8 +558,11 @@ const loopR26=(()=>{
    for(let i=0;i<11;i++)mark(-3.75+i*.75,2.35,.45,1.8,stripe);
    }
    if(!upgraded){const sx=a.stopX-6.15*cos(a.a),ss=a.stopS-6.15*sin(a.a);siteBoard(hardware,sx,gradeY(-sx)+.05,-ss,a.a,a.txt,3.85,'#176579','#fff8d8');}
+   yield;
   }
-  if(typeof r37BJunction!=='undefined'&&r37BJunction.buildCrossings)r37BJunction.buildCrossings(hardware,approaches);
+  if(typeof r37BJunction!=='undefined'&&r37BJunction.crossingJobs)yield* r37BJunction.crossingJobs(hardware,approaches);
+  else if(typeof r37BJunction!=='undefined'&&r37BJunction.buildCrossings)r37BJunction.buildCrossings(hardware,approaches);
+  yield;
   // Direction arrows on the actual approach lanes, projected onto the grade.
   const arrow=(x,s,a,h,mat=stripe)=>paintArrow(hardware,x,s,a,h,mat);
   for(let dd of [654,672,733,751])for(const dir of [1,-1]){
@@ -493,8 +578,9 @@ const loopR26=(()=>{
   if(typeof r37BJunction==='undefined'||!r37BJunction.reserveBoard(hardware))siteBoard(hardware,-714.4,gradeY(714.4)+.05,-222.4,PI,'新路線予定　転回所',4.5,'#176579','#fff8d8');
   sign(hardware,{x:-875,s:lineS(875),a:bearing(875)},'清水寺　P　直進',-1);
   sign(hardware,{x:-915,s:hillS(915),a:bearing(915)+PI},'帰路　二年坂　三年坂',1);
+  hardwareReady=true;
  }
- function createZone(z){let g=group(),{lo,hi}=z;
+ function createZone(z){let g=group(),{lo,hi}=z;g.name='r79-loop-zone-'+lo;g.userData.r79StaticShadow=true;
   // Road and continuous markings are built atomically in createBase().
   // White center divider on the real lane boundary, two solid edge
   // lines. Blue guidance is an additional short dashed left-lane cue.
@@ -539,9 +625,35 @@ const loopR26=(()=>{
     r28Speed.sign(g,x,s,p.a+(dir<0?PI:0),40);
    }
   }
-  if(typeof r28Commerce!=='undefined')r28Commerce.build(g,z,lo,hi);
-  if(typeof r28Nature!=='undefined')r28Nature.build(g,z,lo,hi);
-  bake(g);nodes.set(z,g);
+  bake(g);nodes.set(z,r79StreamFade.prepare(g));
+ }
+ function createZoneNature(z){
+  const g=group();g.name='r79-loop-nature-'+z.lo;g.userData.r79StaticShadow=true;
+  if(typeof r28Nature!=='undefined')r28Nature.build(g,z,z.lo,z.hi);
+  bake(g);natureNodes.set(z,r79StreamFade.prepare(g));
+ }
+ function makeProxy(z,p){
+  const g=group();g.name='r79-shop-silhouette-'+z.lo;
+  z.count=r28Commerce.proxy(g,z);
+  bake(g);z.shell=r79StreamFade.prepare(g,true);z.shellAt=streamRange(p,z).dist;z.shellReveal=0;streamStats.shells++;
+ }
+ function advanceFull(z,p){
+  if(!z.pending){
+   const pave=group(),g=group();pave.name='r79-shop-paving-'+z.lo;g.name='r79-shop-facade-'+z.lo;
+   pave.visible=g.visible=false;g.userData.r79StaticShadow=true;
+   const work=r28Commerce.prepareBuild(pave,z,z.lo,z.hi,g);
+   // Separate all bakes from shop construction; the source groups stay
+   // hidden until all resources are established and ready for the fade.
+   work.push(()=>bake(pave),()=>bake(g));
+   work.push(()=>{
+    z.paving=r79StreamFade.prepare(pave);z.full=r79StreamFade.prepare(g);
+    z.fullAt=streamRange(p,z).dist;z.reveal=0;streamStats.fullPatches++;
+   });
+   z.pending={work,i:0};
+   return;
+  }
+  const task=z.pending;task.work[task.i++]();
+  if(task.i===task.work.length)z.pending=null;
  }
  function makeLot(b){const g=group();grid(g,laneMat,24,4,(u,v)=>{let x=b.x+mix(-19.8,19.8,u),s=mix(siteS(b.id),siteS(b.id)+16,v);return [x,gradeY(-x)+.055,-s];});bayOutline(g,b);if(typeof r34Facilities==='undefined'||!context)siteBoard(g,b.x-13,gradeY(b.d+13)+.16,-(siteS(b.id)+17.7),0,'P　'+b.name+'　¥'+b.rate,4.8);bake(g);lots.set(b.id,g);}
  // The same 3D traffic body/physics hooks as the accepted R24/R23
@@ -664,31 +776,111 @@ const loopR26=(()=>{
   }
   if(typeof r31Stops!=='undefined')r31Stops.tick(p,dt,cars);
  }
+ // Streaming distances depend on measured speed and actual heading, not
+ // the selected navigation route. The farther horizon opens in the
+ // vehicle's direction of travel, with a complete radial rear allowance.
+ function streamRange(p,z){
+  const dx=z.mid.x-p.x,ds=z.mid.s-p.s,dist=Math.hypot(dx,ds),
+   a=p.a+(p.v<-.05?PI:0),v=min(35,abs(p.v)),
+   forward=dist>.001?max(0,(-dx*sin(a)+ds*cos(a))/dist):1;
+  const front=ease(forward);
+  return {dist,forward,detail:154+front*(57+v*6.4),proxy:245+front*(65+v*5.5),infra:154+front*(28+v*4.2)};
+ }
+ function streamSnapshot(p){
+  return {stats:{...streamStats,jobKinds:{...streamStats.jobKinds},jobMax:{...streamStats.jobMax}},patches:shopPatches.map(z=>{
+   const r=streamRange(p,z);
+   return {lo:z.lo,hi:z.hi,dist:r.dist,detailRange:r.detail,proxyRange:r.proxy,count:z.count||0,
+    shell:!!z.shell,full:!!z.full,pending:z.pending?{done:z.pending.i,total:z.pending.work.length}:null,shellAt:z.shellAt,fullAt:z.fullAt,reveal:z.reveal,shellReveal:z.shellReveal,
+    shellVisible:!!z.shell?.g.visible,fullVisible:!!z.full?.g.visible,
+    shellLo:z.shell?.lastLo,shellHi:z.shell?.lastHi,fullHi:z.full?.lastHi};
+  })};
+ }
  function update(p){
-  let near=zones.filter(z=>Math.hypot(p.x-z.mid.x,p.s-z.mid.s)<105),bd=Math.hypot(p.x+B,p.s-270);
+  const v=min(35,abs(p.v)),bd=Math.hypot(p.x+B,p.s-270),distance=Math.min(...zones.map(z=>streamRange(p,z).dist)),
+   needWorld=distance<245||bd<215;
+  streamStats.ahead=211+v*6.4;streamStats.behind=154;streamStats.proxyAhead=310+v*5.5;
+  streamStats.lastJob='';streamStats.lastMs=0;r79StreamFade.stats.activeFades=0;streamTick++;
+  let builtThisFrame=false;
+  const run=(kind,job)=>{
+   if(builtThisFrame||!r43Budget.claim(kind))return false;
+   const t=performance.now();job();const ms=performance.now()-t;
+   builtThisFrame=true;streamStats.buildJobs++;streamStats.lastJob=kind;streamStats.lastMs=ms;streamStats.maxJobMs=max(streamStats.maxJobMs,ms);
+   streamStats.jobKinds[kind]=(streamStats.jobKinds[kind]||0)+1;streamStats.jobMax[kind]=max(streamStats.jobMax[kind]||0,ms);
+   if(kind!=='shop silhouette')streamStats.heavyJobs++;
+   return true;
+  };
   if(startupR20.allowed){
-   // Prepare road and signals before the vehicle reaches the visual range,
-   // without constructing every expensive storefront on the same frame.
-   if((near.length||bd<215)&&!base&&r43Budget.claim('loop road'))createBase();
-   if(base)base.visible=near.length>0||Math.abs(p.x+B)<65&&p.s>195&&p.s<292;
-   if(bd<190&&!hardware&&r43Budget.claim('B signals')){
-    if(typeof r37BShops!=='undefined')r37BShops.survey();
-    createHardware();
+   if(needWorld&&!base)run('loop road',createBase);
+   if(base)base.visible=needWorld;
+   // Saved/resumed poses may start inside an unprepared commercial row.
+   // Establish the cheap silhouettes first and then nearest detail before
+   // unrelated far construction. Keep B's actual signal logic independent;
+   // finishing visible B geometry remains first inside its own intersection.
+   if(context&&base&&bd>32&&typeof r28Commerce!=='undefined'){
+    const near=shopPatches.map(z=>({z,d:streamRange(p,z).dist})).filter(a=>a.d<94&&!a.z.full).sort((a,b)=>a.d-b.d);
+    const missingShell=near.find(a=>!a.z.shell),missingDetail=near[0];
+    if(missingShell)run('shop silhouette',()=>makeProxy(missingShell.z,p));
+    else if(missingDetail)run('shop detail',()=>advanceFull(missingDetail.z,p));
    }
-   if(hardware)hardware.visible=Math.abs(p.x+B)<145||p.x<-640;
+   // B signal heads, crossings and final signs use separate offscreen
+   // budget slots. All four logical signal aspects remain authoritative.
+   if(bd<270+v*3.0&&!bSurveyReady)run('B shop survey',()=>{if(typeof r37BShops!=='undefined')r37BShops.survey();bSurveyReady=true;});
+   // Interleave offscreen crossing rows with upcoming commercial work.
+   // At the junction itself the unfinished safety geometry has priority.
+   if(bd<270+v*3.0&&!hardwareReady&&(bd<180||streamTick%2===0))run('B signals',()=>{if(!hardwareWork)hardwareWork=createHardware();hardwareWork.next();});
+   if(hardware)hardware.visible=hardwareReady&&(Math.abs(p.x+B)<145||p.x<-640);
    for(const a of lamps)for(let i=0;i<3;i++)a.list[i].color.set(i===aspect(p,a.dir)?[0x26e78c,0xffbd38,0xff3433][i]:0x29332e);
-   if(hardware&&typeof r37BJunction!=='undefined'&&r37BJunction.updateCrossings)r37BJunction.updateCrossings(p,pedestrianAspect(p));
+   if(hardwareReady&&typeof r37BJunction!=='undefined'&&r37BJunction.updateCrossings)r37BJunction.updateCrossings(p,pedestrianAspect(p));
    if(typeof r37BShops!=='undefined')r37BShops.update(p);
-   const pending=near.filter(z=>!nodes.has(z)).sort((a,b)=>Math.hypot(p.x-a.mid.x,p.s-a.mid.s)-Math.hypot(p.x-b.mid.x,p.s-b.mid.s))[0];if(pending&&r43Budget.claim('loop scenery'))createZone(pending);
-   for(let id of ids){let b=spotBy(id);if(!lots.has(id)&&Math.hypot(p.x-b.x,p.s-b.s)<102&&r43Budget.claim('loop parking'))makeLot(b);}
+   const jobs=[];
+   for(const z of zones){const r=streamRange(p,z);
+    if(!nodes.has(z)&&r.dist<r.infra)jobs.push({kind:'loop infrastructure',score:r.dist-48-r.forward*v*.8,job:()=>createZone(z)});
+    else if(nodes.has(z)&&!natureNodes.has(z)&&r.dist<r.infra)jobs.push({kind:'loop nature',score:r.dist-42-r.forward*v*.8,job:()=>createZoneNature(z)});
+   }
+   if(context&&typeof r28Commerce!=='undefined'){
+    for(const z of shopPatches){
+     const r=streamRange(p,z);
+     if(!z.shell&&r.dist<r.proxy)jobs.push({kind:'shop silhouette',score:r.dist-131-r.forward*v*.6,job:()=>makeProxy(z,p)});
+     else if(z.shell&&!z.full&&(z.pending||r.dist<r.detail))jobs.push({kind:'shop detail',score:r.dist-82-r.forward*v-(z.pending?20:0),job:()=>advanceFull(z,p)});
+    }
+   }
+   for(const id of ids){let b=spotBy(id),d=Math.hypot(p.x-b.x,p.s-b.s);if(!lots.has(id)&&d<156)jobs.push({kind:'loop parking',score:d-62,job:()=>makeLot(b)});}
+   jobs.sort((a,b)=>a.score-b.score);
+   if(jobs.length)run(jobs[0].kind,jobs[0].job);
   }
-  for(let [z,g] of nodes)g.visible=near.includes(z);
-  for(let [id,g] of lots){let b=spotBy(id);g.visible=Math.hypot(p.x-b.x,p.s-b.s)<107;}
+  streamStats.activeZones=0;streamStats.activeShell=0;streamStats.activeFull=0;streamStats.activeBlend=0;
+  // Radial, reversible fades: looking back or turning around never tears
+  // down an already visible row. Fog hides the outer 55m of the silhouette
+  // horizon. Far shops genuinely use a much cheaper geometry, not hidden
+  // full draw calls.
+  for(const [z,layer] of nodes){const d=streamRange(p,z).dist;
+   r79StreamFade.set(layer,0,ease((172-d)/52));if(layer.g.visible)streamStats.activeZones++;
+  }
+  for(const [z,layer] of natureNodes){const d=streamRange(p,z).dist;
+   r79StreamFade.set(layer,0,ease((172-d)/52));
+  }
+  for(const z of shopPatches){
+   const d=streamRange(p,z).dist;
+   if(z.shell)z.shellReveal=min(1,z.shellReveal+.16);
+   if(z.full)z.reveal=min(1,z.reveal+.12);
+   const detail=z.full?ease((126-d)/55)*ease(z.reveal):0,
+    // A real cold resume can be inside the silhouette horizon. Its first
+    // appearance is softly revealed, not a fresh opaque row popping in.
+    shellLimit=max(detail,ease(z.shellReveal)*ease((278-d)/73));
+   r79StreamFade.set(z.shell,detail,shellLimit);
+   r79StreamFade.set(z.full,0,detail);
+   r79StreamFade.set(z.paving,0,ease((152-d)/36));
+   if(z.shell?.g.visible)streamStats.activeShell++;
+   if(z.full?.g.visible)streamStats.activeFull++;
+   if(z.shell?.g.visible&&z.full?.g.visible)streamStats.activeBlend++;
+   if(d<54&&!z.full)streamStats.nearMisses++;
+  }
+  for(let [id,g] of lots){let b=spotBy(id);g.visible=Math.hypot(p.x-b.x,p.s-b.s)<145;}
   if(typeof r31Stops!=='undefined')r31Stops.update(p);
   if(typeof r34Facilities!=='undefined')r34Facilities.update(p);
  }
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {deckOffset,signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,trafficLane,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,signalStatusB,signalAuditB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation,sampleEntrySignals};
+ return {deckOffset,signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,trafficLane,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,signalStatusB,signalAuditB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation,sampleEntrySignals,streamSnapshot,streamStats};
 })();

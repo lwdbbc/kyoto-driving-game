@@ -28,7 +28,7 @@ with sync_playwright() as pw:
   if down is not None:assert info['getOut']==down,info
   return info
  def tick_until(condition,n=4500):
-  return q.evaluate("""([cond,n])=>{const f=new Function('return ('+cond+')');let contacts=0,bad=0,i=0;for(;i<n&&!f()&&!trip.ended;i++){step(.04);contacts+=+state.contact;bad+=+!roadFits(state);}render();return {ok:f(),i,contacts,bad,x:state.x,s:state.s,v:state.v,a:state.a,gear:state.gear,hand:state.hand,entry:state.entry,stop:state.stopTime,mode:r31Autopilot.enabled,status:r31Autopilot.status,infractions:trip.infractions,ledger:trip.ledger}}""",[condition,n])
+  return q.evaluate("""([cond,n,stream])=>{const f=new Function('return ('+cond+')');let contacts=0,bad=0,i=0;for(;i<n&&!f()&&!trip.ended;i++){step(.04);if(stream&&i%5===0){r43Budget.begin(state);loopR26.update(state);r28Commerce.update(state,.2);r28Nature.update(state);}contacts+=+state.contact;bad+=+!roadFits(state);}render();return {ok:f(),i,contacts,bad,x:state.x,s:state.s,v:state.v,a:state.a,gear:state.gear,hand:state.hand,entry:state.entry,stop:state.stopTime,mode:r31Autopilot.enabled,status:r31Autopilot.status,infractions:trip.infractions,ledger:trip.ledger}}""",[condition,n,os.getenv("KYOTO_STREAM_ROUTE")=="1"])
  def hold_pedal(selector):
   r=q.locator(selector).bounding_box();cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':r['x']+r['width']/2,'y':r['y']+r['height']/2}]})
  def release_pedal():cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
@@ -82,7 +82,7 @@ with sync_playwright() as pw:
   assert not final['contacts'] and not final['bad'] and not final['infractions'],final
   if final['ok']:break
  assert final['ok'],final
- summary=q.evaluate("()=>({tour:r29Tour.get(),km:trip.km,seconds:trip.time,visited:trip.visited,checkins:tourR17.count(),ledger:trip.ledger,infractions:trip.infractions})")
+ summary=q.evaluate("()=>({tour:r29Tour.get(),km:trip.km,seconds:trip.time,visited:trip.visited,checkins:tourR17.count(),ledger:trip.ledger,infractions:trip.infractions,stream:typeof loopR26.streamStats==='undefined'?null:{...loopR26.streamStats}})")
  print('SUMMARY',summary,flush=True)
  assert summary['checkins']==10 and len(summary['ledger'])==10 and not summary['infractions'] and summary['tour']['last']['full'],summary
  (D/'continuous.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))

@@ -471,6 +471,12 @@ for (let [s, sign] of [
       floor(scene, kyotoLawnMat, (a + b) / 2, -0.27, -(c + d) / 2, b - a, d - c);
   box(scene, revetmentStone, 0, -2.25, -s + sign, 1200, 4, 2);
   floor(scene, grass, 0, -3.32, -s - sign * 5, 610, 11);
+  // Distinct Kamogawa river profile: sloping grass shoulder behind the
+  // lower pedestrian walk. Built as a single ribbon on the water side
+  // of the existing revetment, below road/bridge grade; not a collider.
+  const shoulder=group();
+  grid(shoulder,kyotoLawnMat,62,3,(u,v)=>[(u-.5)*610,-.26-2.98*v,-s-sign*(1.13+1.72*v)]);
+  bake(shoulder);shoulder.traverse(o=>{if(o.isMesh)o.receiveShadow=true;});
   floor(scene, sand, 0, -3.29, -s - sign * 4.5, 610, 3.6);
   let bank = group();
   for (let i = 0; i < 205; i++) {
@@ -1040,7 +1046,7 @@ const treeShadow = unlit(0x1d2b3a, {
     }),
   ),
 });
-function tree(g, x, z, h = 8, y = 0.15, far = false, forceKind = '') {
+function tree(g, x, z, h = 8, y = 0.15, far = false, forceKind = '', keepSeed = false) {
   if(!g.userData.r45Prototype)r45SolidPost(g,x,y,z,h*.046,'tree');
   let rTone = rand();
   let isSakura = forceKind === 'sakura' || (!forceKind && rTone > 0.92);
@@ -1094,13 +1100,17 @@ function tree(g, x, z, h = 8, y = 0.15, far = false, forceKind = '') {
       rod(g, barkMat, [midX, startY, midZ], [midBX, midBY, midBZ], h * 0.017, h * 0.01, 5);
       rod(g, barkMat, [midBX, midBY, midBZ], [X, Y - h * 0.03, Z], h * 0.01, h * 0.0045, 5);
     }
+    // On an existing site only, changing the displayed species must
+    // preserve the original PRNG draw count. Thus all later traffic /
+    // scenery placement is unchanged by this artistic adjustment.
+    const leafVariance=keepSeed?(rTone<=.74?rand(-.16,.16):.16*sin(i*2.48+rTone*6)):null;
     let leafMat = isSakura
       ? leaves[5]
       : isMaple
         ? leaves[3]
         : isGinkgo
           ? leaves[4]
-          : leaves[tier + rand(-0.16, 0.16) > 0.6 ? 1 : i % 3 === 0 ? 0 : 2];
+          : leaves[tier + (keepSeed?leafVariance:rand(-0.16, 0.16)) > 0.6 ? 1 : i % 3 === 0 ? 0 : 2];
     const bough = mesh(g, leafBoughGeo, leafMat, X, Y, Z);
     const sc = h * (far ? rand(0.32, 0.44) : rand(0.25, 0.38)) * (1.06 - tier * 0.22);
     bough.scale.set(sc * (isSakura ? 1.16 : 1.06), sc * (isSakura ? 0.8 : 0.88), sc * (isSakura ? 1.16 : 1.06));

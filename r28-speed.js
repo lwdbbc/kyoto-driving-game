@@ -21,11 +21,11 @@ const r28Speed=(()=>{
   const warm=type==='ninen',c=canvas(512,256,(a,w,h)=>{
    // Smaller graded stone blocks, weathered variation and softer joints.
    // Same 512x256 texture allocation as R62B (no new download or GPU pass).
-   const cols=warm?28:40,rows=warm?14:12,cw=w/cols,rh=h/rows;
-   a.fillStyle=warm?'#625c52':'#444a47';a.fillRect(0,0,w,h);
+   const cols=warm?24:25,rows=warm?9:13,cw=w/cols,rh=h/rows;
+   a.fillStyle=warm?'#6e6254':'#39444c';a.fillRect(0,0,w,h);
    for(let r=0;r<rows;r++)for(let c=-1;c<=cols;c++){
-    const x=c*cw+(r%2)*cw*.5,y=r*rh,v=(((r+2)*97+(c+3)*61)%23),pad=.7;
-    const color=warm?[139+v,128+v,111+v]:[85+v,91+v,87+v];
+    const x=c*cw+(warm?r%2:0)*cw*.5,y=r*rh,v=(((r+2)*97+(c+3)*61)%23),pad=.7;
+    const color=warm?[155+v,140+v,118+v]:[89+v,106+v,118+v];
     const g=a.createLinearGradient(x,y,x+cw,y+rh);
     g.addColorStop(0,`rgb(${color.map(k=>k+9)})`);g.addColorStop(.53,`rgb(${color})`);g.addColorStop(1,`rgb(${color.map(k=>k-8)})`);
     a.fillStyle=g;a.fillRect(x+pad,y+pad,cw-pad*2,rh-pad*2);
@@ -33,8 +33,8 @@ const r28Speed=(()=>{
     a.fillStyle='rgba(29,27,23,.11)';
     for(let j=0;j<8;j++){const dx=((j*17+(c+3)*7+r*19)%Math.max(1,Math.floor(cw-3))),dy=((j*11+r*7+(c+3)*3)%Math.max(1,Math.floor(rh-3)));a.fillRect(x+1+dx,y+1+dy,1,1);}
    }
-   if(!warm){a.fillStyle='#69574a';a.fillRect(0,0,w,4);a.fillRect(0,h-4,w,4);}
-  });stoneMats.set(type,ink(c));
+   if(!warm){a.fillStyle='#53606a';a.fillRect(0,0,w,4);a.fillRect(0,h-4,w,4);}
+  });const map=texture(c);stoneMats.set(type,material(0xffffff,{map,roughness:warm?.94:.83,metalness:0,bumpMap:map,bumpScale:.014}));
  }return stoneMats.get(type);}
  // R32: posted limits are advisory in manual mode. Only a requested
  // driver aid may command a pedal; never overwrite integrated velocity.

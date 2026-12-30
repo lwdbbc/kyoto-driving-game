@@ -134,6 +134,13 @@ const r28Landmarks=(()=>{
     box(g,dark,0,hallY+3.48,hallZ-4.25,14.5,.26,.32);
     roof(g,0,hallY+3.63,hallZ,16.4,10.8,2.45,tileMat);
     roof(g,0,hallY+3.0,hallZ-5.24,11.7,4.7,.88,teahouseRoofMat);
+    // Bright ceremonial red brackets and gold ridge pin, all above
+    // the original porch axis. The Hachiman silhouette remains unique.
+    box(g,red,0,hallY+2.88,hallZ-5.25,11.4,.18,.20);
+    for(const a of [-1,1]){
+      box(g,red,a*5.1,hallY+2.78,hallZ-5.25,.34,.42,.42);
+      box(g,0xb49a6c,a*4.72,hallY+6.07,hallZ,.46,.20,.36);
+    }
     for(const a of [-1,1]){
       stoneLantern(g,a*8.2,.93,10.1,.9);
       // modest stone purification basin and roofed side structure
@@ -200,6 +207,13 @@ const r28Landmarks=(()=>{
     }
     box(g,dark,hx,hy+4.11,hz-4.25,17.6,.30,.38);
     roof(g,hx,hy+4.20,hz,20.9,10.9,3.45,teahouseRoofMat);
+    // Low ridge crest and broad fascia catch the changing daylight.
+    // Roof is on the original Kiyomizu stage (off the drivable summit).
+    box(g,0x433c32,hx,hy+7.68,hz,12.35,.19,.31);
+    for(const i of [-1,1]){
+      box(g,oldWood,hx+i*5.99,hy+7.78,hz,.37,.19,.36);
+      box(g,oldWood,hx+i*10.1,hy+4.08,hz,.28,.24,10.2);
+    }
     // Decorative gable ridge and short front porch eaves.
     roof(g,hx,hy+3.82,hz-4.9,18.1,4.1,.9,teahouseRoofMat);
     for(const x of [-12.5,13.1])stoneLantern(g,x,hy,-10.7,1);

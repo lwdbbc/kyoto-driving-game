@@ -4,15 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>京都兜风｜鸭川到东山</title>
-    <link rel="stylesheet" href="./style.css?v=20261230r78" />
-    <link rel="stylesheet" href="./travel.css?v=20261230r78" />
+    <link rel="stylesheet" href="./style.css?v=20261230r79" />
+    <link rel="stylesheet" href="./travel.css?v=20261230r79" />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./r29-tour.css?v=20261230r78" />
-    <link rel="stylesheet" href="./r33-tour-ui.css?v=20261230r78" />
-      <link rel="stylesheet" href="./tour-r17.css?v=20261230r78">
-      <link rel="stylesheet" href="./tour-r18.css?v=20261230r78">
-      <link rel="stylesheet" href="./r36-hud.css?v=20261230r78">
-      <link rel="stylesheet" href="./r40-police-visual.css?v=20261230r78">
+    <link rel="stylesheet" href="./r29-tour.css?v=20261230r79" />
+    <link rel="stylesheet" href="./r33-tour-ui.css?v=20261230r79" />
+      <link rel="stylesheet" href="./tour-r17.css?v=20261230r79">
+      <link rel="stylesheet" href="./tour-r18.css?v=20261230r79">
+      <link rel="stylesheet" href="./r36-hud.css?v=20261230r79">
+      <link rel="stylesheet" href="./r40-police-visual.css?v=20261230r79">
 </head>
   <body>
     <canvas id="view" aria-label="右舵驾驶，按 W 起步"></canvas>
@@ -255,7 +255,7 @@
       <div class="cap">鸭川到东山　 /　 全程驾驶</div>
       <h1>京都兜风</h1>
       <div class="choose quality-row">
-        <b id="quality">画质</b><button id="eco">流畅</button><button id="standard">标准</button><button id="high">高清</button>
+        <b id="quality">画质</b><button id="eco" type="button" title="轻量渲染，优先流畅">流畅</button><button id="standard" type="button" title="实时阴影与清晰度均衡（推荐）">均衡</button><button id="high" type="button" title="更多细节与高清阴影">精美</button>
       </div>
       <label class="assist r50-camera-row">车外镜头
         <select id="r50ExteriorCamera" aria-describedby="r50ExteriorHint"><option value="classic" selected>全景跟随</option><option value="sport">运动低机位</option></select>
@@ -399,6 +399,7 @@
         dismiss.onclick=function(){box.hidden=true;};
         boot.setPhase=function(value){if(!boot.ready&&!boot.failed)boot.phase=value;};
         boot.markCoreReady=function(){boot.coreReady=true;boot.setPhase('完成首帧，检查入口脚本');};
+        boot.scriptFailure=function(file){if(!boot.ready&&!boot.failed)present('fatal',info(file,0,'重试后仍无法下载脚本'));};
         boot.finish=function(){
           if(!boot.coreReady||boot.failed){
             if(!boot.failed)present('fatal',info('drive.js',0,'入口初始化未完成'));
@@ -417,6 +418,7 @@
             if(!local)return;
             var msg=info(target.src,0,'脚本无法下载或解析');
             if(optionalPhoto(target.src)){note('optional-photo',msg);return;}
+            if(target.dataset.kyotoManaged==='1'&&!boot.ready){note('script-retry',msg);return;}
             note('script',msg);if(!boot.ready&&!boot.failed)present('fatal',msg);
             return;
           }
@@ -452,84 +454,65 @@
         },45000);
       })();
     </script>
-    <script src="./lib/three.min.js?v=20261230r78"></script>
-    <script src="./lib/gltf-loader.js?v=20261230r78"></script>
-    <script src="./startup-r20.js?v=20261230r78"></script>
-    <script src="./software.js?v=20261230r78"></script>
-    <script src="./core.js?v=20261230r78"></script>
-    <script src="./cinematic-art.js?v=20261230r78"></script>
-    <script src="./people-art.js?v=20261230r78"></script>
-    <script src="./crowd-motion-r10.js?v=20261230r78"></script>
-    <script src="./crowd-appearance-r12.js?v=20261230r78"></script>
-    <script src="./gion-crowd.js?v=20261230r78"></script>
-    <script src="./coach-glass-r9.js?v=20261230r78"></script>
-    <script src="./r46-coach-fit.js?v=20261230r78"></script>
-    <script src="./r46-coach.js?v=20261230r78"></script>
-    <script src="./gion-pilot.js?v=20261230r78"></script>
-    <script src="./street-atmos-r15.js?v=20261230r78"></script>
-    <script src="./gion-shop-life.js?v=20261230r78"></script>
-    <script src="./route-shop-r13.js?v=20261230r78"></script>
-    <script src="./route-life.js?v=20261230r78"></script>
-    <script src="./scene-details.js?v=20261230r78"></script>
-    <script src="./landscape.js?v=20261230r78"></script>
-    <script src="./season-r21.js?v=20261230r78"></script>
-    <script src="./night-r19.js?v=20261230r78"></script>
-    <script src="./street.js?v=20261230r78"></script>
-    <script src="./sedan.js?v=20261230r78"></script>
-    <script src="./traffic.js?v=20261230r78"></script>
-    <script src="./traffic-r14.js?v=20261230r78"></script>
-    <script src="./traffic-art.js?v=20261230r78"></script>
-    <script src="./street-sound-r16.js?v=20261230r78"></script>
-    <script src="./audio.js?v=20261230r78"></script>
-    <script src="./r42-driving-audio.js?v=20261230r78"></script>
-    <script src="./route.js?v=20261230r78"></script>
-    <script src="./r28-speed.js?v=20261230r78"></script>
-    <script src="./loop-r26.js?v=20261230r78"></script>
-    <script src="./prices.js?v=20261230r78"></script>
-    <script src="./places.js?v=20261230r78"></script>
-    <script src="./costs.js?v=20261230r78"></script>
-    <script src="./r35-enforcement.js?v=20261230r78"></script>
-    <script src="./rules.js?v=20261230r78"></script>
-    <script src="./return.js?v=20261230r78"></script>
-    <script src="./photo-catalog-r20.js?v=20261230r78"></script>
-    <script src="./higashiyama.js?v=20261230r78"></script>
-    <script src="./guide.js?v=20261230r78"></script>
-    <script src="./forecourts.js?v=20261230r78"></script>
-    <script src="./landmarks-r22.js?v=20261230r78"></script>
-    <script src="./album.js?v=20261230r78"></script>
-    <script src="./journey.js?v=20261230r78"></script>
-    <script src="./journal.js?v=20261230r78"></script>
-    <script src="./tour-r17.js?v=20261230r78"></script>
-    <script src="./hill-meet-r24.js?v=20261230r78"></script>
-    <script src="./navigation.js?v=20261230r78"></script>
-    <script src="./force-landscape.js?v=20261230r78"></script>
-    <script src="./tour-r18.js?v=20261230r78"></script>
-    <script src="./controls.js?v=20261230r78"></script>
-    <script src="./cinema.js?v=20261230r78"></script>
-    <script src="./art-status.js?v=20261230r78"></script>
-    <script src="./reverse-r25.js?v=20261230r78"></script>
-    <script src="./r28-commerce.js?v=20261230r78"></script>
-    <script src="./r34-facilities.js?v=20261230r78"></script>
-    <script src="./r28-nature.js?v=20261230r78"></script>
-    <script src="./r28-landmarks.js?v=20261230r78"></script>
-    <script src="./r29-tour.js?v=20261230r78"></script>
-    <script src="./r31-stops.js?v=20261230r78"></script>
-    <script src="./r31-autopilot.js?v=20261230r78"></script>
-    <script src="./r36-hud.js?v=20261230r78"></script>
-    <script src="./r37-b-junction.js?v=20261230r78"></script>
-    <script src="./r37-b-shops.js?v=20261230r78"></script>
-    <script src="./r39-sport.js?v=20261230r78"></script>
-    <script src="./r40-police-visual.js?v=20261230r78"></script>
-    <script src="./r41-road-feedback.js?v=20261230r78"></script>
-    <script src="./r48-grip.js?v=20261230r78"></script>
-    <script src="./r50-camera.js?v=20261230r78"></script>
-    <script src="./r62-incident.js?v=20261230r78"></script>
-    <script src="./drive.js?v=20261230r78"></script>
-    <script src="./getout.js?v=20261230r78"></script>
     <script>
-      (function () {
-        if(window.kyotoBoot)window.kyotoBoot.finish();
-        // Test release: do not load external visitor analytics.
+      // R79: controlled rolling prefetch and ordered classic scripts.
+      // A transient script download failure must not execute its dependents
+      // or leave the entry permanently broken. Retry the immutable URL once.
+      (function(){
+        var assets=[
+        "./lib/three.min.js", "./lib/gltf-loader.js", "./startup-r20.js", "./software.js",
+        "./core.js", "./cinematic-art.js", "./people-art.js", "./crowd-motion-r10.js",
+        "./crowd-appearance-r12.js", "./gion-crowd.js", "./coach-glass-r9.js", "./r46-coach-fit.js",
+        "./r46-coach.js", "./gion-pilot.js", "./street-atmos-r15.js", "./gion-shop-life.js",
+        "./route-shop-r13.js", "./route-life.js", "./scene-details.js", "./landscape.js",
+        "./season-r21.js", "./night-r19.js", "./street.js", "./sedan.js",
+        "./traffic.js", "./traffic-r14.js", "./traffic-art.js", "./street-sound-r16.js",
+        "./audio.js", "./r42-driving-audio.js", "./route.js", "./r28-speed.js",
+        "./loop-r26.js", "./prices.js", "./places.js", "./costs.js",
+        "./r35-enforcement.js", "./rules.js", "./return.js", "./photo-catalog-r20.js",
+        "./higashiyama.js", "./guide.js", "./forecourts.js", "./landmarks-r22.js",
+        "./album.js", "./journey.js", "./journal.js", "./tour-r17.js",
+        "./hill-meet-r24.js", "./navigation.js", "./force-landscape.js", "./tour-r18.js",
+        "./controls.js", "./cinema.js", "./art-status.js", "./reverse-r25.js",
+        "./r28-commerce.js", "./r34-facilities.js", "./r28-nature.js", "./r28-landmarks.js",
+        "./r29-tour.js", "./r31-stops.js", "./r31-autopilot.js", "./r36-hud.js",
+        "./r37-b-junction.js", "./r37-b-shops.js", "./r39-sport.js", "./r40-police-visual.js",
+        "./r41-road-feedback.js", "./r48-grip.js", "./r50-camera.js", "./r62-incident.js",
+        "./drive.js", "./getout.js"
+        ], version='20261230r79', boot=window.kyotoBoot, cursor=0, prefetched=new Set(), links=new Map();
+        boot.scriptLoads={total:assets.length,loaded:0,retries:0,failed:0};
+        function url(file,retry){return file+'?v='+version+(retry?'&bootretry=1':'');}
+        function prefetch(){
+          for(var k=cursor;k<Math.min(assets.length,cursor+4);k++){
+            if(prefetched.has(k))continue;
+            prefetched.add(k);
+            var link=document.createElement('link');link.rel='preload';link.as='script';link.href=url(assets[k],false);
+            document.head.appendChild(link);links.set(k,link);
+          }
+        }
+        function next(){
+          if(boot.failed)return;
+          if(cursor>=assets.length){boot.finish();return;}
+          prefetch();load(cursor,false);
+        }
+        function load(i,retry){
+          if(boot.failed)return;
+          var script=document.createElement('script');script.async=false;script.dataset.kyotoManaged='1';script.src=url(assets[i],retry);
+          script.onload=function(){
+            if(links.has(i)){links.get(i).remove();links.delete(i);}
+            if(boot.failed)return;
+            boot.scriptLoads.loaded++;cursor=i+1;next();
+          };
+          script.onerror=function(){
+            script.remove();
+            if(links.has(i)){links.get(i).remove();links.delete(i);}
+            if(boot.failed)return;
+            if(!retry){boot.scriptLoads.retries++;setTimeout(function(){load(i,true);},160);}
+            else{boot.scriptLoads.failed++;boot.scriptFailure(assets[i]);}
+          };
+          document.body.appendChild(script);
+        }
+        next();
       })();
     </script>
   </body>

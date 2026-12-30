@@ -1,9 +1,12 @@
 'use strict';
 // R20: single version key for direct static hosting. The release packer
 // additionally nests all static paths under an immutable release directory.
-const KYOTO_ASSET_VERSION='20261230r78';
+const KYOTO_ASSET_VERSION='20261230r79';
 const startupR20=(()=>{
   const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform||navigator.userAgent));
+  // R79: keep desktop source textures; phones receive smaller WebP road maps.
+  // Three texture color-space and normal/roughness assignments stay unchanged.
+  const mobileTexture=apple||/Android/i.test(navigator.userAgent)||!!window.matchMedia?.('(pointer: coarse)').matches;
   const personAsset=input=>/assets\/people\/(?:policeman-in-light-blue-uniform|east-asian-(?:man|woman)-head|southeast-asian-(?:man|woman)-head)\.glb(?:[?#]|$)/.test(String(input));
   let allowed=false,active=0,activePeople=0,seq=0,started=false,firstReady=0;
   const textureBudget={sets:0,images:0,originalPixels:0,budgetPixels:0,errors:0,peakPeopleDecodes:0,worldSets:0,worldOriginal:0,worldBudget:0,worldImages:0,worldErrors:0};
@@ -62,6 +65,7 @@ const startupR20=(()=>{
     if(!input||/^(blob:|data:)/i.test(input))return input;
     const u=new URL(input,document.baseURI),base=new URL('.',document.baseURI);
     if(u.origin!==base.origin||!u.pathname.startsWith(base.pathname))return input;
+    if(mobileTexture)u.pathname=u.pathname.replace(/(\/assets\/gion\/road-(?:color|normal|rough))\.jpg$/, '$1-mobile.webp');
     u.searchParams.delete('t');u.searchParams.set('v',KYOTO_ASSET_VERSION);
     return u.href;
   }

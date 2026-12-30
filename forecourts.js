@@ -78,6 +78,7 @@ function buildForecourt(b) {
   let root = group(),
     g = group(root),
     gate;
+  g.userData.r79StaticShadow=true;
   const Y = (d, v) => gradeY(d) + garageDepth(d, lineS(d) - v);
   if (!peak) bayOutline(g, b);
   if (!river && !peak) {
@@ -95,11 +96,36 @@ function buildForecourt(b) {
       const d = mid + i + 0.5,
         s = lineS(d),
         y = Y(d, back);
-      box(g, gardenStone, -d, y + 0.434, -s + back, 1.04, 1.09, 0.39, Math.atan(slope(d)));
-      box(g, capStone, -d, y + 0.99, -s + back, 1.055, 0.11, 0.51, Math.atan(slope(d)));
+      box(g, b.id==='gion'?0xb5aea0:b.id==='coin'?0x514337:b.id==='garden'?0x8f9b83:b.id==='street'?bambooFenceMat:gardenStone, -d, y + 0.434, -s + back, 1.04, 1.09, 0.39, Math.atan(slope(d)));
+      box(g, b.id==='coin'?0x302b26:b.id==='gion'?0x683d2a:b.id==='street'?0x7a8350:capStone, -d, y + 0.99, -s + back, 1.055, 0.11, 0.51, Math.atan(slope(d)));
+      // Site-specific finish on the same existing rear wall, not new
+      // obstacles: Gion red lacquer posts, lattice town dark timber,
+      // maple court mossy ashlar, bamboo lane bound cane strips.
+      if(b.id==='coin')for(let j=0;j<3;j++)box(g,0x84705a,-d+.26*(j-1),y+.45,-s+back-.207,.046,.86,.05,Math.atan(slope(d)));
+      if(b.id==='gion'&&i%2===0)box(g,0x9d4833,-d,y+.48,-s+back-.208,.115,.92,.061,Math.atan(slope(d)));
+      // Garden court has a continuous tile-capped pale infill on the
+      // back of the existing retaining wall, and stone lattice town
+      // ends with a distinctive higher dark timber screen. Frontage
+      // and pedestrian/access geometry are deliberately unchanged.
+      if(b.id==='garden'){
+        box(g,paleWall,-d,y+1.32,-s+back+.075,1.01,.55,.225,Math.atan(slope(d)));
+        box(g,tileMat,-d,y+1.65,-s+back+.075,1.05,.13,.41,Math.atan(slope(d)));
+      }
+      if(b.id==='coin'){
+        box(g,0x514338,-d,y+1.22,-s+back+.065,1.01,.37,.20,Math.atan(slope(d)));
+        for(let j=0;j<3;j++)box(g,0x937858,-d+.26*(j-1),y+1.22,-s+back-.065,.045,.37,.04,Math.atan(slope(d)));
+      }
       if (i % 4 === 0) {
         plane(g, hydra, -d, y + 0.56, -s + back - 0.33, 1.57, 0.94, PI);
-        if (!mall && (!(b.r22New||b.id==='temple')||Math.abs(i)>13)) tree(g, -d, -s + back + 2.1, 5.7 + ((i + 20) % 3), y, true);
+        if (!mall && (!(b.r22New||b.id==='temple')||Math.abs(i)>13)) tree(g, -d, -s + back + 2.1, 5.7 + ((i + 20) % 3), y, true,b.id==='gion'?'sakura':b.id==='garden'?'maple':b.id==='street'?'evergreen':b.id==='coin'?'ginkgo':'',true);
+        // Bamboo parking-side grove echoes the original opposite-side
+        // stalks. Behind the wall, entirely outside the parking mask,
+        // using existing material/leaf atlas and batched geometry.
+        if(b.id==='street')for(let j=0;j<3;j++){
+          const X=-d+(j-1)*.68,Z=-s+back+3.3+.23*j,H=6.7+(i+20)%3*.45+j*.32;
+          rod(g,bambooMat,[X,y,Z],[X+.12*(j-1),y+H,Z+.16],.089,.049,6);
+          plane(g,leaves[j%3],X,y+H*.86,Z,2.15,2.8,.7+j*.8,-.31);
+        }
       }
     }
     for (let a of [-1, 1]) {
@@ -141,10 +167,27 @@ function buildForecourt(b) {
         for (let k = 0; k < 3; k++)
           box(g, 0x383935, x + j, -1.98 + k * 0.27, s + 18.721, 0.922, 0.11, 0.022);
       }
-      box(g, 0xd8d2bf, x, 4.92, s + 14.8, 39.95, 4.58, 12.6);
-      box(g, 0x343d40, x, 5.32, s + 8.46, 39.88, 1.61, 0.26);
+      box(g, 0xc5c5bd, x, 4.92, s + 14.8, 39.95, 4.58, 12.6);
+      box(g, 0x344b55, x, 5.32, s + 8.46, 39.88, 1.61, 0.26);
+      const retail=['珈琲','和菓子','書店','呉服','陶器','文具'];
+      for(let k=0;k<6;k++){
+        const xx=x-16.4+k*6.56;
+        // Modern commercial pavilion divisions, each business window
+        // framed by slim deep-gray aluminum and a unique sign.
+        box(g,0x60727a,xx-3.15,5.78,s+8.21,.11,2.76,.15);
+        box(g,0x344952,xx,6.50,s+8.24,6.21,.40,.14);
+        plane(g,label(retail[k],['#3c5248','#71453a','#3f5366','#583c52','#795f48','#38575d'][k],'#fff8df',192,72,48),xx,6.50,s+8.15,2.5,.32,PI);
+      }
+      box(g,0x6d8186,x,6.91,s+8.24,39.86,.13,.22);
+      box(g,0x52666d,x,4.39,s+8.23,39.88,.12,.18);
       for (let k = -18; k <= 18; k += 3) {
         box(g, typeof trafficGlass !== 'undefined' ? trafficGlass : 0x476b75, x + k, 5.32, s + 8.292, 2.86, 1.36, 0.08);
+        // Distinct individual upper-floor retail window displays rather
+        // than one uninterrupted blue slab. Use already shared light
+        // material, with slender metal mullions and neutral backdrop.
+        box(g, [0xf2d5a0,0x9db2b7,0xc69b79,0xd5ddb9][((k+18)/3)%4],x+k,5.15,s+8.22,2.48,.68,.036);
+        box(g,0x263b43,x+k+1.42,5.32,s+8.19,.09,1.48,.095);
+        box(g,0x576b70,x+k,5.82,s+8.18,2.84,.066,.1);
         box(g, lit, x + k, 2.54, s + 13.2, 0.21, 0.11, 6.47);
       }
       for (let k of [-19.8, 19.8]) box(g, 0xaaa9a3, x + k, 0, s + 14, 0.56, 5.4, 11.4);

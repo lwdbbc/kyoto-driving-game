@@ -11,10 +11,11 @@ const cinema = (() => {
       draw(cam) { renderer.render(scene, cam); },
       reduce() {},
       reset() {},
+      setBudget() {},
     };
   }
 
-  let fx, disabled = false, reduced = false;
+  let fx, disabled = false, reduced = false, suspended=false;
   const origin = new T.Vector2();
   const sunPoint = new T.Vector3();
   const vertexShader = `
@@ -109,7 +110,7 @@ const cinema = (() => {
   }
   function draw(cam) {
     renderer.render(scene,cam);
-    if (!context || disabled || qualityMode !== 'high' || context.isContextLost()) return;
+    if (!context || disabled || suspended || qualityMode !== 'high' || context.isContextLost()) return;
     // Show the pilot geometry itself, not a framebuffer filter. Native draw
     // is also the safest path on constrained/browser-specific GPUs.
     if (cam.position.z < -50 && cam.position.z > -300 && Math.abs(cam.position.x) < 60) return;
@@ -161,8 +162,15 @@ const cinema = (() => {
     release();
   }
   function reset() {
-    reduced = false;
+    reduced = suspended = false;
     release();
   }
-  return { draw, reduce, reset };
+  function setBudget(pressure){
+    const r=pressure>=1,s=pressure>=2;
+    if(r===reduced&&s===suspended)return;
+    reduced=r;suspended=s;
+    // Release stale/costly targets; native scene continues uninterrupted.
+    release();
+  }
+  return { draw, reduce, reset, setBudget };
 })();

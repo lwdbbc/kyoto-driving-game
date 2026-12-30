@@ -1296,6 +1296,7 @@ function applyShadowResolution(size) {
 function setupSunlight(on) {
   if (!renderer.shadowMap) return;
   renderer.shadowMap.enabled = on;
+  sun.castShadow = on;
   if (!on) return;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -1327,7 +1328,7 @@ function setupSunlight(on) {
   });
   for (let { g } of blocks)
     g.traverse((o) => {
-      if (o.isMesh && !o.material.transparent) o.castShadow = true;
+      if (o.isMesh && !o.userData.r79ShadowRole && !o.material.transparent) o.castShadow = true;
     });
   for (let grp of [
     typeof props !== 'undefined' ? props : null,
@@ -1339,13 +1340,13 @@ function setupSunlight(on) {
   ]) {
     if (!grp) continue;
     grp.traverse((o) => {
-      if (o.isMesh && !o.material.transparent && !o.material.alphaTest) o.castShadow = true;
+      if (o.isMesh && !o.userData.r79ShadowRole && !o.material.transparent && !o.material.alphaTest) o.castShadow = true;
     });
   }
   if (typeof hillParts !== 'undefined') {
     for (let { g } of hillParts)
       g.traverse((o) => {
-        if (o.isMesh && !o.material.transparent && !o.material.alphaTest) o.castShadow = true;
+        if (o.isMesh && !o.userData.r79ShadowRole && !o.material.transparent && !o.material.alphaTest) o.castShadow = true;
       });
   }
   for (let car of [player, lead, opposite]) {
@@ -1355,7 +1356,7 @@ function setupSunlight(on) {
   }
   for (let c of extraTraffic) {
     c.mesh.root.traverse((o) => {
-      if (o.isMesh && !o.material.transparent) o.castShadow = true;
+      if (o.isMesh && !o.userData.r79ShadowRole && !o.material.transparent) o.castShadow = true;
     });
   }
   shadowAnchor = { x: 1e9, z: 1e9 };
@@ -1369,9 +1370,11 @@ function updateSunShadow(p, force = false) {
   const ty = gradeY(-p.x);
   const moved = Math.hypot(tx - shadowAnchor.x, tz - shadowAnchor.z);
   const moving = abs(p.v || 0) > 0.12;
-  const stride = _isCoarsePointer ? 6 : 3;
-  const walkersNearby = qualityMode === 'high' && p.s>148 && p.s<231 && abs(p.x)<18;
-  if (!force && !(walkersNearby && frames % (stride*2) === 0) && moved < 2.2 && (!moving || typeof frames === 'undefined' || frames % stride !== 0)) return;
+  const pressure = typeof r79Perf === 'undefined' ? 0 : r79Perf.pressure;
+  const stride = (_isCoarsePointer ? (qualityMode === 'high' ? 4 : 6) : (qualityMode === 'high' ? 2 : 3)) + pressure * 3;
+  const walkersNearby = p.s > 148 && p.s < 231 && abs(p.x) < 18;
+  const movedThreshold = 2.2 + pressure * 0.55;
+  if (!force && !(walkersNearby && pressure < 2 && frames % (stride * 2) === 0) && moved < movedThreshold && (!moving || typeof frames === 'undefined' || frames % stride !== 0)) return;
   shadowAnchor = { x: tx, z: tz };
   sun.target.position.set(tx, ty, tz);
   sun.position.set(tx + sunOffset.x, ty + sunOffset.y, tz + sunOffset.z);

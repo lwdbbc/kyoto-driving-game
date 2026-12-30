@@ -415,3 +415,71 @@ html.force-landscape #quickKeys{bottom:calc(var(--B) + clamp(78px,22vw,110px) + 
  max-height:max(82px,calc(var(--fl-h,100dvw) - var(--B) - clamp(78px,22vw,110px) - 140px))!important;
  width:min(325px,51%);grid-template-columns:repeat(2,minmax(0,1fr));padding:5px;overflow:auto}
 html.force-landscape #quickKeys button{min-height:40px;padding:5px;white-space:normal}
+
+/* R79: one edge-aligned control system. Keep the steering capture area and
+   full-size pedal targets unchanged. Guidance and ephemeral cues are passive;
+   actual buttons have a distinct outline and at least a 44px touch target. */
+:root{--r79-panel:#173733bd;--r79-border:#cde9db69;--r79-action:#254f48da}
+#guide,#autoTourR33,#sideStop:not([hidden]),#meter,#spotBar,.top-tools nav,#driverBar{
+ border-radius:8px;border-color:var(--r79-border);box-shadow:none;
+ background-color:var(--r79-panel);
+}
+.top-tools nav button,#driverBar button,#quickKeys button,#autoTourAction,#forceLandscapeExit{
+ border-radius:7px;
+}
+.top-tools nav button:not(#menu):not(#camera){min-width:44px!important;padding-inline:4px!important}
+.top-tools nav button span{font-size:11px}
+#menuQuality{font-size:11px;line-height:1.1}
+#spotBar{min-height:44px;font-size:11px;padding:3px 7px}
+#driverBar{gap:2px}
+#driverBar button:not(#nextAction):not(.suggested):not(.pressed){
+ background-color:var(--r79-action);border-color:var(--r79-border);
+}
+#driverBar #allKeys{min-width:44px}
+#pedalPair button{border-radius:12px;font-size:15px;text-shadow:0 1px 2px #0009}
+#pedalPair button.down{outline:2px solid #fff3b3;outline-offset:-4px}
+#quickKeys{border-radius:8px}
+#quickKeys button{min-height:44px!important}
+#guide,#sideStop:not([hidden]){pointer-events:none}
+#getOut:not([hidden]){
+ min-width:104px;min-height:44px;padding:5px 14px;border-radius:9px;
+ background:#ba632edc;box-shadow:none;animation:none;
+}
+#getOut span{font-size:16px;letter-spacing:1px}
+#getOut small{font-size:11px;letter-spacing:0}
+/* Second toolbar row has real 44px targets. The one-line notice owns the
+   narrow strip beneath it, not the centre of the roadway or control rail. */
+html body #notice[data-r36-pulse=live],
+html body #violationBanner[data-r36-pulse=live],
+html body #violationBanner.show[data-r36-pulse=live],
+html body[data-r36-alert=police] #impoundBanner[data-r36-pulse=live],
+html body[data-r36-alert=police] #impoundBanner[data-r35=yes][data-r36-pulse=live],
+html body:has(#r40-rear-preview:not([hidden])) #notice[data-r36-pulse=live],
+html body:has(#r40-rear-preview:not([hidden])) #violationBanner[data-r36-pulse=live],
+html body[data-r36-alert=police]:has(#r40-rear-preview:not([hidden])) #impoundBanner[data-r36-pulse=live]{
+ top:calc(max(6px,env(safe-area-inset-top)) + 100px)!important;
+ right:max(12px,env(safe-area-inset-right))!important;
+ border-radius:7px!important;font-size:11px!important;
+}
+html body:has(#quickKeys:not([hidden])) #notice,
+html body:has(#quickKeys:not([hidden])) #violationBanner,
+html body:has(#quickKeys:not([hidden])) #impoundBanner{visibility:hidden!important}
+@media(orientation:landscape) and (any-pointer:coarse){
+ #driverBar,#quickKeys{right:max(24px,calc(env(safe-area-inset-right) + 12px))}
+ #quickKeys{max-height:max(82px,calc(100vh - var(--B) - clamp(78px,22vh,110px) - 164px))!important}
+}
+html.force-landscape #spotBar{margin-right:108px}
+html.force-landscape #forceLandscapeExit{
+ top:calc(max(6px,env(safe-area-inset-top)) + 54px);min-width:100px;min-height:44px;padding:3px 6px;
+ font-size:11px;border-color:var(--r79-border);background:var(--r79-panel)
+}
+html.force-landscape #forceLandscapeExit.armed{background:#a63826ee;border-color:#ffd59a}
+html.force-landscape .top-tools nav button{height:44px;min-height:44px;width:auto}
+html.force-landscape .top-tools nav button:not(#menu):not(#camera){min-width:44px!important}
+html.force-landscape .top-tools nav button span{display:block;font-size:11px}
+html.force-landscape body #notice[data-r36-pulse=live],
+html.force-landscape body #violationBanner[data-r36-pulse=live],
+html.force-landscape body[data-r36-alert=police] #impoundBanner[data-r36-pulse=live]{
+ top:calc(max(6px,env(safe-area-inset-top)) + 100px)!important;right:var(--R,12px)!important
+}
+html.force-landscape #quickKeys{max-height:max(82px,calc(var(--fl-h,100dvw) - var(--B) - clamp(78px,22vw,110px) - 164px))!important}

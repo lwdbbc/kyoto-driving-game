@@ -119,7 +119,7 @@ const trafficArt=(()=>{
     };
     m.customProgramCacheKey=()=> 'trafficGlass-v3-'+category+'-'+(detailed?'high':'standard');
     if('clearcoat' in m&&detailed){m.clearcoat=.76;m.clearcoatRoughness=.11;}
-    m.envMapIntensity=detailed?1.26:.76;
+    m.envMapIntensity=detailed?1.48:.84;
   }
   // Wheel faces are perspective-correct rotating meshes, not a screen HUD.
   // The existing wheel, tire, brake/suspension and spin transforms remain;

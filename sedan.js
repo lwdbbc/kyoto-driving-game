@@ -5,11 +5,11 @@ const paint = (color) =>
       ? new T.MeshPhysicalMaterial({
           color,
           metalness: 0.54,
-          roughness: 0.14,
+          roughness: 0.115,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.03,
+          clearcoatRoughness: 0.045,
           envMap: environment,
-          envMapIntensity: 1.95,
+          envMapIntensity: 2.13,
           side: T.DoubleSide,
         })
       : spec(color, 78, { envMap: environment, reflectivity: 0.235, combine: T.MixOperation }),

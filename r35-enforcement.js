@@ -1422,7 +1422,20 @@ const r35Enforcement=(()=>{
     if(z.pinned&&carContactDepth(p,unit(z.id))>=-.012)continue;z.pinned=false;
     if(Math.hypot(goal.x-z.goal.x,goal.s-z.goal.s)>.0004||abs(angleDiff(goal.a,z.goal.a))>.001){z.goal=goal;if(z.finished){z.finished=false;z.phase='close';}}
    }
+   const positions=[f.front,f.rear].map(z=>({...unit(z.id),phase:z.phase}));
    advance(f.front,unit(f.rear.id));advance(f.rear,unit(f.front.id));f.phase=f.front.phase;
+   const moved=[f.front,f.rear].some((z,i)=>{
+    const before=positions[i],q=unit(z.id);
+    return z.phase!==before.phase||Math.hypot(q.x-before.x,q.s-before.s)>.0001||
+     abs(angleDiff(q.a,before.a))>.0001;
+   });
+   f.noProgress=moved?0:(f.noProgress||0)+dt;
+   if(f.noProgress>2.2){
+    resumeChase(c);
+    c.r54NextPlan=trip.time+2.5;
+    terminalPlan(p,c);
+    return true;
+   }
    const q=unit(f.front.id),r=unit(f.rear.id),z=relative(p,q,p.a),w=relative(p,r,p.a),fd=-carContactDepth(p,q),rd=-carContactDepth(p,r);
    if(f.front.finished&&f.rear.finished&&physicalClosure(p,c)){
     f.finished=true;f.phase='locked';f.hold=0;f.lastGap=fd;f.rearGap=rd;c.r54Boxed=true;
@@ -1554,12 +1567,23 @@ const r35Enforcement=(()=>{
   if(!c.r65Chasing||c.done||c.stage==='review')return false;
   const last=c.r75Last||p,dist=Math.hypot(p.x-last.x,p.s-last.s);c.r75Last={x:p.x,s:p.s};
   if(abs(p.v)>1.2&&dist>.005)c.r75FlightMotion=(c.r75FlightMotion||0)+dt;
+  // A junction handoff can temporarily strand the pursuing car on a
+  // different route. Start measuring escape only after search begins
+  // and the player is clear of the junction on a consistent road.
+  const road=frame(p);
+  const roadKey=road&&road.key+':'+road.dir;
+  const atJunction=inIncidentConflict(p)||(abs(p.x)<11&&abs(p.s-232)<18);
+  const stable=roadKey&&roadKey===c.r81EscapeRoad;
+  c.r81EscapeRoad=roadKey;
+  if(c.stage!=='search'||atJunction||!stable){
+   c.r75Quiet=0;c.r75QuietTravel=0;return false;
+  }
   const units=r77PatrolBodies(p);
   const separated=units.some(o=>o.id==='primary')&&units.every(({q})=>Math.hypot(q.x-p.x,q.s-p.s)>62);
   if(separated&&abs(p.v)>1.2&&dist>.005){
    c.r75Quiet=(c.r75Quiet||0)+dt;c.r75QuietTravel=(c.r75QuietTravel||0)+dist;
   }else{c.r75Quiet=0;c.r75QuietTravel=0;}
-  if(c.r75Quiet<6||c.r75QuietTravel<2*r58GameRisk.clearance(speedLimit(p)))return false;
+  if(c.r75Quiet<6||(c.searchAge||0)<6||c.r75QuietTravel<2*r58GameRisk.clearance(speedLimit(p)))return false;
   c.r75Mode='completed';c.r65Outcome='escaped';c.stage='escaped';c.done=true;c.stopOrder=false;
   const stats=pursuitStats();stats.r75Escaped=(stats.r75Escaped||0)+1;stats.settlementDone=true;
   trip.flags.trapped=false;trip.flags.wanted=false;trip.flags.enforcingStarted=false;

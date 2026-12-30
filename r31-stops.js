@@ -116,6 +116,18 @@ const r31Stops=(()=>{
   return list;
  }
  function conflict(q,obs,margin=.55){return obs.some(c=>{const dx=c.x-q.x,ds=c.s-q.s;return abs(ds*cos(q.a)-dx*sin(q.a))<4.1+(c.mesh?.halfL??2.47)+margin&&abs(dx*cos(q.a)+ds*sin(q.a))<1.32+(c.mesh?.halfW??.98)+margin;});}
+ // R78: the padded traffic margin must not turn a close rear follower
+ // into a permanent brake on the bus. Only allow an already-existing
+ // padded conflict to separate; exact swept SAT remains mandatory.
+ function motionConflict(b,q,obs){
+  if(Math.hypot(q.x-b.x,q.s-b.s)+abs(angleDiff(q.a,b.a))<1e-9)return false;
+  const next={...q,mesh:b.mesh};
+  return obs.some(c=>{
+   if(!conflict(q,[c]))return false;
+   if(!conflict(b,[c]))return true;
+   return carContactDepth(next,c)>=carContactDepth(b,c)-1e-8;
+  });
+ }
  function mergeClear(obs,o){
   // Look both ways on the live travel lane, not merely the next frame.
   return obs.every(c=>{const q=loopR26.project(c.x,c.s,true);if(!q||abs(q.m-o.m-12)>25)return true;const lat=(c.x-q.x)*cos(q.heading)+(c.s-q.s)*sin(q.heading);return abs(lat)>2.6;});
@@ -187,8 +199,8 @@ const r31Stops=(()=>{
    next=min(loopR26.length,b.m+b.v*dt,stop?.m??Infinity,signalM);
    const arrived=stop&&stop.m-next<.025&&b.v<.20;
    q=routePose(next);
-   if(!roadFitsBus(q)){stats.roadViolations++;b.v=0;return;}
-   if(!r74MotionClear(p,b,b,q)||conflict(q,obs)&&!(r72Separation(p,b,q)&&!conflict(q,obs.slice(1)))){b.v=0;return;}
+   if(!roadFitsBus(q)){stats.roadViolations++;b.v=0;syncExtraTrafficVisual(b,p,dt,true);return;}
+   if(!r74MotionClear(p,b,b,q)||motionConflict(b,q,obs)&&!(r72Separation(p,b,q)&&!motionConflict(b,q,obs.slice(1)))){b.v=0;syncExtraTrafficVisual(b,p,dt,true);return;}
    Object.assign(b,q,{m:next});
    if(arrived){b.phase='dwell';b.stop=stop;b.dwell=0;b.v=0;b.doorOpen=0;b.signalSide=0;stats.stops++;stats.stations.push(stop.id);}
    if(b.m>=loopR26.length-.05){b.phase='bridge';b.signalSide=0;}
@@ -203,7 +215,7 @@ const r31Stops=(()=>{
   }else if(b.phase==='bridge'){
    const plan=bridgeFlowPlan(p,b.s,b.mesh.halfL,b.v,5.7,'r31-bus');
    next=plan.step(dt,4.5,1.65);q={x:2.15,s:-next.axis,a:PI};
-   if(r74MotionClear(p,b,b,q)&&(!conflict(q,obs)||r72Separation(p,b,q)&&!conflict(q,obs.slice(1)))){Object.assign(b,q);b.v=next.v;}else b.v=0;
+   if(r74MotionClear(p,b,b,q)&&(!motionConflict(b,q,obs)||r72Separation(p,b,q)&&!motionConflict(b,q,obs.slice(1)))){Object.assign(b,q);b.v=next.v;}else b.v=0;
    if(b.s<-24&&Math.hypot(p.x-b.x,p.s-b.s)>75){b.pending=true;b.mesh.root.visible=false;}
   }
   if(b.phase==='lane'&&b.stop&&b.m>b.stop.m+22){b.signalSide=0;b.stop=null;}

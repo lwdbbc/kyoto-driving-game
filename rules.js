@@ -4,7 +4,7 @@ function speedLimit(p) {
   const ring=loopR26.limit(p);if(ring!=null)return ring;
   // A tour/parking marker must never impose the 10 km/h parking cap on
   // either marked travel lane. A true off-road bay still has its cap.
-  const d=-p.x,road=(abs(p.x)<4.55&&p.s>-13&&p.s<286)||(d>10&&d<130&&abs(p.s-232.05)<4.3)||(d>=130&&d<920&&abs(p.s-centerS(d))<roadSpan(d)-.25);
+  const d=-p.x,road=(abs(p.x)<4.55&&p.s>-13&&p.s<286)||(d>10&&d<130&&abs(p.s-232.05)<4.3)||(d>=130&&d<920&&abs(p.s-centerS(d))<roadSpan(d)+.05);
   return !road&&inLot(p)?z.lot:p.x<-140?z.hill:p.s<153?z.bridge:z.city;
 }
 let vbTimer = 0;
@@ -475,17 +475,17 @@ function illegalParkingInfo(p, lot) {
   const inIntersection = !onCrosswalk && abs(p.x) < 8.4 && abs(p.s - 232) < 6.2;
   const wrongLane =
     (p.s > 29 && p.s < 216 && abs(p.x)<5.2 && cos(p.a)*p.x>0.65) || (p.x < -17 && p.x > -129 && (p.s-232)*sin(p.a)>0.65);
-  // 占压斑马线永远视作违停（红灯也必须停在停止线后方，不能压在斑马线上）
-  if (onCrosswalk) {
-    return {
-      code: 'crosswalk',
-      title: '占压斑马线违停',
-      desc: '斑马线停车提醒，注意行人过街',
-    };
-  }
-  if(r35Enforcement.lawfulWait(p)||lawfulParkingYield(p)||typeof r31Autopilot!=='undefined'&&r31Autopilot.lawfulWait(p)||typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
   const queue = r54CollisionCars(p).some(c=>{const dx=c.x-p.x,ds=c.s-p.s,f=ds*cos(p.a)-dx*sin(p.a),l=dx*cos(p.a)+ds*sin(p.a);return f>0&&f<16&&abs(l)<2.1&&abs(c.v||0)<2;});
-  if (queue && !wrongLane) return null;
+  // A driver stopped by occupied roadway or real pedestrians cannot be
+  // treated as deliberately parking on the crossing. A freely chosen
+  // prolonged stop on the zebra still follows the existing warning rule.
+  if(queue&&!wrongLane)return null;
+  if(r35Enforcement.lawfulWait(p)||lawfulParkingYield(p)||typeof r31Autopilot!=='undefined'&&r31Autopilot.lawfulWait(p)||typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
+  if(onCrosswalk){
+    const yielding=r45NearbyPeople(p,12).some(q=>{const dx=q.x-p.x,ds=q.s-p.s,f=ds*cos(p.a)-dx*sin(p.a),l=dx*cos(p.a)+ds*sin(p.a);return f>=-1&&f<10&&abs(l)<2.5;});
+    if(yielding||crossingBusy())return null;
+    return {code:'crosswalk',title:'占压斑马线违停',desc:'斑马线停车提醒，注意行人过街'};
+  }
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;
   const waitRedCross = p.x < -14 && p.x > -42 && p.s > 226 && p.s < 237 && signalState.crossPhase!==0;
   const legalRedWait = waitRedBridge || waitRedCross;
@@ -537,6 +537,39 @@ function r76ParkingStep(p,dt,info,protectedResponse=false){
    }
  }
 }
+// R78: a signal offence is decided at the painted stop bar, when the
+// front of the actual moving car enters it, not when its centre later
+// clears the junction. A car committed before the red phase is allowed
+// to finish crossing. Reverse positioning, tiny recovery shifts and
+// turning onto an outgoing arm are not red-light entries.
+function r78CrossedStop(p,prev,bar){
+  if(p.gear<=0||!Number.isFinite(prev.a)||!Number.isFinite(p.a))return false;
+  const a=bar.a,co=cos(a),si=sin(a),forward=(q)=>(q.s-bar.s)*co-(q.x-bar.x)*si;
+  const nose=q=>forward(q)+2.42*cos(angleDiff(q.a,a));
+  const adv=(p.s-prev.s)*co-(p.x-prev.x)*si;
+  if(adv<=1e-5||cos(angleDiff(prev.a,a))<.65||cos(angleDiff(p.a,a))<.5)return false;
+  // A centre-line position alone is not enough: it must belong to the
+  // physical approach of this signal (both ends of the crossing sample).
+  const lat=q=>(q.x-bar.x)*co+(q.s-bar.s)*si+2.42*sin(angleDiff(q.a,a))*-1;
+  return abs(lat(prev))<5.25&&abs(lat(p))<5.25&&nose(prev)<=0&&nose(p)>0;
+}
+function r78SignalEntryA(p,prev){
+  if(trip.mode==='demo'||trip.ended||abs(p.x)>35||abs(p.s-232)>35)return;
+  // A has one north/south phase and an independent east/west phase.
+  const bars=[{x:0,s:219.35,a:0,phase:signalState.phase},
+    {x:0,s:244.65,a:PI,phase:signalState.phase},
+    {x:-12.65,s:232,a:-PI/2,phase:signalState.crossPhase},
+    {x:12.65,s:232,a:PI/2,phase:signalState.crossPhase}];
+  for(let i=0;i<bars.length;i++){
+    if(!r78CrossedStop(p,prev,bars[i]))continue;
+    const key=signalState.cycle+':A:'+i;
+    if(bars[i].phase===2&&trip.flags.redKey!==key){
+      trip.flags.redKey=key;
+      offense('red','闯红灯',PRICES.penalties.red,{speed:max(abs(prev.v||0),abs(p.v||0))*3.6});
+      error('红灯，请停车');p.red=true;
+    }
+  }
+}
 function ruleStep(p, dt, prev) {
   if (trip.mode === 'demo' || trip.ended) return;
   const f = trip.flags,
@@ -558,20 +591,7 @@ function ruleStep(p, dt, prev) {
   const handled=r35Enforcement.policeStep(p,dt);
   if(response||handled||r35Enforcement.r65Response()||trip.ended)r76ParkingStep(p,dt,null,true);
   else r76ParkingStep(p,dt,kmh<.35?illegalParkingInfo(p,lot):null);
-  // Keep the original moving-rule checks on all samples where the
-  // police controller did not consume this rule step.
-  if(handled||trip.ended)return;
-  if (
-    p.gear>0 &&
-    p.v > 0 &&
-    dir < -0.6 &&
-    prev.x < -15.05 &&
-    p.x >= -15.05 &&
-    p.s > 227 &&
-    p.s < 237 &&
-    signalState.crossPhase===2
-  )
-    incident('red');
+  // Actual signal crossings are handled once, in constraints(), using the painted front-bar crossing.
 }
 function mobilePatrol(p, dt) {
   if (p.unit === undefined) p.unit = 106;

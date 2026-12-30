@@ -755,11 +755,9 @@ function constraints(p, prev) {
       resolveScrape(p,prev,near,gameContact);
     }
   }
-  if (prev.s < 216.95 && p.s >= 216.95 && signalState.phase === 2 && abs(p.x) < 5) {
-    error('红灯，请停车');
-    incident('red');
-    p.red = true;
-  }
+  // Evaluate actual forward stop-line entry after collision resolution.
+  // The prior signal snapshot belongs to the same movement tick.
+  r78SignalEntryA(p,prev);
   loopR26.violation(p,prev);
   if (p.s >= 221 && p.s < 238 && p.x < -8) p.turn = true;
 }
@@ -951,6 +949,7 @@ function step(dt) {
     if(!analog&&!p.steer)p.returning=false;
   }else p.steer = toward(p.steer, sat(dest, -limit, limit), rackDt * (manual ? 1.3 : 1.72));
   if(sport)p.steer=sat(p.steer,-limit,limit);
+  loopR26.sampleEntrySignals(p);
   movePlayerStep(p,prev,dt);
   r48Grip.step(p,dt,sport);
   checkBlocked(p,prev,dt);

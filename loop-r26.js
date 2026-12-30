@@ -324,16 +324,31 @@ const loopR26=(()=>{
   if(southArm(p.x,p.s)&&p.gear>0){goal=min(goal,3.0);if(cos(p.a)<-.65&&p.s<228)goal=min(goal,max(0,(p.s-211)*.6));}
   if(goal<15){let z=pedal(p,{goal,steer:c.steer});c.gas=min(c.gas,z.gas);c.brake=max(c.brake,z.brake);}
  }
- function violation(p,prev){if(trip.mode==='demo'||trip.ended||p.gear<=0||Math.hypot(p.x-prev.x,p.s-prev.s)<.025)return;
-  const d=-p.x,pd=-prev.x;
-  const dir=abs(p.s-centerS(d))<5&&pd<689&&d>=689?0:abs(p.s-centerS(d))<5&&pd>713&&d<=713?1:abs(p.x+698)<7&&prev.s>northLine&&p.s<=northLine?2:abs(p.x+702)<5&&prev.s<254&&p.s>=254?3:-1;
-  const prior=p.r27BMovement,wasRed=dir>=0&&aspect(p,dir)===2;
-  if(dir>=0)p.r27BMovement=dir;
-  if(wasRed&&prior==null){
-   trip.flags.r27Red='B'+controller(p).serial+':'+dir;
-   offense('red','十字路口闯红灯',PRICES.penalties.red,{speed:Math.max(abs(prev.v||0),abs(p.v||0))*3.6});error('红灯，请停车');
+ // R78: the stop bar corresponds to the nose of the car. Keep a
+ // per-tick signal snapshot established before moving the player so an
+ // actuated phase cannot be re-evaluated from the post-entry demand.
+ const entrySignals=new WeakMap();
+ function sampleEntrySignals(p){
+  if(abs(p.x+700)>55||abs(p.s-270)>60)return;
+  const c=controller(p);
+  entrySignals.set(p,{time:p.time,serial:c.serial,aspects:[0,1,2,3].map(d=>aspect(p,d))});
+ }
+ function violation(p,prev){
+  if(trip.mode==='demo'||trip.ended||abs(p.x+700)>34||abs(p.s-270)>42)return;
+  const bars=[{x:-689,s:centerS(689),a:PI/2},{x:-713,s:centerS(713),a:bearing(713)+PI},
+   {x:-700,s:northLine,a:PI},{x:-700,s:254,a:0}];
+  const prior=p.r27BMovement;
+  for(let dir=0;dir<4;dir++){
+   if(!r78CrossedStop(p,prev,bars[dir]))continue;
+   p.r27BMovement=dir;
+   const snapshot=entrySignals.get(p),hasSnapshot=snapshot?.time===p.time;
+   const phase=hasSnapshot?snapshot.aspects[dir]:aspect(p,dir),serial=hasSnapshot?snapshot.serial:controller(p).serial;
+   if(phase!==2||prior!=null)continue;
+   const key='B'+serial+':'+dir;
+   if(trip.flags.r27Red===key)continue;
+   trip.flags.r27Red=key;
+   offense('red','十字路口闯红灯',PRICES.penalties.red,{speed:max(abs(prev.v||0),abs(p.v||0))*3.6});error('红灯，请停车');
   }
-  if(prev.s>246&&p.s<=246&&abs(p.x)<5&&cos(p.a)<-.5&&signalState.phase===2){incident('red');error('红灯，请停车');}
  }
  function nav(p,make){const f=frame(p),b=spotBy(p.entry)||bayAt(p)||inLot(p),q=point(f.m+11),turn=angleDiff(q.a,f.heading);
   if(b?.r26)return navParking(p,b,make);
@@ -675,5 +690,5 @@ const loopR26=(()=>{
  function overview(){
   return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
- return {deckOffset,signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,trafficLane,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,signalStatusB,signalAuditB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation};
+ return {deckOffset,signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,trafficLane,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,signalStatusB,signalAuditB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation,sampleEntrySignals};
 })();

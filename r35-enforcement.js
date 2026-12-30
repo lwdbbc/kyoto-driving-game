@@ -89,7 +89,7 @@ const r67LowSpeed=v=>Math.abs(v)<=2/3.6+1e-7;
 const r67BlockedHold=.35;
 function r67ReviewDuration(profile,kind){return ['boxed','immobile'].includes(kind)?Math.max(2.35,profile.review-1.15):profile.review;}
 const r35Enforcement=(()=>{
- const RESET_SEC=3,PASS_SEC=9,PASS_M=85;
+ const RESET_SEC=3;
  let owner=null,candidate=null,pass=null,trail=[],lastTrail=null;
  // R40 support is a real scene vehicle with collision envelope. It is
  // allocated only on a serious/repeated moving case, never during sightseeing.
@@ -595,7 +595,7 @@ const r35Enforcement=(()=>{
    const d=cos(angleDiff(p.a,q.heading))>=0?1:-1,side=(p.x-q.x)*cos(q.heading)+(p.s-q.s)*sin(q.heading)-2.05;
    const m=q.m,inter=m<37||m>loopR26.length-65||abs(p.x+700)<18&&p.s<296;
    const bend=abs(angleDiff(loopR26.point(m+20).a,loopR26.point(m-20).a));
-   return {key:'loop',m,dir:d,a:q.heading+(d<0?PI:0),side,wrong:!inter&&abs(cos(angleDiff(p.a,q.heading)))>.65&&side*d>.8,passable:!inter&&bend<.24,lo:pedCase?3:12,hi:loopR26.length-(pedCase?3:12)};
+   return {key:'loop',m,dir:d,a:q.heading+(d<0?PI:0),side,wrong:!inter&&abs(cos(angleDiff(p.a,q.heading)))>.65&&side*d>.8,passable:!inter&&bend<(forRules?.48:.24),lo:pedCase?3:12,hi:loopR26.length-(pedCase?3:12)};
   }
   if(loopR26.southArm(p.x,p.s)){
    const d=cos(p.a)>=0?1:-1;
@@ -614,17 +614,17 @@ const r35Enforcement=(()=>{
    // The drivable river approach extends all the way to the physical
    // southern barricade. R55 omitted s<=29: both patrols then stopped
    // following a route and could never finish their local scene.
-   const d=cos(p.a)>=0?1:-1;return {key:'bridge',m:p.s,dir:d,a:d>0?0:PI,side:p.x,wrong:p.s>29&&abs(cos(p.a))>.65&&p.x*d>.65,passable:p.s>48&&p.s<184,lo:-12.56,hi:pedCase?259.5:212};
+   const d=cos(p.a)>=0?1:-1;return {key:'bridge',m:p.s,dir:d,a:d>0?0:PI,side:p.x,wrong:p.s>29&&abs(cos(p.a))>.65&&p.x*d>.65,passable:p.s>(forRules?29:48)&&p.s<(forRules?216:184),lo:-12.56,hi:pedCase?259.5:212};
   }
   if(p.x<-17&&p.x>-129&&p.s>226.9&&p.s<237.1){
-   const d=sin(p.a)>=0?1:-1,side=p.s-232.05;return {key:'city',m:-p.x,dir:d,a:d>0?PI/2:-PI/2,side,wrong:abs(sin(p.a))>.65&&side*d>.65,passable:p.x<-38&&p.x>-111,lo:16,hi:127};
+   const d=sin(p.a)>=0?1:-1,side=p.s-232.05;return {key:'city',m:-p.x,dir:d,a:d>0?PI/2:-PI/2,side,wrong:abs(sin(p.a))>.65&&side*d>.65,passable:p.x<(forRules?-17:-38)&&p.x>(forRules?-129:-111),lo:16,hi:127};
   }
   const m=-p.x;
   if(m>=145&&m<914&&abs(p.s-centerS(m))<roadSpan(m)+.2){
    const a=bearing(m),d=cos(angleDiff(p.a,a))>=0?1:-1,side=(p.s-centerS(m))/Math.hypot(1,slope(m)),wide=m>=640&&m<684;
    const inter=m>=684&&m<=720;
    const bend=abs(angleDiff(bearing(m+18),bearing(m-18)));
-   return {key:'hill',m,dir:d,a:a+(d<0?PI:0),side,wrong:!inter&&abs(cos(angleDiff(p.a,a)))>.72&&side*d>(wide?.83:1.18),passable:wide&&m<665&&bend<.22,lo:145,hi:911};
+   return {key:'hill',m,dir:d,a:a+(d<0?PI:0),side,wrong:!inter&&abs(cos(angleDiff(p.a,a)))>.72&&side*d>(wide?.83:1.18),passable:forRules?!inter&&bend<.32:wide&&m<665&&bend<.22,lo:145,hi:911};
   }
   if(pedCase&&p.x>-145&&p.x<45&&abs(p.s-232.05)<22){
    const d=sin(p.a)>=0?1:-1;return {key:'city',m:-p.x,dir:d,a:d>0?PI/2:-PI/2,side:p.s-232.05,wrong:false,passable:false,lo:-40,hi:143};
@@ -662,18 +662,13 @@ const r35Enforcement=(()=>{
    f.r35SpeedCalm=(f.r35SpeedCalm||0)+dt;
    // Reset only after safe driving; a tiny dip below the limit is not a
    // fresh violation. This also avoids repeated deductions in one episode.
-   if(f.r35SpeedCalm>=RESET_SEC){f.r35SpeedWarn=false;f.speedLock=false;f.r51FastMajor=false;f.r51FastRow=null;f.r58SpeedExposure=0;f.r67PassGrace=0;}
+   if(f.r35SpeedCalm>=RESET_SEC){f.r35SpeedWarn=false;f.speedLock=false;f.r51FastMajor=false;f.r51FastRow=null;f.r58SpeedExposure=0;}
    return;
   }
   f.r35SpeedCalm=0;
-  // A short, game-verified legal overtake gets a warning, not immediate
-  // scoring for mild speed fluctuation. No blanket waiver for high speed,
-  // continuous speeding, collision or an unverified oncoming-lane move.
-  const g=frame(p,true),approach=candidate&&g&&candidate.key===g.key&&candidate.dir===g.dir&&!g.wrong&&g.passable&&trip.time-candidate.at<=.25;
-  const allowance=pass?PASS_SEC:2.5,used=f.r67PassGrace||0;
-  if((f.r35Passing||approach)&&!p.contact&&k<=limit*1.2+.15&&used<allowance&&!f.speedLock){
-   f.r67PassGrace=used+dt;return;
-  }
+  // Speed exposure is solely actual measured speed against the posted
+  // physical road limit. A lane change or pass cannot create a speed event.
+  if(f.r73SpeedLimit!==limit){f.r58SpeedExposure=0;f.r73SpeedLimit=limit;}
   f.r58SpeedExposure=(f.r58SpeedExposure||0)+r58GameRisk.speedDose(k,limit,dt);
   const exposure=f.r58SpeedExposure,evidence={speed:k,limit,exposure};
   const prior=Number.isInteger(f.r51FastRow)?trip.infractions[f.r51FastRow]:null;
@@ -691,37 +686,48 @@ const r35Enforcement=(()=>{
   resetTransient(p);
   const f=trip.flags,k=abs(p.v)*3.6,g=frame(p,true),moving=p.gear>0&&k>4,turn=lawfulParkingTurn(p)||abs(p.x+700)<18&&abs(p.s-270)<20||abs(p.x)<12&&abs(p.s-232)<16;
   const wrong=!!(g&&g.wrong&&!lot&&!turn&&moving);
-  const dist=Math.hypot(p.x-prev.x,p.s-prev.s);
+  const dist=Math.hypot(p.x-prev.x,p.s-prev.s),list=cars(p);
+  // A genuine vehicle, including a recently reviewed stationary car,
+  // may be passed. Ignore density markers, police and casualty props.
+  const civilian=t=>!['patrol','r62extra'].includes(t.id)&&!String(t.id).startsWith('r62casualty')&&!t.c.isPolice;
+  const findTarget=(src,frame)=>list.filter(t=>civilian(t)&&sameDirection(src,t.c,frame.a)).map(t=>({...t,z:relative(src,t.c,frame.a)}))
+   .filter(t=>t.z.f>1.5&&t.z.f<34&&abs(t.z.l)<2.55&&abs(src.v||p.v)>abs(t.c.v||0)+.15).sort((a,b)=>a.z.f-b.z.f)[0];
   if(!wrong){
    if(pass&&g&&g.key===pass.key&&!g.wrong){
-    const target=cars(p).find(t=>t.id===pass.id);
-    const completed=target&&relative(p,target.c,g.a).f<-4;
-    if(completed){f.r35Passes=(f.r35Passes||0)+1;flash('已回左侧车道',2);}
+    const target=list.find(t=>t.id===pass.id),completed=target&&relative(p,target.c,g.a).f<-4;
+    if(completed){f.r35Passes=(f.r35Passes||0)+1;}
     pass=null;f.r35Passing=false;
    }else if(!g||lot||turn){pass=null;f.r35Passing=false;}
    if(g&&!g.wrong&&g.passable&&!lot&&!turn&&moving){
-    const list=cars(p);
-    const t=list.find(({c})=>{const z=relative(p,c,g.a);return sameDirection(p,c,g.a)&&z.f>4.0&&z.f<32&&abs(z.l)<2.35&&p.v>=c.v+.18;});
-    if(t&&opposingClear(p,list,g.a))candidate={id:t.id,key:g.key,dir:g.dir,at:trip.time};
+    const t=findTarget(p,g);
+    if(t&&opposingClear(p,list,g.a))candidate={id:t.id,key:g.key,dir:g.dir,at:trip.time,gap:t.z.f};
    }
-   // Standing in the wrong lane is not the end of an episode. Only
-   // actual return to the correct lane or a legal turn/lot re-arms it.
    if(!g||!g.wrong||lot||turn)f.rightTime=(f.rightTime||0)+dt;
    if(f.rightTime>=RESET_SEC){f.wrongLock=false;f.warnWrong=false;f.wrongDist=0;f.r35WrongTime=0;f.r58WrongRow=null;}
    return;
   }
   f.rightTime=0;
-  const list=cars(p);
-  if(!pass&&candidate&&candidate.key===g.key&&candidate.dir===g.dir&&trip.time-candidate.at<=2.5&&g.passable&&opposingClear(p,list,g.a)){
+  // The lane-change boundary may be crossed on the first physics sample
+  // after clearing an inspection. Re-evaluate the previous legal pose.
+  if(!pass&&(!candidate||trip.time-candidate.at>3)){
+   const prior=frame(prev,true),t=prior&&!prior.wrong&&prior.key===g.key&&findTarget(prev,prior);
+   if(t)candidate={id:t.id,key:g.key,dir:g.dir,at:trip.time,gap:t.z.f};
+  }
+  if(!pass&&candidate&&candidate.key===g.key&&candidate.dir===g.dir&&trip.time-candidate.at<=3&&g.passable&&opposingClear(p,list,g.a)){
    const actual=list.find(t=>t.id===candidate.id);
-   if(actual&&sameDirection(p,actual.c,g.a)&&relative(p,actual.c,g.a).f>-9&&relative(p,actual.c,g.a).f<34){
-    pass={id:candidate.id,key:g.key,dir:g.dir,time:0,dist:0};candidate=null;f.r35Passing=true;
-    flash('超车后请靠左',2);
+   if(actual&&civilian(actual)&&sameDirection(p,actual.c,g.a)&&relative(p,actual.c,g.a).f>-10&&relative(p,actual.c,g.a).f<35){
+    const closing=max(.6,abs(p.v)-max(0,actual.c.v||0)),budget=sat((max(0,candidate.gap)+10)/closing+4,8,16);
+    pass={id:candidate.id,key:g.key,dir:g.dir,time:0,dist:0,budget,maxDist:sat(abs(p.v)*budget+10,28,120)};candidate=null;f.r35Passing=true;
    }
   }
   if(pass){
    pass.time+=dt;pass.dist+=dist;
-   if(g.key===pass.key&&g.dir===pass.dir&&g.passable&&pass.time<PASS_SEC&&pass.dist<PASS_M&&opposingClear(p,list,g.a,20)&&!p.contact){
+   const t=list.find(t=>t.id===pass.id),z=t&&relative(p,t.c,g.a);
+   // No waiver for prolonged travel against traffic, collisions or an
+   // oncoming vehicle. After overtaking, return promptly to the left.
+   const cleared=z&&z.f<-4;
+   if(cleared&&!pass.clearAt)pass.clearAt=pass.time;
+   if(g.key===pass.key&&g.dir===pass.dir&&g.passable&&pass.time<pass.budget&&pass.dist<pass.maxDist&&opposingClear(p,list,g.a,20)&&!p.contact&&(!pass.clearAt||pass.time-pass.clearAt<4)){
     f.r35Passing=true;return;
    }
    pass=null;f.r35Passing=false;
@@ -1225,7 +1231,7 @@ const r35Enforcement=(()=>{
    const rows=(c.r70VehicleRows||[]).map(i=>trip.infractions[i]).filter(r=>r?.code==='hit'&&r.actualImpact&&r.cause==='vehicle');
    if(rows.length){
     for(const r of rows){r.r70Decision=r70GameResponsibility(r.r70Contact);r.r70ReviewedAt=trip.time;}
-    c.r65Outcome='vehicle-inspection';c.r70Decision=rows.at(-1).r70Decision;
+    c.r65Outcome='vehicle-inspection';c.r70Decision=rows.at(-1).r70Decision;r73ReleaseTraffic(p,c);
     trip.log.push({what:'本局责任认定 · '+c.r70Decision+' · 维修费用已记录',t:trip.time});
     if(c.r59PriorExternal!==undefined)external=c.r59PriorExternal;
     release(p,c);flash(c.r70Decision+' · 可继续',2.8);return true;

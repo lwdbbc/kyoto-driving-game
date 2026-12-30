@@ -3,10 +3,12 @@ function unlimited() {
   return trip.mode === 'free' || trip.mode === 'demo';
 }
 function namedPlace(p) {
+  if(abs(p.x)<15&&abs(p.s-232)<24)return 'A · 东岸十字路口';
+  if(abs(p.x+700)<18&&abs(p.s-270)<22)return 'B · 十字路口';
   let b = inLot(p);
   if (b) return b.name;
   if(loopR26.southArm(p.x,p.s))return 'B 十字路口 · 新线路预留';
-  if(loopR26.branch(p))return loopR26.stage(p);
+  if(loopR26.trafficLane(p)||((p.s>max(245,centerS(-p.x)+9)||abs(p.x)<9&&p.s>245)&&loopR26.nearby(p.x,p.s,8)))return loopR26.stage(p);
   if (p.x < -129) return sectionName(-p.x);
   return p.x < -10 && p.s > 200
     ? '东岸商店街'

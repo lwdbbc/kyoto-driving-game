@@ -53,7 +53,7 @@ const loopR26=(()=>{
  // actual signal/turn geometry, not by the recommendation.
  function trafficLane(p){
   const q=project(p.x,p.s,true);
-  return q&&inLane(q,p.x,p.s)&&!lotAt(p)&&q.m>14&&p.s>245?q:null;
+  return q&&inLane(q,p.x,p.s)&&q.m>14&&p.s>245?q:null;
  }
  function branch(p){let q=project(p.x,p.s,true);return !!p.r27NorthTurn||!!p.r26Active||lotContains(p.x,p.s)||inLane(q,p.x,p.s)&&(q.m>14&&p.s>max(264,centerS(-p.x)+8)||abs(p.x)<5&&p.s>242&&p.s<286);}
  function nearby(x,s,r=0){let q=project(x,s,true);return !!q&&q.off<half+r&&q.m>14&&q.m<length-24;}
@@ -234,7 +234,7 @@ const loopR26=(()=>{
  function waitA(p){return branch(p)&&cos(p.a)<-.6&&abs(p.x)<4.7&&p.s>=240&&p.s<280&&signalState.phase!==0;}
  function frontA(p){
   if(!(branch(p)||p.r26Complete&&p.home)||Math.abs(p.x)>5||p.s<210||p.s>335||cos(p.a)>-.65)return null;
-  let cars=[{x:2.17,s:p.unit??106,a:PI,v:0},{x:2.15,s:passingS(p),a:PI,v:0}];
+  let cars=[];if((p.unit??106)>-31&&p.s<212)cars.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27});if(!p.passPending)cars.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62});cars.push(...trafficCars());
   if(typeof extraTraffic!=='undefined')cars.push(...extraTraffic.filter(c=>c.mesh.root.visible&&!c.pending));
   let nearest=null;
   for(let c of cars){let gap=p.s-c.s-(2.5+(c.mesh?.halfL||2.5));if(Math.abs(c.x-p.x)<2.25&&gap>=-1&&gap<35&&(!nearest||gap<nearest.gap))nearest={gap,v:cos(c.a)<-.5?max(0,c.v||0):0};}
@@ -589,9 +589,16 @@ const loopR26=(()=>{
      if(open&&gap<.25){c.commitNorth=true;c.phase='turn';c.n=0;c.signalSide=2;trafficStats.northTurns++;}
     }else if(c.m>length-110){
      want=min(want,3.8);
-     if(f.s>249&&f.s<280&&signalState.phase!==0)want=min(want,max(0,(f.s-249)*.82),sqrt(3.4*max(0,f.s-249)));
-     const old=[{x:2.17,s:p.unit??106,a:PI,v:0},{x:2.15,s:passingS(p),a:PI,v:0},...extraTraffic.filter(o=>o.mesh.root.visible&&!o.pending)];
-     for(let o of old){let gap=c.s-o.s-2.5-c.mesh.halfL;if(abs(c.x-o.x)<2.1&&gap>-1&&gap<33)want=min(want,max(0,(gap-4)*.6)+(o.v||0));}
+     if(f.s>249&&f.s<280&&(signalState.phase!==0||crossingBusy()))want=min(want,max(0,(f.s-249)*.82),sqrt(3.4*max(0,f.s-249)));
+     // The same real crosswalk occupancy applies after the stop line,
+     // with the actual walker body in this lane, not a phantom signal.
+     for(const w of walkers){
+      if(!w.crossing||abs(w.wx)>5.1)continue;
+      const dx=w.wx-c.x,ds=w.ws-c.s,fwd=ds*cos(c.a)-dx*sin(c.a),lat=dx*cos(c.a)+ds*sin(c.a);
+      if(fwd>0&&fwd<18&&abs(lat)<c.mesh.halfW+.55){const gap=max(0,fwd-c.mesh.halfL-1.0);want=min(want,sqrt(3.2*gap),gap*.9);}
+     }
+     const old=[...extraTraffic.filter(o=>!o.pending)];if((p.unit??106)>-31&&p.s<212)old.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27});if(!p.passPending)old.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62});
+     for(const o of old){let dx=o.x-c.x,ds=o.s-c.s,fwd=ds*cos(c.a)-dx*sin(c.a),lat=dx*cos(c.a)+ds*sin(c.a);let gap=fwd-(o.mesh?.halfL??2.47)-c.mesh.halfL;if(fwd>0&&abs(lat)<2.1&&gap<33)want=min(want,max(0,(gap-2)*.6)+max(0,(o.v||0)*cos(angleDiff(o.a??PI,c.a))));}
     }
     // Actual player obstacle, not a scripted pass. Stop if the player
     // invades the lane; normal opposing lanes give ~2m clearance.
@@ -634,7 +641,7 @@ const loopR26=(()=>{
      const dx=u.x-q.x,ds=u.s-q.s,da=angleDiff(u.a,q.a),f=ds*cos(q.a)-dx*sin(q.a),l=dx*cos(q.a)+ds*sin(q.a);
      return abs(f)<c.mesh.halfL+2.45*abs(cos(da))+1.02*abs(sin(da))+.20&&abs(l)<c.mesh.halfW+1.02*abs(cos(da))+2.45*abs(sin(da))+.16;
     });
-    const playerConflict=abs(ds*cos(q.a)-dx*sin(q.a))<2.45+c.mesh.halfL&&abs(dx*cos(q.a)+ds*sin(q.a))<1.0+c.mesh.halfW;
+    const playerConflict=carContactDepth(p,{...q,mesh:c.mesh})>1e-6;
     if(policeConflict||busConflict||playerConflict&&!r72Separation(p,c,q)){c.v=0;c.m=oldM;c.n=oldN;c.phase=oldPhase;}else Object.assign(c,q);
    }
    if(!c.stopped&&c.v<.07&&prevV>.15)trafficStats.stops++;c.stopped=c.v<.07;

@@ -645,17 +645,17 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
   w.lastT=elapsed;
   if(reset||w.wx===undefined){
     w.side=-d;w.wx=w.side*5.82;w.ws=baseS;w.walkPhase=0;
-    w.crossing=false;w.lastCrossCycle=-1;
+    w.crossing=false;w.lastCrossCycle=-1;w.curbX=w.wx;w.curbS=w.ws;
   }
   // Green opens at 6s; start only in the first four seconds, then
   // keep walking to the far curb even if the pedestrian lamp turns red.
   // A blocked walker must never reverse in mid-road at the next cycle.
   if(allowStart&&!w.crossing&&clock>=0&&t>=6+delay&&t<10.15&&w.lastCrossCycle!==cycle
-      &&abs(w.wx-w.side*5.82)<.58&&abs(w.ws-baseS)<.45){
+      &&w.wx*w.side>=5.10&&abs(w.ws-baseS)<1.0){
     w.crossing=true;w.lastCrossCycle=cycle;
   }
   const dx=-w.side;
-  let goalX=(w.crossing?dx:w.side)*5.82,goalS=baseS;
+  let goalX=w.crossing?dx*5.82:(w.curbX??w.side*5.82),goalS=w.crossing?baseS:(w.curbS??baseS);
   // A waiting pedestrian stays behind the curb, looks for traffic, and
   // does not enter the road while red. Completed walkers queue at the
   // opposite curb for the next green rather than teleporting.
@@ -665,6 +665,7 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
   if (typeof state !== 'undefined' && state) blockers.push(state);
   if (typeof ai !== 'undefined' && ai && !ai.gone) blockers.push(ai);
   if(typeof extraTraffic!=='undefined')for(const c of extraTraffic)if(!c.pending)blockers.push(c);
+  if(typeof loopR26!=='undefined')for(const c of loopR26.trafficCars())if(!c.pending)blockers.push(c);
   if(typeof state!=='undefined'&&!state.passPending)blockers.push({x:2.15,s:passingS(state),a:PI,v:state.passSpeed??8.62});
   if (typeof impoundScene !== 'undefined' && impoundScene.active && impoundCar?.root?.visible)
     blockers.push(impoundScene);
@@ -679,7 +680,7 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
       faceCar = car;
       break;
     }
-    if (w.crossing && !moving && (car===state||car===ai) && (abs(w.wx - car.x) < 3.55 || abs(goalX - car.x) < 2.6)) {
+    if (w.crossing && !moving && (abs(w.wx - car.x) < 3.55 || abs(goalX - car.x) < 2.6)) {
       const ca = abs(cos(car.a)),
         sa = abs(sin(car.a));
       const extS = 3.25 * ca + 1.55 * sa + 0.55;
@@ -722,7 +723,7 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
       }else{w.wx=out.x;w.ws=out.s;}
     }
   }
-  if(w.crossing&&abs(w.wx-goalX)<.045&&abs(w.ws-baseS)<.09){w.crossing=false;w.side=dx;}
+
   // 严控 X 坐标绝不越入商铺墙体或桥栏外侧
   w.wx = sat(w.wx, -6.48, 6.48);
   // Crosswalk pedestrians previously bypassed the same fixture sweep
@@ -731,6 +732,13 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
   const clear=r45Solid.safeWalker(w.wx,py,-w.ws,prevX,-prevS,.32,{x:prevX,z:-prevS});
   if(clear){w.wx=clear.x;w.ws=-clear.z;}
   else{w.wx=prevX;w.ws=prevS;}
+  // R73: the sidewalk begins at x=4.74. Once the walker has
+  // physically reached the far curb with full body clearance, crossing
+  // is complete. Requiring the exact 5.82 target behind a signpost
+  // caused endless 5.16↔5.37 oscillation and phantom crossing holds.
+  if(w.crossing&&w.wx*dx>=5.10){
+   w.crossing=false;w.side=dx;w.curbX=w.wx;w.curbS=w.ws;
+  }
   const mvX = w.wx - prevX,
     mvS = w.ws - prevS,
     mvDist = Math.hypot(mvX, mvS);
@@ -765,7 +773,7 @@ function r57APriority(){
   return dist<34&&(abs(q.v)>.35||dist<23&&crossingBusy())&&ds*cos(q.a)-dx*sin(q.a)>0;
  });
 }
-function crossingBusy(){return walkers.some(w=>w.crossing&&abs(w.wx)<5.35);}
+function crossingBusy(){return walkers.some(w=>w.crossing&&abs(w.wx)<5.10);}
 function setTraffic(elapsed, clock) {
   let t = clock < 0 ? 0 : clock % 42,
     cycle = max(0, Math.floor(clock / 42)),
@@ -1154,7 +1162,7 @@ function bridgeFlowPlan(p,s,halfL,speed,desired,kind){
   if(kind!=='r26-leave'&&typeof loopR26!=='undefined')
     for(const c of loopR26.trafficCars())if(c.phase==='leaveA'&&!c.pending&&abs(c.x-2.15)<2.2)
       plan.follow(-c.s,c.mesh.halfL,c.v);
-  if((p.unit??106)>-31)plan.follow(-(p.unit??106),2.47,p.unitSpeed??8.27);
+  if((p.unit??106)>-31&&p.s<212&&p.x>-80)plan.follow(-(p.unit??106),2.47,p.unitSpeed??8.27);
   if(abs(p.x-2.15)<2.45)plan.follow(-p.s,2.45,max(0,-(p.v||0)*cos(p.a||0)));
   for(const u of r57PriorityUnits())if(abs(u.x-2.15)<2.45)plan.follow(-u.s,2.45,max(0,-u.v*cos(u.a)));
   if(signalState.phase!==0)plan.stopAt(-(kind==='bus'?245.5:249));

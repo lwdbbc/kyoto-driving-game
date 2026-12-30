@@ -251,7 +251,9 @@ function driveAI(dt) {
   if (ai.departing || ai.d >= 223) {
     ai.departing = true;
     ai.stopped = false;
-    ai.v = toward(ai.v, 16.8, dt * 5.2);
+    // A reviewed front vehicle continues at normal city pace, including the bend.
+    const reviewed=r72MayResume(p,ai),departSpeed=reviewed?(ai.d<233.8?4.5:9.2):16.8;
+    ai.v = toward(ai.v, departSpeed, dt * (reviewed?(ai.v>departSpeed?4.5:2.2):5.2));
     ai.d += ai.v * dt;
     Object.assign(ai, pose(ai.d));
     const farAway = Math.hypot(ai.x - p.x, ai.s - p.s) > 95;
@@ -268,10 +270,10 @@ function driveAI(dt) {
     return;
   }
   let gap = Infinity;
-  if (ai.d < 219 && (signalState.phase !== 0||crossingBusy())) gap = 216.5 - ai.d;
+  if (ai.d <= 216.66 && (signalState.phase !== 0||crossingBusy())) gap = 216.5 - ai.d;
   for (let { person } of walkers) {
     let h = person.root.position;
-    if (abs(h.x - ai.x) < 1.71 && -h.z > ai.s && ai.d < 224) gap = min(gap, -h.z - ai.s - 3.9);
+    if (person.root.visible&&abs(h.x - ai.x) < 1.71 && -h.z > ai.s && ai.d < 224) gap = min(gap, -h.z - ai.s - 3.9);
   }
   let ahead = -(p.x - ai.x) * sin(ai.a) + (p.s - ai.s) * cos(ai.a),
     lat = (p.x - ai.x) * cos(ai.a) + (p.s - ai.s) * sin(ai.a);
@@ -379,8 +381,8 @@ function r54PoliceLocked(p){
 const r72TrafficContacts=new WeakMap();
 function r72RememberTraffic(p,car){
  if(!p||!car||typeof car!=='object')return;
- let m=r72TrafficContacts.get(p);if(!m){m={objects:new WeakMap(),lanes:new Map()};r72TrafficContacts.set(p,m);}
- const entry={index:trip.infractions.length-1,serial:car.serial};
+ let m=r72TrafficContacts.get(p);if(!m){m={objects:new WeakMap(),lanes:new Map(),entries:[]};r72TrafficContacts.set(p,m);}
+ const entry={index:trip.infractions.length-1,serial:car.serial,released:false,actor:car};m.entries.push(entry);
  if(car.r72Key)m.lanes.set(car.r72Key,entry);else m.objects.set(car,entry);
 }
 function r72TrafficRecord(p,car){
@@ -390,9 +392,32 @@ function r72HoldTraffic(p,car){
  const record=r72TrafficRecord(p,car),c=trip.flags.r35Case,req=c&&!c.done?c:trip.flags.r38Pursuit?.pending,a=trip.flags.r52Crash;
  return !!(record&&record.serial===car.serial&&req?.r70VehicleOnly&&req.r70VehicleRows?.includes(record.index)&&a&&['warning','waiting'].includes(a.phase));
 }
+// R73: release belongs to the actual involved vehicle until its next
+// spawn, not a 20-second timer (A's signal/queue can exceed that timer).
+function r73ReleaseTraffic(p,c){
+ const m=r72TrafficContacts.get(p);
+ for(const r of m?.entries||[])if(c.r70VehicleRows?.includes(r.index))r.released=true;
+ if(m)m.recovery={x:p.x,s:p.s,freeSince:null};
+}
 function r72MayResume(p,car){
- const c=trip.flags.r35Case,record=r72TrafficRecord(p,car);
- return !!(record&&record.serial===car.serial&&c?.done&&c.r65Outcome==='vehicle-inspection'&&c.r70VehicleRows?.includes(record.index)&&trip.time-(trip.flags.r35ReleasedAt??-999)<20);
+ const record=r72TrafficRecord(p,car);
+ return !!(record&&record.serial===car.serial&&record.released);
+}
+function r73TrafficClearanceWait(p){
+ const m=r72TrafficContacts.get(p),r=m?.recovery;
+ if(!r||Math.hypot(p.x-r.x,p.s-r.s)>5){if(m)m.recovery=null;return false;}
+ const front=r54CollisionCars(p).some(c=>{
+  if(!r72MayResume(p,c)||cos(angleDiff(p.a,c.a??0))<.65)return false;
+  const dx=c.x-p.x,ds=c.s-p.s,f=ds*cos(p.a)-dx*sin(p.a),l=dx*cos(p.a)+ds*sin(p.a);
+  return f>0&&f<14&&abs(l)<2.3;
+ });
+ const atA=abs(p.x)<18&&abs(p.s-232)<30;
+ const signalWait=atA&&(abs(cos(p.a))>.65?signalState.phase!==0||crossingBusy():signalState.crossPhase!==0);
+ // The check may end during red. Only start the short recovery grace
+ // once there is an open lane and a green signal, not at police release.
+ if(front||signalWait){r.freeSince=null;return true;}
+ r.freeSince??=trip.time;
+ return trip.time-r.freeSince<7;
 }
 function r72Separation(p,car,q){
  if(!r72MayResume(p,car)||!q)return false;
@@ -402,7 +427,7 @@ function r72Separation(p,car,q){
  // whose visible body is moving away from the existing bumper contact.
  // Never permit a new overlap or increased existing penetration.
  const old=carContactDepth(p,car),next=carContactDepth(p,{...q,mesh:car.mesh});
- return next<old-1e-7&&next<=max(0,old);
+ return next<=0 || old>0&&next<old-1e-7;
 }
 function vacant(q,p){
  if(!roadFits(q)||r45Fixtures(q).some(o=>fixtureContactDepth(q,o)>-.035))return false;

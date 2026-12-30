@@ -24,7 +24,7 @@ with sync_playwright() as pw:
   if(i>=2&&stage==='before')stage='pass';
   // Legal passing now requires a deliberate pedal lift: full manual
   // throttle can exceed the 40 km/h posted limit after R37.
-  keys.KeyW=state.v<12.7;keys.KeyS=state.v>13.1;
+  keys.KeyW=state.v<10.72;keys.KeyS=state.v>10.9;
   if(stage==='pass'&&state.s>ai.s+6.5)stage='return';
   const x=stage==='pass'?2.0:-2.0;
   const desired=Math.atan2(state.x-x,7);
@@ -35,7 +35,7 @@ with sync_playwright() as pw:
  }
  touchDrive.axis=0;keys.KeyW=false;
  return {stage,contact,path,maxSpeed,passes:trip.flags.r35Passes||0,infractions:trip.infractions,case:trip.flags.r35Case||null,x:state.x,s:state.s,aiS:ai.s};}""")
- p.keyboard.up('KeyW');print('overtake',overtake,flush=True);assert overtake['maxSpeed']>40 and overtake['passes']==1 and not overtake['infractions'] and not overtake['contact'] and overtake['x']<-1.3,overtake;results={'overtake':overtake};shot('legal-pass')
+ p.keyboard.up('KeyW');print('overtake',overtake,flush=True);assert overtake['maxSpeed']<40 and overtake['passes']==1 and not overtake['infractions'] and not overtake['contact'] and overtake['x']<-1.3,overtake;results={'overtake':overtake};shot('legal-pass')
 
  setup('40',30)
  p.evaluate("()=>{driveAI=()=>{};loopR26.updateTraffic=()=>{};trafficPosition=()=>{};for(const w of walkers)w.person.root.visible=false;qualityMode='standard';external=true;resize();}")

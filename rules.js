@@ -1,7 +1,11 @@
 'use strict';
 function speedLimit(p) {
   const z = PRICES.limits;
-  return inLot(p)?z.lot:loopR26.limit(p)??(p.x<-140?z.hill:p.s<153?z.bridge:z.city);
+  const ring=loopR26.limit(p);if(ring!=null)return ring;
+  // A tour/parking marker must never impose the 10 km/h parking cap on
+  // either marked travel lane. A true off-road bay still has its cap.
+  const d=-p.x,road=(abs(p.x)<4.55&&p.s>-13&&p.s<286)||(d>10&&d<130&&abs(p.s-232.05)<4.3)||(d>=130&&d<920&&abs(p.s-centerS(d))<roadSpan(d)-.25);
+  return !road&&inLot(p)?z.lot:p.x<-140?z.hill:p.s<153?z.bridge:z.city;
 }
 let vbTimer = 0;
 // R58: a brief driving cue, not the internal rule/fee ledger.
@@ -158,7 +162,8 @@ function offense(code, what, amount, detail={}) {
     ...(Number.isFinite(detail.exposure)?{exposure:detail.exposure}:{}),
     ...(Number.isFinite(detail.distance)?{distance:detail.distance}:{}),
     ...(plotEvidence?{departureTravel:detail.departureTravel,departureDistance:detail.departureDistance}:{}),
-    ...(detail.actualImpact?{actualImpact:true,impactX:detail.impactX,impactS:detail.impactS,cause:detail.cause,personSource:detail.personSource}:{}),
+    ...(detail.cause?{cause:detail.cause}:{}),
+    ...(detail.actualImpact?{actualImpact:true,impactX:detail.impactX,impactS:detail.impactS,personSource:detail.personSource}:{}),
   };
   trip.infractions.push(item);
   charge(what, scaled, item.where, 'event/' + trip.infractions.length);
@@ -190,7 +195,9 @@ function incident(code, speed = 0, detail={}) {
     if (!f.hitLock){
       const evidence={...detail,speed:abs(speed)*3.6,limit:speedLimit(state)};
       const impact=detail.relativeSpeed??evidence.speed;
-      offense('hit',r58GameRisk.event('hit',evidence)>=1?'车辆碰撞':'碰撞维修',PRICES.repair[impact/3.6>=8?2:impact/3.6>=4?1:0],evidence);
+      const decision=detail.actualImpact&&detail.cause==='vehicle'?r70GameResponsibility(detail.r70Contact):'';
+      const behavior=decision.includes('追尾')?'追尾碰撞':decision.includes('倒车')?'倒车碰撞':detail.actualImpact?'车辆碰撞':'碰撞维修';
+      offense('hit',behavior,PRICES.repair[impact/3.6>=8?2:impact/3.6>=4?1:0],evidence);
     }
     f.hitLock = true;
     f.touch = trip.time;
@@ -371,7 +378,19 @@ function r61ShowCommittedEnding(c){
      const points=driving.reduce((n,x)=>n+(Number.isFinite(Number(x.points))&&x.points!=null?Math.max(0,Number(x.points)):R38_TRAFFIC_TYPES[x.code]?.[1]||0),0);
      summary.textContent='违章行为统计：'+driving.length+' 次 · 游戏扣分 '+points+' 分 · 本局费用 ¥'+rows.reduce((n,x)=>n+(Number(x.amount)||0)+(Number(x.deposit)||0),0).toLocaleString();
      grid.appendChild(summary);
-     for(const r of rows){const el=document.createElement('div');el.textContent=(r.what||'游戏记录')+' · ¥'+((Number(r.amount)||0)+(Number(r.deposit)||0)).toLocaleString();grid.appendChild(el);}
+     let entries;
+     try{entries=r73EventRows(trip);}catch(_){
+      entries=rows.filter(r=>!['refusal','escape','unresolved','hitAndRun'].includes(r.code)||r.r65Confirmed||r.plotEvidence||r.amount||r.deposit).slice().sort((a,b)=>(a.at||0)-(b.at||0)).map(r=>({
+       place:r.where||'地点未记录',
+       behavior:r.code==='hit'&&r.r70Decision?r.r70Decision:r.code==='hitAndRun'&&r.plotEvidence?'肇事逃逸（事故后持续驶离）':r.what||'游戏记录',
+       penalty:'余额扣除 ¥'+(Number(r.amount)||0).toLocaleString()+' · 保证金扣除 ¥'+(Number(r.deposit)||0).toLocaleString()+' · '+(Number(r.points)?'扣 '+Number(r.points)+' 分':'不扣分')
+      }));
+     }
+     for(const e of entries){
+      const el=document.createElement('div');
+      el.textContent=e.place+' · '+e.behavior+' · '+e.penalty;
+      grid.appendChild(el);
+     }
      const note=document.createElement('p');note.textContent='以上为虚构游戏剧情和游戏币结算，非现实处罚。';grid.appendChild(note);
     }
   }
@@ -441,7 +460,7 @@ function illegalParkingInfo(p, lot) {
   if (lot || (typeof bayAt === 'function' && bayAt(p))) return null;
   if (p.s <= 27 && p.x >= -15) return null;
   // B junction traffic waiting and collision recovery is never storage parking.
-  if(loopR26.protectedBWait(p))return null;
+  if(loopR26.protectedBWait(p)||r73TrafficClearanceWait(p))return null;
   const onCrosswalk = abs(p.x) < 6.4 && p.s > 219.6 && p.s < 227.6;
   const inIntersection = !onCrosswalk && abs(p.x) < 8.4 && abs(p.s - 232) < 6.2;
   const wrongLane =

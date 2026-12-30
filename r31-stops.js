@@ -110,7 +110,8 @@ const r31Stops=(()=>{
   const list=[{x:p.x,s:p.s,a:p.a,v:p.v,mesh:carDimensions}];
   for(const c of cars)if(!c.pending&&c!==bus)list.push(c);
   for(const c of extraTraffic)if(!c.pending)list.push(c);
-  list.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,mesh:sedanDimensions},{x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,mesh:sedanDimensions});
+  if(!p.passPending)list.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,mesh:sedanDimensions});
+  if((p.unit??106)>-31&&p.s<212&&p.x>-80)list.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,mesh:sedanDimensions});
   list.push(...r57PriorityUnits());
   return list;
  }

@@ -143,6 +143,7 @@ function passingS(p) {
   return p.oncoming ?? 172 - ((p.time * 8.62) % 202);
 }
 function trafficPosition(p, dt) {
+  if(!p.passPending&&r72HoldTraffic(p,{r72Key:'opposite',serial:p.passSerial||0})){p.passSpeed=0;return;}
   // A partially cached older traffic.js must not stop the driver's game.
   // The versioned R8 entry loads the shared flow helpers; only mixed-cache
   // recovery uses this previous safe-to-run fallback until reloading.

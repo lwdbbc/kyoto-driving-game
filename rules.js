@@ -455,7 +455,7 @@ function illegalParkingInfo(p, lot) {
     };
   }
   if(r35Enforcement.lawfulWait(p)||lawfulParkingYield(p)||typeof r31Autopilot!=='undefined'&&r31Autopilot.lawfulWait(p)||typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
-  const queue = Math.hypot(ai.x - p.x, ai.s - p.s) < 17;
+  const queue = p.gear>0&&!p.hand&&r54CollisionCars(p).some(c=>{const dx=c.x-p.x,ds=c.s-p.s,f=ds*cos(p.a)-dx*sin(p.a),l=dx*cos(p.a)+ds*sin(p.a);return f>0&&f<16&&abs(l)<2.1&&abs(c.v||0)<2;});
   if (queue && !wrongLane) return null;
   const waitRedBridge = abs(p.x) < 6.2 && p.s > 163 && p.s <= 219.6 && signalState.phase !== 0;
   const waitRedCross = p.x < -14 && p.x > -42 && p.s > 226 && p.s < 237 && signalState.crossPhase!==0;
@@ -508,7 +508,7 @@ function ruleStep(p, dt, prev) {
    }else{f.parking=0;f.parkingLock=false;f.parkingWarned=false;f.anchor=null;}
   }
   if (
-    p.turn &&
+    p.gear>0 &&
     p.v > 0 &&
     dir < -0.6 &&
     prev.x < -15.05 &&
@@ -522,6 +522,7 @@ function ruleStep(p, dt, prev) {
 function mobilePatrol(p, dt) {
   if (p.unit === undefined) p.unit = 106;
   if (p.unit < -32) return;
+  if(r72HoldTraffic(p,{r72Key:'patrol',serial:0})){p.unitSpeed=0;return;}
   let target = 8.27;
   let obstacle = p.unit - p.s;
   if (obstacle > 0 && abs(p.x - 2.17) < 2.16) target = min(target, sqrt(3 * max(0, obstacle - 7)));

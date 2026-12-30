@@ -159,7 +159,9 @@ const r31Stops=(()=>{
    Object.assign(bus,q,{m,v:5,phase:'lane',pending:false,dir:1,signalSide:0,doorOpen:0,dwell:0,serviceDone:false,served:new Set(),serial:bus.serial+1,stop:null});
    stats.spawned++;
   }
-  const b=bus;if(b.pending)return;obs??=obstacles(p,cars);
+  const b=bus;if(b.pending)return;
+  if(r72HoldTraffic(p,b)&&b.phase!=='dwell'){b.v=0;syncExtraTrafficVisual(b,p,dt,true);return;}
+  obs??=obstacles(p,cars);
   const stop=os.find(o=>!b.served.has(o.id)&&o.m>=b.m-.30);
   let q,next,oldV=b.v;
   if(b.phase==='lane'){
@@ -186,7 +188,7 @@ const r31Stops=(()=>{
    }
    q=routePose(next);
    if(!roadFitsBus(q)){stats.roadViolations++;b.v=0;return;}
-   if(conflict(q,obs)){b.v=0;return;}
+   if(conflict(q,obs)&&!(r72Separation(p,b,q)&&!conflict(q,obs.slice(1)))){b.v=0;return;}
    Object.assign(b,q,{m:next});
    if(b.m>=loopR26.length-.05){b.phase='bridge';b.signalSide=0;}
   }else if(b.phase==='dwell'){
@@ -200,7 +202,7 @@ const r31Stops=(()=>{
   }else if(b.phase==='bridge'){
    const plan=bridgeFlowPlan(p,b.s,b.mesh.halfL,b.v,5.7,'r31-bus');
    next=plan.step(dt,4.5,1.65);q={x:2.15,s:-next.axis,a:PI};
-   if(!conflict(q,obs)){Object.assign(b,q);b.v=next.v;}else b.v=0;
+   if(!conflict(q,obs)||r72Separation(p,b,q)&&!conflict(q,obs.slice(1))){Object.assign(b,q);b.v=next.v;}else b.v=0;
    if(b.s<-24&&Math.hypot(p.x-b.x,p.s-b.s)>75){b.pending=true;b.mesh.root.visible=false;}
   }
   if(b.phase==='lane'&&b.stop&&b.m>b.stop.m+22){b.signalSide=0;b.stop=null;}

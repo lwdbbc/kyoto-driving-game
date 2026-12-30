@@ -61,6 +61,7 @@ const hillMeetR24=(()=>{
       }
     }
     if(!active)return;
+    if(r72HoldTraffic(p,car)){car.v=0;car.braking=true;syncExtraTrafficVisual(car,p,dt,true);return;}
     const distance=Math.hypot(car.x-p.x,car.s-p.s);
     const forward=(d-car.d)*car.dir*Math.hypot(1,slope(car.d));
     const sameRoad=d>242&&d<910&&abs(lateral(d,p.s))<roadHalf(d)+.25;
@@ -84,7 +85,7 @@ const hillMeetR24=(()=>{
     // Prevent the moving NPC from driving into a stationary car. Check
     // the proposed position in its own local coordinate frame.
     const loc=carLocalOffset(p.x,p.s,q);
-    if(sameRoad&&abs(loc.fwd)<4.65&&abs(loc.lat)<1.94||r57PriorityUnits().some(u=>carContactDepth(q,u)>-.08)){
+    if(sameRoad&&abs(loc.fwd)<4.65&&abs(loc.lat)<1.94&&!r72Separation(p,car,q)||r57PriorityUnits().some(u=>carContactDepth(q,u)>-.08)){
       v=0;
     }else{
       car.d=nextD;Object.assign(car,q);

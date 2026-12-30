@@ -247,6 +247,7 @@ function driveAI(dt) {
     return;
   }
   // 前方白车过了鸭川大桥红绿灯后沿开放主路快速驶离并永久消失（不穿北侧断头路障），后续不再出现
+  if(r72HoldTraffic(p,ai)){ai.v=0;ai.stopped=true;lead.root.visible=true;return;}
   if (ai.departing || ai.d >= 223) {
     ai.departing = true;
     ai.stopped = false;
@@ -280,7 +281,7 @@ function driveAI(dt) {
     if(f>0&&f<31&&abs(l)<2.15)gap=min(gap,f-6.9);
   }
   let target = min(
-    ai.d < 179 ? max(0, (p.s + 24 - ai.d) * 0.97) : Infinity,
+    ai.d < 179 && !r72MayResume(p,ai) ? max(0, (p.s + 24 - ai.d) * 0.97) : Infinity,
     ai.d < 204 ? 9.2 : 7.8,
     sqrt(max(0, gap) * 3.65),
     max(0, gap) * 1.24,
@@ -357,8 +358,8 @@ function roadFits(p){
 function r54CollisionCars(p){
  const rows=[];
  if(ai&&!ai.gone)rows.push(ai);
- if((p.unit??106)>-31&&p.s<212&&p.x>-80)rows.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27});
- if(!p.passPending&&passingS(p)>-31)rows.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62});
+ if((p.unit??106)>-31&&p.s<212&&p.x>-80)rows.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,r72Key:'patrol',serial:0});
+ if(!p.passPending&&passingS(p)>-31)rows.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,r72Key:'opposite',serial:p.passSerial||0});
  if(typeof impoundScene!=='undefined'&&impoundScene.active&&typeof impoundCar!=='undefined'&&impoundCar.root.visible&&impoundScene.phase!=='evaded')
    rows.push({x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,isPolice:true});
  const supportPolice=r35Enforcement.supportPose();if(supportPolice)rows.push({...supportPolice,isPolice:true});
@@ -372,6 +373,36 @@ function r54PoliceLocked(p){
  const flags=trip.flags||{},c=flags.r35Case;
  return !!(flags.trapped||flags.wanted||flags.enforcingStarted||c&&!c.done||
    typeof impoundScene!=='undefined'&&impoundScene.active&&impoundScene.phase!=='evaded');
+}
+// R72: remember only actual witnessed traffic bodies for this ordinary
+// accident. The NPC uses its own path and traffic controller after review.
+const r72TrafficContacts=new WeakMap();
+function r72RememberTraffic(p,car){
+ if(!p||!car||typeof car!=='object')return;
+ let m=r72TrafficContacts.get(p);if(!m){m={objects:new WeakMap(),lanes:new Map()};r72TrafficContacts.set(p,m);}
+ const entry={index:trip.infractions.length-1,serial:car.serial};
+ if(car.r72Key)m.lanes.set(car.r72Key,entry);else m.objects.set(car,entry);
+}
+function r72TrafficRecord(p,car){
+ const m=r72TrafficContacts.get(p);return car.r72Key?m?.lanes.get(car.r72Key):m?.objects.get(car);
+}
+function r72HoldTraffic(p,car){
+ const record=r72TrafficRecord(p,car),c=trip.flags.r35Case,req=c&&!c.done?c:trip.flags.r38Pursuit?.pending,a=trip.flags.r52Crash;
+ return !!(record&&record.serial===car.serial&&req?.r70VehicleOnly&&req.r70VehicleRows?.includes(record.index)&&a&&['warning','waiting'].includes(a.phase));
+}
+function r72MayResume(p,car){
+ const c=trip.flags.r35Case,record=r72TrafficRecord(p,car);
+ return !!(record&&record.serial===car.serial&&c?.done&&c.r65Outcome==='vehicle-inspection'&&c.r70VehicleRows?.includes(record.index)&&trip.time-(trip.flags.r35ReleasedAt??-999)<20);
+}
+function r72Separation(p,car,q){
+ if(!r72MayResume(p,car)||!q)return false;
+ const dx=q.x-car.x,ds=q.s-car.s;
+ if(dx*dx+ds*ds<1e-10||(car.x-p.x)*dx+(car.s-p.s)*ds<=0)return false;
+ // A conservatively expanded clearance must not permanently pin a car
+ // whose visible body is moving away from the existing bumper contact.
+ // Never permit a new overlap or increased existing penetration.
+ const old=carContactDepth(p,car),next=carContactDepth(p,{...q,mesh:car.mesh});
+ return next<old-1e-7&&next<=max(0,old);
 }
 function vacant(q,p){
  if(!roadFits(q)||r45Fixtures(q).some(o=>fixtureContactDepth(q,o)>-.035))return false;
@@ -656,6 +687,7 @@ function constraints(p, prev) {
         const hv=Number.isFinite(hit?.v)?hit.v:0,ha=hit?.a??0;
         const relativeSpeed=actualImpact?3.6*Math.hypot(-p.v*sin(p.a)+hv*sin(ha),p.v*cos(p.a)-hv*cos(ha)):abs(p.v)*3.6;
         incident('hit',abs(p.v),{cause:roadHit?'road':vehicleContact?'vehicle':'fixture',actualImpact,impactX:hit?.x,impactS:hit?.s,relativeSpeed,...(actualImpact?{r70Contact:r70ContactEvidence(prev,p,hit)}:{})});
+        if(actualImpact)r72RememberTraffic(p,hit);
         error(roadHit?'轻擦路沿，请缓行':vehicleContact?'碰擦车辆，请留车距':'碰擦路边设施，请缓行');
       }
       resolveScrape(p,prev,near,gameContact);

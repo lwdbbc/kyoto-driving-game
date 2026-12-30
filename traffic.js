@@ -1209,6 +1209,7 @@ function updateExtraTraffic(p,dt){
   }
   for(const c of extraTraffic){
     if(!dt){syncExtraTrafficVisual(c,p,0,false);continue;}
+    if(!c.pending&&r72HoldTraffic(p,c)){c.v=0;syncExtraTrafficVisual(c,p,dt,true);continue;}
     if(c.pending){
       const spawn=c.lane==='bridge'?-257:-126;
       if(!trafficSpawnClear(p,c.lane,spawn,c.mesh.halfL,c.kind)){

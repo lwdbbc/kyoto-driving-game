@@ -589,9 +589,9 @@ const r35Enforcement=(()=>{
  // Marked geometry, not world-axis assumptions. Loop point is the B→A
  // left lane; road centre is 2.05m to its right. North/A and B junction
  // conflicts are excluded, as are legitimate parking turns.
- function frame(p){
-  const q=loopR26.project(p.x,p.s,true),pedCase=r65Response();
-  if(q&&(loopR26.branch(p)&&q.off<7.0&&!p.r27NorthTurn||pedCase&&q.off<18&&p.s>278)){
+ function frame(p,forRules=false){
+  const q=forRules?loopR26.trafficLane(p):loopR26.project(p.x,p.s,true),pedCase=!forRules&&r65Response();
+  if(q&&(forRules||loopR26.branch(p)&&q.off<7.0&&!p.r27NorthTurn||pedCase&&q.off<18&&p.s>278)){
    const d=cos(angleDiff(p.a,q.heading))>=0?1:-1,side=(p.x-q.x)*cos(q.heading)+(p.s-q.s)*sin(q.heading)-2.05;
    const m=q.m,inter=m<37||m>loopR26.length-65||abs(p.x+700)<18&&p.s<296;
    const bend=abs(angleDiff(loopR26.point(m+20).a,loopR26.point(m-20).a));
@@ -669,7 +669,7 @@ const r35Enforcement=(()=>{
   // A short, game-verified legal overtake gets a warning, not immediate
   // scoring for mild speed fluctuation. No blanket waiver for high speed,
   // continuous speeding, collision or an unverified oncoming-lane move.
-  const g=frame(p),approach=candidate&&g&&candidate.key===g.key&&candidate.dir===g.dir&&!g.wrong&&g.passable&&trip.time-candidate.at<=.25;
+  const g=frame(p,true),approach=candidate&&g&&candidate.key===g.key&&candidate.dir===g.dir&&!g.wrong&&g.passable&&trip.time-candidate.at<=.25;
   const allowance=pass?PASS_SEC:2.5,used=f.r67PassGrace||0;
   if((f.r35Passing||approach)&&!p.contact&&k<=limit*1.2+.15&&used<allowance&&!f.speedLock){
    f.r67PassGrace=used+dt;return;
@@ -689,7 +689,7 @@ const r35Enforcement=(()=>{
  }
  function wrongStep(p,dt,prev,lot){
   resetTransient(p);
-  const f=trip.flags,k=abs(p.v)*3.6,g=frame(p),moving=p.gear>0&&k>4,turn=lawfulParkingTurn(p)||p.r27NorthTurn;
+  const f=trip.flags,k=abs(p.v)*3.6,g=frame(p,true),moving=p.gear>0&&k>4,turn=lawfulParkingTurn(p)||abs(p.x+700)<18&&abs(p.s-270)<20||abs(p.x)<12&&abs(p.s-232)<16;
   const wrong=!!(g&&g.wrong&&!lot&&!turn&&moving);
   const dist=Math.hypot(p.x-prev.x,p.s-prev.s);
   if(!wrong){

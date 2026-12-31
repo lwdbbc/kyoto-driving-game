@@ -49,6 +49,8 @@ with sync_playwright() as pw:
   result={'setup':setup,'rows':len(rows),'errors':errors,'reachedA':d['s']<225,'activeChaseSeconds':sum(x['caseTime'] for x in rows),'final':d}
   print('SEGMENT END',tag,result,flush=True);return result
  main=run_segment('B-main',None)
+ if os.getenv('KYOTO_REQUIRE_B_TO_A')=='1':
+  assert main['reachedA'] and not main['final']['ended'] and main['final']['case'] and main['final']['ctx'],main
  final=run_segment('A-approach',main['final']['x']) if not main['reachedA'] else None
  (D/'summary.json').write_text(json.dumps({'B-main':main,'A-approach':final},ensure_ascii=False,indent=2))
  assert not errors,errors

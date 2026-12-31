@@ -41,8 +41,10 @@ with sync_playwright() as pw:
   p.evaluate('r52Drive(2,false,0)')
   if snapshot()['crash']:break
  assert snapshot()['crash'],snapshot()
+ # Hold the passing line until the stopped vehicle is fully behind.
+ # Returning early pins the player against the stationary collision fixture.
  for i in range(100):
-  p.evaluate('r52Drive(4,false,%s,54)'%(-1.65 if i<17 else 0))
+  p.evaluate('r52Drive(4,false,%s,54)'%(-2.45 if i<32 else 0))
   q=snapshot()
   if q['flight']:break
  assert q['flight'] and q['crash']=='fled' and not q['support'] and not q['extra'],q

@@ -4,7 +4,7 @@ Run from any directory: python3 deploy/prepare-release.py /tmp/kyoto-stage
 Copy _releases/<id> first, then atomically replace the entry index.html.
 """
 from pathlib import Path
-import argparse,hashlib,json,shutil
+import argparse,hashlib,json,re,shutil,subprocess
 src=Path(__file__).resolve().parent.parent
 parser=argparse.ArgumentParser()
 parser.add_argument('output',type=Path)
@@ -25,7 +25,18 @@ data['photo-catalog-r20.js']=catalog.encode('utf-8')
 index=(src/'index.html').read_bytes()
 h=hashlib.sha256(index)
 for name,b in sorted(data.items()):h.update(name.encode()+b'\0'+hashlib.sha256(b).digest())
-release='r80-'+h.hexdigest()[:16]
+version=re.search(rb"\bversion='[0-9]{8}r([0-9]+)'",index)
+if not version:parser.error('index.html must declare its release round')
+round_number=int(version[1])
+release=f'r{round_number}-'+h.hexdigest()[:16]
+commit=subprocess.run(['git','-C',str(src),'rev-parse','HEAD'],capture_output=True,text=True)
+commit_id=None
+if commit.returncode==0:
+ tracked=subprocess.run(
+  ['git','-C',str(src),'status','--porcelain','--untracked-files=all','--','index.html','*.js','*.css','*.jpg','*.webp','*.png','assets','lib','music','photos'],
+  capture_output=True,text=True)
+ if tracked.returncode==0 and not tracked.stdout.strip():
+  commit_id=commit.stdout.strip()
 folder=out/'_releases'/release;folder.mkdir(parents=True,exist_ok=True)
 manifest={}
 for name,b in data.items():
@@ -37,5 +48,5 @@ entry=index.decode('utf-8').replace('<head>','<head>\n    <base href="./_release
 # The entry is the only file to replace when switching versions.
 (out/'index.html.new').write_bytes(entry)
 (out/'index.html.new').replace(out/'index.html')
-(out/'release-manifest.json').write_text(json.dumps({'release':release,'bytes':sum(x['bytes'] for x in manifest.values())+len(entry),'entry_sha256':hashlib.sha256(entry).hexdigest(),'files':manifest},indent=2,ensure_ascii=False))
+(out/'release-manifest.json').write_text(json.dumps({'release':release,'round':round_number,'commit':commit_id,'file_count':len(data)+1,'files_count':len(data),'bytes':sum(x['bytes'] for x in manifest.values())+len(entry),'entry_sha256':hashlib.sha256(entry).hexdigest(),'files':manifest},indent=2,ensure_ascii=False))
 print(release,len(data)+1,sum(x['bytes'] for x in manifest.values())+len(entry))

@@ -1011,7 +1011,7 @@ function step(dt) {
   let prev = { x: p.x, s: p.s, a: p.a, v: p.v },
     v = abs(p.v);
   let accel =
-    p.gas * (p.gear > 0 ? 3.16 : 1.61) * (1 - v / (p.gear > 0 ? 16.2 : 4.2)) -
+    p.gas * (p.gear > 0 ? touringDriveForce(p,v) : 1.61*(1-v/4.2)) -
     (0.27 + 0.003 * v * v) -
     p.brake * (2.37 + 5.66 * p.brake);
   r39Sport.update(p,sport,dt);

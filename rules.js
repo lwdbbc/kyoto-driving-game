@@ -157,6 +157,7 @@ function offense(code, what, amount, detail={}) {
     ...meta,
     ...(plotEvidence?{plotEvidence:true}:{}),
     ...(detail.r65Confirmed?{r65Confirmed:true}:{}),
+    ...(detail.r91Refusal?{r91Refusal:detail.r91Refusal}:{}),
     ...(detail.actualImpact||plotEvidence?{r65Traffic:true}:{}),
     speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
     ...(Number.isFinite(detail.relativeSpeed)?{relativeSpeed:detail.relativeSpeed}:{}),

@@ -115,17 +115,37 @@ function r45CurvePace(heading,at,dir,metres,ceiling,comfort=1.25){
   }
   return target;
 }
-const r45HillCache=[new Map(),new Map()];
+// R91: build a continuous speed envelope along the actual lane. The old
+// sparse 4/9/16/24/35/48m preview with a 0.11g lateral cap and 0.95m/s²
+// deceleration suppressed even straight stretches between hill bends.
+// 0.20g curve load and 2.2m/s² preview braking are normal touring values;
+// preserve terminal/parking and signal/pedestrian/vehicle constraints.
+const r91HillPace=[null,null];
 function hillSpeed(d,dir=1){
-  const cache=r45HillCache[dir>0?0:1],q=Math.round(d);
-  if(!cache.has(q)){
-    const hd=z=>{const line=dir>0?lineS:downLineS;return Math.atan2(2,line(z+1)-line(z-1));};
-    let pace=r45CurvePace(hd,q,dir,(a,b)=>Math.hypot(b-a,hillS(b)-hillS(a)),40/3.6-.075,1.10);
-    if(q>LOT-38&&dir>0)pace=min(pace,sqrt(2.7**2+2*.95*max(0,LOT-10-q)));
-    if(q>=LOT-10)pace=min(pace,2.7);
-    cache.set(q,pace);
+  const idx=dir>0?0:1;
+  if(!r91HillPace[idx]){
+    const line=dir>0?lineS:downLineS;
+    const hd=z=>Math.atan2(2,line(z+1)-line(z-1));
+    const ceiling=40/3.6-.075,comfort=2.0,decel=2.2;
+    const start=120,end=LOT+25;
+    const v=new Float32Array(end-start+1);
+    for(let q=start;q<=end;q++){
+      const k=abs(angleDiff(hd(q+3),hd(q-3)))/Math.hypot(6,line(q+3)-line(q-3));
+      let goal=k<.001?ceiling:min(ceiling,sqrt(comfort/k));
+      if(q>LOT-38&&dir>0)goal=min(goal,sqrt(2.7**2+2*.95*max(0,LOT-10-q)));
+      if(q>=LOT-10)goal=min(goal,2.7);
+      v[q-start]=goal;
+    }
+    // Walking back from the upcoming curve gives a continuous, physically
+    // attainable braking envelope; no fixed scenic section cap.
+    for(let q=dir>0?end-1:start+1;dir>0?q>=start:q<=end;q-=dir){
+      const dist=Math.hypot(1,line(q+dir)-line(q));
+      v[q-start]=min(v[q-start],sqrt(v[q+dir-start]**2+2*decel*dist));
+    }
+    r91HillPace[idx]=v;
   }
-  return cache.get(q);
+  const v=r91HillPace[idx],q=sat(d-120,0,v.length-1),i=Math.floor(q);
+  return mix(v[i],v[min(v.length-1,i+1)],q-i);
 }
 function guideHill(x, s, a, v) {
   const d = -x,
@@ -211,10 +231,18 @@ function pedal(p, plan) {
 // the selected semi-assist. An open road target is an actual steady speed,
 // not a target with a fixed .125 accelerator bias that settles below it.
 // Parking and reverse keep the established low-speed pedal profile.
+// Shared forward tractive effort. A normal automatic downshift supplies
+// reserve acceleration on short open hill straights; sport/manual and
+// parking/reverse retain their original engine model.
+function touringDriveForce(p,v) {
+  const ordinary=3.16*(1-v/16.2);
+  if(p.gear!==1||trip.mode==='demo'||p.entry||p.parkAssist||inLot(p)||!(assisted||r31Autopilot.enabled||p.home))return ordinary;
+  return max(ordinary,5.45*max(0,1-v/33));
+}
 function cruisePedal(p, plan) {
   if (p.gear !== 1) return pedal(p, plan);
-  const v=max(0,p.v),drag=.27+.003*v*v,force=3.16*max(.01,1-v/16.2);
-  const net=sat((plan.goal-v)*1.85,-4.0,1.55)+drag;
+  const v=max(0,p.v),drag=.27+.003*v*v,force=max(.01,touringDriveForce(p,v));
+  const net=sat((plan.goal-v)*3.0,-4.0,3.0)+drag;
   return {steer:plan.steer,gas:plan.goal<.025?0:sat(net/force),
     brake:plan.goal<.025?max(.74,sat(v*.28)):net<0?sat((sqrt(2.37**2+4*5.66*(-net))-2.37)/(2*5.66)):0};
 }

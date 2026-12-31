@@ -60,7 +60,10 @@ const r28Speed=(()=>{
    const gap=forward>.5?hanamikoji.lo-d:forward<-.5?d-hanamikoji.hi:-1;
    if(gap>=0)target=min(target,approachCurve(20,gap));
   }
-  if(target>10/3.6){
+  // The hill lane bends away from a straight heading projection. When
+  // full automation is following the marked route without an entry
+  // request, a ray over a neighbouring forecourt is not a parking approach.
+  if(target>10/3.6&&!(r31Autopilot.enabled&&!p.entry&&!p.home&&!p.parkAssist&&!inLot(p))){
    const a=p.a,v=abs(p.v);
    // Limit projections to parking actions/geographical vicinity to
    // avoid scanning the entire map every simulation tick.
@@ -77,11 +80,11 @@ const r28Speed=(()=>{
  }
  function govern(p,c){
   if(p.gear!==1||!assistedMode(p)||trip.mode==='demo')return c;
-  const target=cap(p),v=max(0,p.v),drag=.27+.003*v*v,force=3.16*max(0,1-v/16.2);
+  const target=cap(p),v=max(0,p.v),drag=.27+.003*v*v,force=touringDriveForce(p,v);
   // A bounded acceleration/comfort braking request expressed as the
   // existing throttle and brake inputs; obey harder collision/yield
   // requests from route control. The pedal actuator provides easing.
-  const a=sat((target-v)*1.9,-2.8,1.45);
+  const a=sat((target-v)*3.0,-2.8,3.0);
   const net=a+drag;
   const gas=force>1e-6?sat(net/force):0;
   c.gas=min(c.gas,gas);

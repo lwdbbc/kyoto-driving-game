@@ -62,6 +62,7 @@ function loadTrip(data) {
   ai = item.ai;
   trip = item.trip;
   r36LegacyJournal(trip);
+  if(!trip.ended)r35Enforcement.validateResponse(state);
   // R85: same physical parking IDs with new display labels only.
   if(!trip.r85SiteNames){
     const label=v=>typeof v==='string'?v.replace(/^二年坂(?=\s|$)/,'二年坂·三年坂').replace(/^三年坂(?=\s|$)/,'高台寺'):v;

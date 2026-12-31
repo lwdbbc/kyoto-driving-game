@@ -899,6 +899,7 @@ function step(dt) {
   let p = state;
   if (paused || !p.go || p.finish || trip.ended || (typeof showingTour !== 'undefined' && showingTour))
     return;
+  r35Enforcement.validateResponse(p);
   r31Autopilot.beforeStep(p);
   p.time += dt;
   p.cool -= dt;

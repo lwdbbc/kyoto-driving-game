@@ -34,7 +34,7 @@ with sync_playwright() as playwright:
           render:renderSupport,
         };
         """
-        pointer = ' return {activeChase,activeFlight,r83Surrender,'
+        pointer = ' return {audit,validateResponse,activeChase,activeFlight,r83Surrender,'
         assert pointer in original
         route.fulfill(response=response, body=original.replace(pointer, insertion + pointer, 1))
 

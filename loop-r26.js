@@ -418,7 +418,7 @@ const loopR26=(()=>{
    const key='B'+serial+':'+dir;
    if(trip.flags.r27Red===key)continue;
    trip.flags.r27Red=key;
-   offense('red','十字路口闯红灯',PRICES.penalties.red,{speed:max(abs(prev.v||0),abs(p.v||0))*3.6});error('红灯，请停车');
+   offense('red','十字路口闯红灯',PRICES.penalties.red,{speed:max(abs(prev.v||0),abs(p.v||0))*3.6,r86Signal:{junction:'B',arm:dir,phase,key,snapshot:hasSnapshot}});error('红灯，请停车');
   }
  }
  function nav(p,make){const f=frame(p),b=spotBy(p.entry)||bayAt(p)||inLot(p),q=point(f.m+11),turn=angleDiff(q.a,f.heading);

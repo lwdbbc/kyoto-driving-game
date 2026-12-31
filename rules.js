@@ -164,11 +164,14 @@ function offense(code, what, amount, detail={}) {
     ...(Number.isFinite(detail.distance)?{distance:detail.distance}:{}),
     ...(plotEvidence?{departureTravel:detail.departureTravel,departureDistance:detail.departureDistance}:{}),
     ...(detail.cause?{cause:detail.cause}:{}),
+    ...(detail.r86Signal?{r86Signal:detail.r86Signal}:{}),
+    ...(detail.r86Episode?{r86Episode:detail.r86Episode}:{}),
     ...(detail.actualImpact?{actualImpact:true,impactX:detail.impactX,impactS:detail.impactS,personSource:detail.personSource}:{}),
   };
   trip.infractions.push(item);
   charge(what, scaled, item.where, 'event/' + trip.infractions.length);
   showViolationAlert(code, what, paid, item.where, depositPart,item);
+  r35Enforcement.audit('violation',state,{index:trip.infractions.length-1,code,where:item.where,severity:item.severity,speed:item.speed,limit:item.limit,exposure:item.exposure,distance:item.distance,signal:item.r86Signal,actualImpact:!!item.actualImpact,amount:item.nominal});
   r35Enforcement.registerOffense(item);
   if(item.severity==='major'&&typeof saveTrip==='function')saveTrip();
   if (ac && !recording)
@@ -402,8 +405,11 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   // A confirmed pursuit may only commit the captured ending from the
   // live boxed review and the present officer. Do not let a legacy or
   // stale save bypass the same geometric gate used by the controller.
-  if(!f.impounded&&!trip.ended&&r35Enforcement.activeFlight()&&
-     !r35Enforcement.r77CaptureReady(p,movingCase))return;
+  if(!f.impounded&&!trip.ended&&(!r35Enforcement.activeFlight()||
+     !r35Enforcement.r77CaptureReady(p,movingCase))){
+    r35Enforcement.audit('end-rejected',p,{reason:'missing-confirmed-capture'});return;
+  }
+  if(!f.impounded&&!trip.ended)r35Enforcement.audit('capture-end',p,{kind:movingCase.r65ReviewKind,evidence:movingCase.r86Rows||[],officerAt:movingCase.r61ArrivedAt,handsAt:movingCase.r83HandsSince});
   // Only one financial disposition per trip, even if the handler is retried.
   if(f.impounded||trip.ended){if(f.r61Settlement&&!trip.ended)trip.ended=f.r61Settlement.customTitle||'行程中止';if(f.r61Settlement&&document.getElementById('impoundModal')?.hidden)r61ShowCommittedEnding(f.r61Settlement);return;}
   f.impounded = true;
@@ -467,7 +473,7 @@ function illegalParkingInfo(p, lot) {
   if (lot || (typeof bayAt === 'function' && bayAt(p))) return null;
   // Automatic parking entry/exit, waiting behind traffic, and a stopped
   // vehicle recovering from a contact are not deliberate lane parking.
-  if(p.entry&&(p.r31ParkWait||p.r31ParkTurning||p.r31ParkCommitted)||p.contact)return null;
+  if(p.entry||p.leaving||p.parkAssist||p.contact||r31Autopilot.enabled)return null;
   if (p.s <= 27 && p.x >= -15) return null;
   // B junction traffic waiting and collision recovery is never storage parking.
   if(loopR26.protectedBWait(p)||r73TrafficClearanceWait(p))return null;
@@ -480,6 +486,8 @@ function illegalParkingInfo(p, lot) {
   // treated as deliberately parking on the crossing. A freely chosen
   // prolonged stop on the zebra still follows the existing warning rule.
   if(queue&&!wrongLane)return null;
+  const yieldingPerson=r45NearbyPeople(p,12).some(q=>{const dx=q.x-p.x,ds=q.s-p.s,f=ds*cos(p.a)-dx*sin(p.a),l=dx*cos(p.a)+ds*sin(p.a);return f>=-.5&&f<10&&abs(l)<2.1;});
+  if(yieldingPerson&&!wrongLane)return null;
   if(r35Enforcement.lawfulWait(p)||lawfulParkingYield(p)||typeof r31Autopilot!=='undefined'&&r31Autopilot.lawfulWait(p)||typeof r29Tour!=='undefined'&&r29Tour.lawfulYield(p)||hillMeetR24.lawfulWait(p)||loopR26.waitB(p)||loopR26.waitA(p)||loopR26.waitQueue(p)||loopR26.waitTraffic(p))return null;
   if(onCrosswalk){
     const yielding=r45NearbyPeople(p,12).some(q=>{const dx=q.x-p.x,ds=q.s-p.s,f=ds*cos(p.a)-dx*sin(p.a),l=dx*cos(p.a)+ds*sin(p.a);return f>=-1&&f<10&&abs(l)<2.5;});
@@ -522,11 +530,18 @@ function r76ParkingStep(p,dt,info,protectedResponse=false){
    w.elapsed=0;w.next=5;w.count=0;w.last=-999;
    return;
  }
- if(!info){w.elapsed=0;w.next=5;return;}
+ if(!info){
+   // Keep repeated deliberate illegal stops cumulative, but never carry
+   // a completed third warning into a new stop or legal traffic wait.
+   if(abs(p.v)*3.6<.35||p.entry||p.leaving||p.parkAssist||inLot(p)||r31Autopilot.enabled){w.count=0;w.last=-999;}
+   else if(w.count>=3){w.count=2;w.last=-999;}
+   w.elapsed=0;w.next=5;return;
+ }
  w.elapsed+=dt;
  const messages=['请尽快驶离车道','请勿在行车道久停','请驶往安全停车处'];
  if(w.count<messages.length&&w.elapsed>w.next+1e-7){
    flash(messages[w.count],2.4);w.count++;w.next+=5;w.last=trip.time;
+   r35Enforcement.audit('parking-warning',p,{count:w.count,code:info.code,elapsed:w.elapsed});
    if(typeof saveTrip==='function')saveTrip();
  }
  // Give the third reminder its whole brief display interval, then let
@@ -565,7 +580,7 @@ function r78SignalEntryA(p,prev){
     const key=signalState.cycle+':A:'+i;
     if(bars[i].phase===2&&trip.flags.redKey!==key){
       trip.flags.redKey=key;
-      offense('red','闯红灯',PRICES.penalties.red,{speed:max(abs(prev.v||0),abs(p.v||0))*3.6});
+      offense('red','闯红灯',PRICES.penalties.red,{speed:max(abs(prev.v||0),abs(p.v||0))*3.6,r86Signal:{junction:'A',arm:i,phase:2,key}});
       error('红灯，请停车');p.red=true;
     }
   }
@@ -586,7 +601,8 @@ function ruleStep(p, dt, prev) {
   r35Enforcement.roadRules(p,dt,prev,lot,limit);
   // R65: a confirmed moving or parking violation has one response
   // owner. A legal stop/queue/parking bay is not a violation.
-  if(!f.impounded&&(f.wanted||f.trapped)&&!r35Enforcement.r65Response())r35Enforcement.parkingPursuit(p,true);
+  // Stale legacy flags never manufacture a new pursuit.
+  r35Enforcement.validateResponse(p);
   const response=r35Enforcement.r65Response();
   const handled=r35Enforcement.policeStep(p,dt);
   if(response||handled||r35Enforcement.r65Response()||trip.ended)r76ParkingStep(p,dt,null,true);

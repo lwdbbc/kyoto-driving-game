@@ -93,13 +93,15 @@ let baseFov = 60;
 // R79: hysteretic resolution controller, independent of vehicle physics and
 // selected graphics preset. Use real painted-frame intervals, not simulated
 // driving time. The expensive pixel-buffer allocation is discrete and rare.
+// R90: restore R87 adaptive pixel budget; never allocate a lifted B canvas
+// from idle-time frame intervals. Maintain the user-accepted quality profile.
 const r79Perf=(()=>{
   const factors=[1,.88,.77,.68];
-  let pressure=0,mode=null,ema=16.7,lowSince=null,goodSince=null,lastChange=-Infinity,seen=0,slow=0,zoneLift=false;
+  let pressure=0,mode=null,ema=16.7,lowSince=null,goodSince=null,lastChange=-Infinity,seen=0,slow=0;
   const stats={samples:0,changes:0,downs:0,ups:0,pressure:0,frameMs:0,fpsEstimate:0,ratio:0,requested:0,zoneCap:false};
   function requested(){
     const q=min(devicePixelRatio||1,qualityModes[qualityMode].ratio);
-    return r43BRenderZone&&(!zoneLift||r49Memory.chaseBudget||r35Enforcement.activeChase())?min(q,r43RatioCap()):q;
+    return r43BRenderZone?min(q,r43RatioCap()):q;
   }
   function apply(){
     const target=requested(),ratio=Math.min(target,Math.max(.60,target*factors[pressure]));
@@ -114,7 +116,7 @@ const r79Perf=(()=>{
     if(r43BRenderZone){r43BeforeRatio=min(devicePixelRatio||1,qualityModes[qualityMode].ratio);r43ZoneRatio=ratio;}
     return ratio;
   }
-  function suspend(){lowSince=goodSince=null;seen=slow=0;ema=16.7;if(zoneLift){zoneLift=false;apply();}}
+  function suspend(){lowSince=goodSince=null;seen=slow=0;ema=16.7;}
   function refresh(){
     if(mode===qualityMode)return;
     mode=qualityMode;pressure=0;lastChange=-Infinity;suspend();stats.pressure=0;
@@ -135,10 +137,6 @@ const r79Perf=(()=>{
     slow=ms>68?slow+1:Math.max(0,slow-1);
     if(ema>38||slow>=3)lowSince??=now;else lowSince=null;
     if(ema<24&&ms<31)goodSince??=now;else goodSince=null;
-    // Keep the conservative iPhone B budget until sustained headroom
-    // has been measured. A detected pressure rise revokes the lift.
-    if(zoneLift&&(ema>30||slow>1||r49Memory.chaseBudget||r35Enforcement.activeChase())){zoneLift=false;apply();}
-    else if(!zoneLift&&r43BRenderZone&&!r49Memory.chaseBudget&&!r35Enforcement.activeChase()&&pressure===0&&goodSince!=null&&now-goodSince>4800){zoneLift=true;apply();}
     // Lower fast under sustained load; regain detail only after >4 seconds
     // consistently smooth. Don't oscillate at 30fps or during a menu.
     if(seen>=4&&pressure<3&&now-lastChange>1000&&lowSince!=null&&
@@ -363,9 +361,15 @@ function driveAI(dt) {
     const dx=u.x-ai.x,ds=u.s-ai.s,f=ds*cos(ai.a)-dx*sin(ai.a),l=dx*cos(ai.a)+ds*sin(ai.a);
     if(f>0&&f<31&&abs(l)<2.15)gap=min(gap,f-6.9);
   }
+  // R90: the normal lead car is independent road traffic. The old
+  // 24-metre tether to the player and safe following-distance controller
+  // trapped both cars at ~18.6 km/h even on the 40 km/h bridge. Keep that
+  // scripted lead for demonstration playback only, and preserve the
+  // collision, red-light, pedestrian and junction approach limits.
+  const scriptedLead=trip.mode==='demo',reviewed=r72MayResume(p,ai);
   let target = min(
-    ai.d < 179 && !r72MayResume(p,ai) ? max(0, (p.s + 24 - ai.d) * 0.97) : Infinity,
-    ai.d < 204 ? 9.2 : 7.8,
+    scriptedLead && ai.d < 179 && !reviewed ? max(0, (p.s + 24 - ai.d) * 0.97) : Infinity,
+    !scriptedLead && !reviewed && ai.d < 179 ? 40/3.6-.075 : ai.d < 204 ? 9.2 : 7.8,
     sqrt(max(0, gap) * 3.65),
     max(0, gap) * 1.24,
   );
@@ -965,7 +969,7 @@ function step(dt) {
     const plan = p.parkAssist ? reverseControl(p) : active ? forwardControl(p) : down ? guideDown(p) : null;
     if (plan) {
       if (!manual && !steeringByHand) control.steer = plan.steer;
-      const aid = pedal(p, plan);
+      const aid = p.parkAssist || inLot(p) ? pedal(p,plan) : cruisePedal(p,plan);
       control.gas = min(control.gas, aid.gas);
       control.brake = max(control.brake, aid.brake);
     }
@@ -973,14 +977,18 @@ function step(dt) {
   if (!loopR26.branch(p) && !full && !auto && !p.home && assisted && p.x < -15 && p.x > -136 && p.gear > 0) {
     const dist = p.x - ai.x,
       gapSpeed = ai.v + max(0, dist - 10) * 0.39;
-    const safe = min(
-      -p.x < 72 ? 9.6 : 5.05 + 4.55 * (1 - ease((-p.x - 72) / 28)),
-      dist > 0 && dist < 32 ? gapSpeed : 15,
-    );
-    if (p.v > safe) {
-      control.gas = 0;
-      control.brake = max(control.brake, sat((p.v - safe) * 0.47));
-    }
+    // The westbound straight now uses the same curve preview as full
+    // automatic driving rather than the legacy 18/34 km/h fixed section
+    // caps. Drivers turning across the road still retain the conservative
+    // old fallback; real following traffic and braking always win.
+    const aligned=abs(angleDiff(p.a,PI/2))<.5&&abs(p.s-230)<3.6;
+    const q=roadPos(p.x,p.s),gap=max(0,130+p.x),hillApproach=hillSpeed(130);
+    const roadGoal=aligned?min(r45CurvePace(z=>pose(z).a,q,1,(a,b)=>abs(a-b),speedLimit(p)/3.6-.075,1.4),
+      sqrt(hillApproach**2+2*.95*gap)):-p.x<72?9.6:5.05+4.55*(1-ease((-p.x-72)/28));
+    const safe=min(roadGoal,dist>0&&dist<32?gapSpeed:15);
+    const aid=cruisePedal(p,{goal:max(0,safe),steer:control.steer});
+    control.gas=min(control.gas,aid.gas);
+    control.brake=max(control.brake,aid.brake);
   }
   if (!full && !auto && p.entry) stopSteer(p, control, manual);
   if (!full && !auto && p.home) homeDrive(p, control, manual);
@@ -1749,3 +1757,9 @@ window.kyotoBoot?.setPhase('初始化本地记录');
 journalInit();
 window.kyotoBoot?.markCoreReady();
 if (!recording) requestAnimationFrame(tick);
+
+// R90 opt-in device QA. The normal game does not fetch or run diagnostics.
+if(!recording&&new URLSearchParams(location.search).get('qaFPS')==='1'){
+  const qa=document.createElement('script');qa.src='./r90-qa-fps.js';
+  document.head.appendChild(qa);
+}

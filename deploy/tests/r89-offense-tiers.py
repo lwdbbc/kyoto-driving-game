@@ -13,6 +13,7 @@ with sync_playwright() as pw:
  p.wait_for_function('window.kyotoBoot?.ready&&startupR20.allowed',timeout=120000)
  p.evaluate(fixture)
  def shot(name):
+  if os.getenv('KYOTO_SKIP_SHOTS')=='1':return
   p.evaluate('render()')
   p.screenshot(path=str(D/(name+'.png')),timeout=120000)
  def ordinary(q):

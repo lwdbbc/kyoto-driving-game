@@ -36,7 +36,7 @@ const r79StreamFade=(()=>{
     // still authoritative, and the nearby player's view is unchanged.
     shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
      #ifdef USE_FOG
-       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,0.56*smoothstep(92.0,248.0,vFogDepth));
+       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,0.82*smoothstep(82.0,248.0,vFogDepth));
      #endif`);
    };
    mat.customProgramCacheKey=()=>shaderKey+'|r79-opaque-fade-1';
@@ -393,7 +393,11 @@ const loopR26=(()=>{
    }
   }
   if(southArm(p.x,p.s)&&p.gear>0){goal=min(goal,3.0);if(cos(p.a)<-.65&&p.s<228)goal=min(goal,max(0,(p.s-211)*.6));}
-  if(goal<15){let z=pedal(p,{goal,steer:c.steer});c.gas=min(c.gas,z.gas);c.brake=max(c.brake,z.brake);}
+  if(goal<15){
+   const plan={goal,steer:c.steer};
+   const z=p.entry||p.parkAssist||inLot(p)?pedal(p,plan):cruisePedal(p,plan);
+   c.gas=min(c.gas,z.gas);c.brake=max(c.brake,z.brake);
+  }
  }
  // R78: the stop bar corresponds to the nose of the car. Keep a
  // per-tick signal snapshot established before moving the player so an

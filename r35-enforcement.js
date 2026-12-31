@@ -713,9 +713,12 @@ const r35Enforcement=(()=>{
  function audit(event,p=state,detail={}){
   const a=trip.flags.r86Audit||(trip.flags.r86Audit=[]);
   const g=frame(p,true);
+  // Capture this event's evidence as it existed at that instant. A later
+  // second collision must not mutate the earlier dispatch's row list.
+  const snapshot=JSON.parse(JSON.stringify(detail));
   a.push({event,t:Math.round(trip.time*100)/100,x:Math.round(p.x*100)/100,s:Math.round(p.s*100)/100,
    speed:Math.round(abs(p.v||0)*36)/10,limit:speedLimit(p),road:g?.key,dir:g?.dir,lane:g?.side,wrong:!!g?.wrong,
-   guide:!!assisted,auto:!!r31Autopilot.enabled,stage:trip.flags.r35Case?.stage||null,...detail});
+   guide:!!assisted,auto:!!r31Autopilot.enabled,stage:trip.flags.r35Case?.stage||null,...snapshot});
   if(a.length>240)a.shift();
  }
  function genuineRow(row){
@@ -731,34 +734,74 @@ const r35Enforcement=(()=>{
   return !!(row?.actualImpact&&(row.code==='pedestrianHit'||row.code==='hit'&&row.cause==='vehicle'&&
     Number.isFinite(row.relativeSpeed??row.speed)&&(row.relativeSpeed??row.speed)>=28.8));
  }
+ // R90: use a stable, case-local impact/departure pair. An animation,
+ // warning mode, or restored transient crash phase is not evidence, but
+ // neither may a transient field erase a witnessed serious incident.
+ function r90ImpactRows(c){const released=trip.flags.r35ReleasedAt??-Infinity;return (c?.r86Rows||[]).filter(i=>Number.isInteger(i)&&r89SeriousImpact(trip.infractions[i])&&trip.infractions[i].at>=released);}
+ function r90EnsureIncident(p,c){
+  const f=trip.flags,a=f.r52Crash;if(a&&!['resolved','fled'].includes(a.phase))return;
+  const i=r90ImpactRows(c)[0],r=trip.infractions[i];if(!r)return;
+  // A restored, verified unresolved case can recreate only its own
+  // measurement anchor, never a historical or ordinary offense. Require
+  // new movement after this warning rather than assuming prior departure.
+  const limit=r.limit||speedLimit(p),clearance=r58GameRisk.clearance(limit);
+  f.r52Crash={phase:'warning',r90ImpactRow:i,at:r.at,x:r.x,s:r.s,a:p.a,kind:r.code,
+   impactX:r.impactX,impactS:r.impactS,speed:r.speed,moving:0,travel:0,lastX:p.x,lastS:p.s,
+   departX:p.x,departS:p.s,clearB:inIncidentConflict(p),departureDistance:clearance,
+   departureSeconds:Math.max(.8,clearance/Math.max(1,limit/3.6))};
+  audit('serious-inspection-restored',p,{impactRow:i});flash('交通事故 · 请安全停车',2.6);
+ }
  function r89FlightEvidence(c){
   if(recording&&c?.r86Fixture)return true;
-  const crash=trip.flags.r52Crash;
-  return !!(crash?.phase==='fled'&&(c?.r86Rows||[]).some(i=>r89SeriousImpact(trip.infractions[i]))&&
-    trip.infractions.some(r=>r.code==='hitAndRun'&&r.plotEvidence&&r.at>=crash.at));
+  const impacts=r90ImpactRows(c);if(!impacts.length)return false;
+  const rows=trip.infractions,crash=trip.flags.r52Crash;
+  const valid=i=>Number.isInteger(i)&&i>0&&rows[i]?.code==='hitAndRun'&&rows[i].plotEvidence&&
+   Number.isFinite(rows[i].departureTravel)&&rows[i].departureTravel>rows[i].departureDistance&&
+   impacts.some(k=>k<i&&rows[i].at>=rows[k].at&&rows[i].r90ImpactRow===k);
+  if(valid(c.r90DepartureRow))return true;
+  const linked=rows.findIndex((r,i)=>valid(i));if(linked>=0){c.r90DepartureRow=linked;return true;}
+  // Migrate only a demonstrably unresolved old crash linked to this case.
+  // Never promote a generic old hit-and-run or a historical ordinary fine.
+  if(crash?.phase!=='fled')return false;
+  const origin=impacts.find(i=>Math.abs(rows[i].at-crash.at)<.1&&Math.hypot(rows[i].x-crash.x,rows[i].s-crash.s)<.25);
+  if(origin===undefined)return false;
+  const i=rows.findIndex((r,i)=>i>origin&&r.code==='hitAndRun'&&r.plotEvidence&&r.at>=crash.at&&r.departureTravel>r.departureDistance);
+  if(i<0)return false;
+  rows[i].r90ImpactRow=origin;c.r90DepartureRow=i;return true;
  }
  function evidence(c){
   if(!c)return false;
   if(recording&&c.r86Fixture)return true;
-  return (c.r86Rows||[]).some(i=>r89SeriousImpact(trip.infractions[i]))&&
-    (!(c.r65Chasing||c.r75Departed)||r89FlightEvidence(c));
+  return r90ImpactRows(c).length>0;
  }
  function validateResponse(p){
   const f=trip.flags,c=f.r35Case,x=f.r38Pursuit;
   if(c&&!c.done&&!evidence(c)){
    // R85 and older saves did not link their case to a ledger row.
-   // Recover a real unresolved incident only; not a generic risk score,
-   // a previously completed checkpoint, or an old boolean chase flag.
+   // Recover only a real unresolved incident, never a risk score.
    const anchor=c.r65Origin,earliest=Math.max((f.r35ReleasedAt??-999)+.0001,trip.time-(c.age||0)-3);
    const rows=trip.infractions.map((r,i)=>({r,i})).filter(({r})=>r.at>=earliest&&
     r89SeriousImpact(r)&&
     (anchor&&Math.hypot(r.x-anchor.x,r.s-anchor.s)<5||c.r65Chasing&&r.actualImpact&&f.r52Crash?.phase==='fled'));
-   if(rows.length&&anchor){c.r86Rows=rows.map(z=>z.i);}
+   if(rows.length&&anchor)c.r86Rows=rows.map(z=>z.i);
    if(!evidence(c)){
     audit('stale-case-rejected',p,{reason:c.reason});
     c.done=true;c.stage='released';c.r65Chasing=false;c.severe=false;c.r75Mode='completed';
     resetImpoundScene();clearSupport();contestPresentation(null);
    }
+  }
+  if(c&&!c.done&&evidence(c)&&!(recording&&c.r86Fixture)){
+   const flight=r89FlightEvidence(c);
+   if(c.r65Chasing&&!flight){
+    // A false chase flag must not cancel the valid accident inspection.
+    audit('flight-flag-rejected-inspection-retained',p,{rows:r90ImpactRows(c)});
+    c.r65Chasing=false;c.refusalMarked=false;c.severe=false;c.r75Mode='inspection';
+    c.spawned=false;c.stage='tail';c.r75Departed=false;resetImpoundScene();clearSupport();resumeChase(c);r90EnsureIncident(p,c);
+   }else if(!c.r65Chasing&&flight){
+    // Save may have occurred after the measured departure was recorded,
+    // but before the visible pursuit transition. Resume that same case.
+    r75EnterFlight(c);c.accident=true;c.reason='事故后持续驶离';r73ReleaseTraffic(p,c);
+   }else if(!flight)r90EnsureIncident(p,c);
   }
   if((!c||c.done)&&x?.pending&&!evidence(x.pending)){
    audit('stale-pending-rejected',p,{reason:x.pending.reason});delete x.pending;
@@ -771,7 +814,7 @@ const r35Enforcement=(()=>{
  function registerOffense(row){
   if(trip.mode==='demo'||trip.ended||!genuineRow(row))return;
   const x=updateLevel();
-  if(!r89SeriousImpact(row))return;
+  if(!r89SeriousImpact(row)){audit('ordinary-no-dispatch',state,{code:row.code,index:trip.infractions.indexOf(row)});return;}
   const f=trip.flags,c=f.r35Case&&!f.r35Case.done?f.r35Case:null;
   const i=trip.infractions.indexOf(row);
   const seen=x.r65Rows||(x.r65Rows=[]),fresh=!seen.includes(i);
@@ -786,12 +829,13 @@ const r35Enforcement=(()=>{
    if(vehicle)(req.r70VehicleRows||(req.r70VehicleRows=[])).push(i);
   }
   if(fresh){
+   audit('serious-impact-accepted',state,{index:i,code:row.code,source:row.personSource||row.cause,relativeSpeed:row.relativeSpeed??null});
    x.accidents=(x.accidents||0)+1;
    // Keep first unresolved incident as the departure evidence; additional
    // victims are separate rows, never reset the distance/time anchor.
    if(!f.r52Crash||f.r52Crash.phase==='resolved'){
     const limit=row.limit||speedLimit(state);
-    f.r52Crash={phase:'warning',at:trip.time,x:row.x,s:row.s,a:state.a,impactX:row.impactX,impactS:row.impactS,speed:row.speed,kind:row.code,moving:0,travel:0,lastX:row.x,lastS:row.s,clearB:inIncidentConflict(state),departureDistance:r58GameRisk.clearance(limit),departureSeconds:Math.max(.8,r58GameRisk.clearance(limit)/Math.max(1,limit/3.6))};
+    f.r52Crash={phase:'warning',r90ImpactRow:i,at:row.at,x:row.x,s:row.s,a:state.a,impactX:row.impactX,impactS:row.impactS,speed:row.speed,kind:row.code,moving:0,travel:0,lastX:row.x,lastS:row.s,clearB:inIncidentConflict(state),departureDistance:r58GameRisk.clearance(limit),departureSeconds:Math.max(.8,r58GameRisk.clearance(limit)/Math.max(1,limit/3.6))};
    }
   }
   if(c){
@@ -801,8 +845,9 @@ const r35Enforcement=(()=>{
   }
   if(req){req.accident=true;req.pedestrian||=row.code==='pedestrianHit';if(fresh)req.impacts=(req.impacts||0)+1;if(fresh)req.rows=(req.rows||1)+1;return;}
   Object.assign(f,{wanted:false,trapped:false,enforcingStarted:false,policeDispatched:false,officerWalking:false,parking:0,parkingLock:false,anchor:null});
-  resetImpoundScene();clearSupport();
   x.pending={reason:'交通事故现场检查',severe:false,at:trip.time,accident:true,pedestrian:row.code==='pedestrianHit',impacts:1,rows:1,x:state.x,s:state.s,r70VehicleOnly:vehicle,r70VehicleRows:vehicle?[i]:[],r86Rows:[i],r86WarnAt:trip.time};
+  // The actual incident owns the pending case before clearing old art.
+  resetImpoundScene();clearSupport();
   if(r31Autopilot.enabled)r31Autopilot.takeover('请安全停车');flash('请安全停车',1.2);
  }
  function accidentStep(p,dt){
@@ -813,9 +858,11 @@ const r35Enforcement=(()=>{
   if(v>1.2){a.travel+=min(step,v*dt+.3);a.moving+=dt;}
   if(d>a.departureDistance&&a.travel>a.departureDistance&&a.moving>a.departureSeconds&&v>1.2&&c?.stage!=='review'){
    a.phase='fled';a.fledAt=trip.time;const x=pursuitStats();x.accidentFled=(x.accidentFled||0)+1;
-   pursuitEvent('hitAndRun',2500,'肇事后离开现场');
-   if(c&&!c.done){r75EnterFlight(c);c.accident=true;c.reason='事故后持续驶离';r73ReleaseTraffic(p,c);}
-   else if(x.pending){x.pending.severe=true;x.pending.r75Departed=true;x.pending.reason='事故后持续驶离';x.pending.accident=true;}
+   const departure=pursuitEvent('hitAndRun',2500,'肇事后离开现场');
+   if(!departure?.plotEvidence){a.phase='warning';audit('departure-rejected',p,{reason:'missing-measured-departure'});return;}
+   const rowIndex=trip.infractions.indexOf(departure);audit('flight-verified',p,{impactRow:a.r90ImpactRow,departureRow:rowIndex,travel:a.travel,distance:a.departureDistance});
+   if(c&&!c.done){c.r90DepartureRow=rowIndex;r75EnterFlight(c);c.accident=true;c.reason='事故后持续驶离';r73ReleaseTraffic(p,c);}
+   else if(x.pending){x.pending.r90DepartureRow=rowIndex;x.pending.severe=true;x.pending.r75Departed=true;x.pending.reason='事故后持续驶离';x.pending.accident=true;}
    flash('警车追来',1.2);if(typeof saveTrip==='function')saveTrip();
   }else if(v<.12&&trip.time-a.at>1.4)a.phase='waiting';
  }
@@ -827,7 +874,7 @@ const r35Enforcement=(()=>{
   delete x.pending;startCase(p,g,req.severe,req.reason,req.accident,req);
  }
  function pursuitEvent(code,amount,what){
-  offense(code,what,amount);updateLevel();if(typeof saveTrip==='function')saveTrip();
+  const row=offense(code,what,amount);updateLevel();if(typeof saveTrip==='function')saveTrip();return row;
  }
  function cars(p){
   const items=[];
@@ -1072,7 +1119,7 @@ const r35Enforcement=(()=>{
   if((c.r64SpawnRetry||0)>trip.time)return false;
   c.r64SpawnRetry=trip.time+.4;
   if(!g)return r65SpawnLocal(p,c,list);
-  for(const distance of [22,26,18,30,14,12,34,40,48,-22,-28,-38,-14]){
+  for(const distance of [22,26,18,30,14,12,34,40,48,-22,-28,-38,-14,56,-52,65,-65]){
    const m=sat(g.m-g.dir*distance,g.lo,g.hi),own=pose(g,m);
    // Real roadside accident vehicles can obstruct the arrival path.
    // Choose the available adjacent game lane at spawn, and hold it
@@ -1092,7 +1139,7 @@ const r35Enforcement=(()=>{
  }
  function r65SpawnLocal(p,c,list){
   // Nearby lawful game spawn on the existing drivable surface only.
-  for(const d of [16,12,20,24,28,9])for(const f of [-1,1])for(const l of [-2.05,2.05,0,-4.1,4.1]){
+  for(const d of [16,12,20,24,28,9,34,42,52])for(const f of [-1,1])for(const l of [-2.05,2.05,0,-4.1,4.1]){
    const q={x:p.x-f*d*sin(p.a)+l*cos(p.a),s:p.s+f*d*cos(p.a)+l*sin(p.a),a:p.a};
    if(c.r65Chasing&&!r84ArrivalClear(p,q))continue;
    if(!safePose(q)||!trafficClearPose(q,list)||carContactDepth(q,p)>0)continue;
@@ -1103,9 +1150,9 @@ const r35Enforcement=(()=>{
   const f=trip.flags,x=updateLevel();x.cases=(x.cases||0)+1;
   const c={stage:'tail',age:0,roundAge:0,round:1,refusal:0,refusalMarked:false,stop:0,review:0,severe:repeated,reason:repeated?'累计高风险驾驶表现':reason||'持续逆向行驶',lane:0,policeM:g?g.m-g.dir*24:0,policeKey:g?.key||'',policeDir:g?.dir||1,siren:0,done:false,spawned:false,trailIndex:0,lost:0};
   if(accident){c.accident=true;c.r62Pedestrian=f.r52Crash?.kind==='pedestrianHit';c.reason=c.r62Pedestrian?'重大行人事故现场处理':reason;if(f.r52Crash?.phase==='fled'&&accident){c.refusalMarked=true;c.refusal=10;c.severe=true;}}
-  Object.assign(c,{r65Events:req.rows||1,r65Impacts:req.impacts||0,r65Chasing:!!(req.r75Departed||accident&&f.r52Crash?.phase==='fled'),r65ChaseAt:trip.time,r75Mode:'inspection',r75FlightMotion:0,r75Quiet:0,r75QuietTravel:0,r65Origin:{x:req.x??p.x,s:req.s??p.s},r65Last:{x:p.x,s:p.s},r65Travel:0,r65Moving:0,r65Stopped:0});c.r62Pedestrian||=!!req.pedestrian;c.r70VehicleOnly=!!req.r70VehicleOnly;c.r70VehicleRows=req.r70VehicleRows||[];
+  Object.assign(c,{r65Events:req.rows||1,r65Impacts:req.impacts||0,r65Chasing:!!r89FlightEvidence(req),r65ChaseAt:trip.time,r75Mode:'inspection',r75FlightMotion:0,r75Quiet:0,r75QuietTravel:0,r65Origin:{x:req.x??p.x,s:req.s??p.s},r65Last:{x:p.x,s:p.s},r65Travel:0,r65Moving:0,r65Stopped:0});c.r62Pedestrian||=!!req.pedestrian;c.r70VehicleOnly=!!req.r70VehicleOnly;c.r70VehicleRows=req.r70VehicleRows||[];
   if(req.r76Parking)c.r76Parking=req.r76Parking;
-  c.r86Rows=(req.r86Rows||[]).slice();c.r86WarnAt=req.r86WarnAt??trip.time;
+  c.r86Rows=(req.r86Rows||[]).slice();c.r90DepartureRow=req.r90DepartureRow;c.r86WarnAt=req.r86WarnAt??trip.time;
   f.r35Case=c;audit('inspection-dispatched',p,{reason,rows:c.r86Rows,accident:!!accident,parking:c.r76Parking||null});
   if(c.r65Chasing)r75EnterFlight(c);else{c.severe=false;c.refusalMarked=false;}
   if(r31Autopilot.enabled)r31Autopilot.takeover('请安全停车');
@@ -1148,9 +1195,10 @@ const r35Enforcement=(()=>{
  }
  function loseContact(p,c){
   const x=pursuitStats();x.escapes=(x.escapes||0)+1;
-  c.stage='search';resetContest(c);c.searchAge=0;if(c.r75Quiet>0)c.arcadeBreak=6;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.severe=true;c.reason=c.accident&&trip.flags.r52Crash?.phase==='fled'?'肇事后离开现场 · 追逐记录累计':'未配合检查 · 追逐记录累计';
+  c.stage='search';resetContest(c);c.searchAge=0;if(c.r90RoadBreak)c.arcadeBreak=10;else if(c.r75Quiet>0)c.arcadeBreak=6;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;c.severe=true;c.reason=c.accident&&trip.flags.r52Crash?.phase==='fled'?'肇事后离开现场 · 追逐记录累计':'未配合检查 · 追逐记录累计';
   trip.flags.trapped=false; // retain the actual patrol; no disappearance or respawn jump
   pursuitEvent('escape',Math.min(5500,2500+(x.escapes-1)*1000),'未配合检查 · 追逐脱离');
+  audit('search-enter',p,{roadBreak:!!c.r90RoadBreak,actualDistance:Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s),rows:c.r86Rows||[]});
   show('警笛渐远','注意路况');
  }
  function tryRecontact(p,c,g,dt){
@@ -1167,8 +1215,8 @@ const r35Enforcement=(()=>{
   }
   supportStep(p,c,g,dt,list);
   const dist=impoundScene.active?Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s):Infinity;
-  if(c.searchAge>=max(4,c.arcadeBreak||0)&&(dist<38||c.r62Pedestrian&&support&&Math.hypot(p.x-support.x,p.s-support.s)<38)&&g&&(c.r62Pedestrian||!inLot(p)&&!p.entry&&!p.leaving)){
-   c.stage='tail';delete c.arcadeBreak;resetContest(c);c.round=(c.round||1)+1;c.roundAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;x.reacquisitions=(x.reacquisitions||0)+1;
+  if((c.r90RoadBreak?c.searchAge>=2:c.searchAge>=max(4,c.arcadeBreak||0))&&(dist<(c.r90RoadBreak?22:38)||c.r62Pedestrian&&support&&Math.hypot(p.x-support.x,p.s-support.s)<(c.r90RoadBreak?22:38))&&g&&(c.r62Pedestrian||!inLot(p)&&!p.entry&&!p.leaving)){
+   c.stage='tail';delete c.arcadeBreak;delete c.r90RoadBreak;resetContest(c);c.round=(c.round||1)+1;c.roundAge=0;c.lost=0;c.stop=0;c.stopOrder=false;c.closeAge=0;c.orderLost=0;x.reacquisitions=(x.reacquisitions||0)+1;
    show('🚨 再次拦截','请安全停车');flash('🚨 再次交通检查',2.8);
    if(typeof saveTrip==='function')saveTrip();
   }else show('警笛渐远','注意路况');
@@ -1642,7 +1690,7 @@ const r35Enforcement=(()=>{
   return r67LowSpeed(p.v)&&physicalClosure(p,c,true);
  }
  function r77CaptureReady(p,c){
-  return !!(c&&trip.flags.r35Case===c&&!c.done&&c.r65Chasing&&evidence(c)&&c.stage==='review'&&
+  return !!(c&&trip.flags.r35Case===c&&!c.done&&c.r65Chasing&&evidence(c)&&r89FlightEvidence(c)&&c.stage==='review'&&
    ['boxed','surrender'].includes(c.r65ReviewKind)&&r67LowSpeed(p.v)&&reviewContained(p,c)&&
    c.r83PoseReady===true&&Number.isFinite(c.r83HandsSince)&&trip.time-c.r83HandsSince>=.65&&
    Number.isFinite(c.r61ArrivedAt)&&officerBeside(p)&&
@@ -1731,17 +1779,23 @@ const r35Enforcement=(()=>{
    c.r75Quiet=0;c.r75QuietTravel=0;return false;
   }
   const units=r77PatrolBodies(p);
-  const separated=units.some(o=>o.id==='primary')&&units.every(({q})=>Math.hypot(q.x-p.x,q.s-p.s)>62);
+  // On a real corridor change the patrol has lost the local approach.
+  // Hysteresis: exit the local 28 m detection range and recontact inside 22 m. Keep the
+  // original far-distance rule on uninterrupted roads. All actual units
+  // must remain outside the gap while a real drive distance accumulates.
+  const searchGap=c.r90RoadBreak?28:62,searchSec=c.r90RoadBreak?4.5:6;
+  const separated=units.some(o=>o.id==='primary')&&units.every(({q})=>Math.hypot(q.x-p.x,q.s-p.s)>searchGap);
   if(separated&&abs(p.v)>1.2&&dist>.005){
    c.r75Quiet=(c.r75Quiet||0)+dt;c.r75QuietTravel=(c.r75QuietTravel||0)+dist;
   }else{c.r75Quiet=0;c.r75QuietTravel=0;}
-  if(c.r75Quiet<6||(c.searchAge||0)<6||c.r75QuietTravel<2*r58GameRisk.clearance(speedLimit(p)))return false;
+  if(c.r75Quiet<searchSec||(c.searchAge||0)<searchSec||c.r75QuietTravel<2*r58GameRisk.clearance(speedLimit(p)))return false;
   const stats=pursuitStats();
   stats.r83Escapes=(stats.r83Escapes||0)+1;
   c.r83Alert=min(3,max((c.r83Alert||0)+1,c.r84Level||1));
   c.stage='patrol';c.stopOrder=false;c.r83PatrolAt=trip.time;
   c.r83Clean=0;c.r83Rows=trip.infractions.length;c.r83Seen=0;
-  c.r75Quiet=0;c.r75QuietTravel=0;delete c.arcadeBreak;
+  audit('patrol-enter',p,{roadBreak:!!c.r90RoadBreak,quiet:c.r75Quiet,travel:c.r75QuietTravel,searchGap,rows:c.r86Rows||[]});
+  c.r75Quiet=0;c.r75QuietTravel=0;delete c.arcadeBreak;delete c.r90RoadBreak;
   trip.flags.trapped=false;
   trip.log.push({what:'暂时脱离 · 警车转入巡逻搜索',t:trip.time});
   clearFineBanner();flash('暂时脱离 · 继续驾驶',2.8);
@@ -2226,6 +2280,15 @@ const r35Enforcement=(()=>{
   if(!bProtected&&!c.severe&&!playerIntent(p)&&c.stop>=1.3&&unit&&unit.dist<12)r65TryStop(p,c,g,dt);
   else{
    c.lost=dist>62&&!unit&&speed>3.0?(c.lost||0)+dt:0;
+   // A genuine local road change can open a playable search window
+   // without slowing the rear chase. Detection stays physical; no player
+   // or cruiser is moved, and no search is possible on a stationary car.
+   const pg=frame(impoundScene),mismatch=g&&pg&&(g.key!==pg.key||g.dir!==pg.dir);
+   const roadBreak=c.r65Chasing&&dist>28&&!unit&&speed>3&&mismatch;
+   const previous=c.r90LastLost||p,driveGap=Math.hypot(p.x-previous.x,p.s-previous.s);c.r90LastLost={x:p.x,s:p.s};
+   if(roadBreak){c.r90LostTime=(c.r90LostTime||0)+dt;c.r90LostTravel=(c.r90LostTravel||0)+driveGap;}
+   else{c.r90LostTime=0;c.r90LostTravel=0;}
+   if(roadBreak&&c.r90LostTime>=1.2&&c.r90LostTravel>=r58GameRisk.clearance(speedLimit(p))){c.r90RoadBreak=true;c.r90LostTime=0;c.r90LostTravel=0;loseContact(p,c);return true;}
    if(c.lost>=2.0&&c.r65Chasing){loseContact(p,c);return true;}
    const title=c.stage==='checkpoint'?'🚨 前方警车封堵':c.stage==='pass'?'🚨 警车并行拦截':c.stopOrder?'🚨 警车围堵中':c.stage==='block'||c.stage==='escort'?'🚨 警车正在拦截':c.round>1?'🚨 再次交通检查':'🚨 警车追踪';
    show(title,'请安全停车');

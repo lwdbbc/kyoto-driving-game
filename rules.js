@@ -163,7 +163,7 @@ function offense(code, what, amount, detail={}) {
     ...(detail.actualImpact&&detail.cause==='vehicle'&&detail.r70Contact?{r70Contact:detail.r70Contact,r70Decision:r70GameResponsibility(detail.r70Contact)}:{}),
     ...(Number.isFinite(detail.exposure)?{exposure:detail.exposure}:{}),
     ...(Number.isFinite(detail.distance)?{distance:detail.distance}:{}),
-    ...(plotEvidence?{departureTravel:detail.departureTravel,departureDistance:detail.departureDistance}:{}),
+    ...(plotEvidence?{departureTravel:detail.departureTravel,departureDistance:detail.departureDistance,r90ImpactRow:crash.r90ImpactRow}:{}),
     ...(detail.cause?{cause:detail.cause}:{}),
     ...(detail.r86Signal?{r86Signal:detail.r86Signal}:{}),
     ...(detail.r86Episode?{r86Episode:detail.r86Episode}:{}),
@@ -171,12 +171,17 @@ function offense(code, what, amount, detail={}) {
   };
   trip.infractions.push(item);
   charge(what, scaled, item.where, 'event/' + trip.infractions.length);
-  showViolationAlert(code, what, paid, item.where, depositPart,item);
+  // Record and dispatch from the physical event before optional mobile HUD
+  // or WebAudio effects. Capture mode skips audio; the actual phone doesn't.
   r35Enforcement.audit('violation',state,{index:trip.infractions.length-1,code,where:item.where,severity:item.severity,speed:item.speed,limit:item.limit,exposure:item.exposure,distance:item.distance,signal:item.r86Signal,actualImpact:!!item.actualImpact,amount:item.nominal});
   r35Enforcement.registerOffense(item);
   if(item.severity==='major'&&typeof saveTrip==='function')saveTrip();
-  if (ac && !recording && (detail.actualImpact || plotEvidence))
-    for (let k = 0; k < 2; k++) tone(650 + k * 175, 0.19, 0.19, ac.currentTime + 0.23 * k);
+  try{showViolationAlert(code, what, paid, item.where, depositPart,item);}
+  catch(e){r35Enforcement.audit('optional-alert-error',state,{code,message:String(e).slice(0,120)});}
+  if (ac && !recording && (detail.actualImpact || plotEvidence)){
+   try{for (let k = 0; k < 2; k++) tone(650 + k * 175, 0.19, 0.19, ac.currentTime + 0.23 * k);}
+   catch(e){r35Enforcement.audit('optional-audio-error',state,{code,message:String(e).slice(0,120)});}
+  }
   return item;
 }
 function upgradeSpeedOffense(row,limit,evidence={}){

@@ -7,7 +7,7 @@ const r31Autopilot=(()=>{
  const box=()=>document.getElementById('autoDriveR31');
  function syncUI(){
   if(box())box().checked=enabled;
-  const s=document.getElementById('autoStatusR31');if(s)s.textContent=enabled&&paused?'游戏已暂停 · 继续驾驶即恢复原巡游；取消勾选则手动接管':status;
+  const s=document.getElementById('autoStatusR31');if(s)s.textContent=enabled&&paused?'游戏已暂停 · 继续驾驶即恢复原巡游；取消勾选则手动接管':!enabled&&phase==='handed'&&assisted?'半辅助驾驶 · 手动踏板，渐进限速与弯道辅助':status;
   const r=document.getElementById('r31OutboundRoute');if(r){r.value=route;r.disabled=enabled;}
   const b=document.getElementById('assistBtn');
   if(b){
@@ -242,12 +242,7 @@ const r31Autopilot=(()=>{
   if(stalled>1.8){takeover('自动驾驶检测到障碍 · 已停止，请手动脱困','blocked');return {gas:0,brake:.9,steer:0};}
   const label=plan.goal<.18&&(loopR26.waitB(p)||loopR26.waitA(p))?'路口红灯等待':r.why||(plan.goal<.18?'等待前方通行':'沿当前路线行驶');
   if(status!==label){status=label;lastHUD='';} // menu updates when reopened; no per-frame DOM write
-  // Track the safe target using the current drag and engine force, so
-  // an unobstructed straight can settle at its posted speed.
-  const v=max(0,p.v),drag=.27+.003*v*v,force=3.16*max(.01,1-v/16.2);
-  const net=sat((plan.goal-v)*1.85,-4.0,1.55)+drag;
-  return {steer:plan.steer,gas:plan.goal<.025?0:sat(net/force),
-    brake:plan.goal<.025?max(.74,sat(v*.28)):net<0?sat((sqrt(2.37**2+4*5.66*(-net))-2.37)/(2*5.66)):0};
+  return cruisePedal(p,plan);
  }
  // R33 compact UI model. UI never changes steering/gear by itself.
  function view(p){
@@ -285,7 +280,8 @@ const r31Autopilot=(()=>{
   if(phase==='branch'&&loopR26.southArm(p.x,p.s))return result('handover','B 支路 · 自动已关闭','手动选择安全方向，驶回主路再开启','none','手动选路');
   if(phase==='blocked'&&p.contact)return result('handover','前方受阻 · 自动已关闭','先手动安全脱困，再恢复自动巡游','none','手动脱困');
   if(phase==='handed'||phase==='blocked'||phase==='branch'||phase==='summit'){
-   return result('handover','手动接管 · 自动关闭',status,readyDrive(p)?'resume':'none',readyDrive(p)?'继续巡游':'手动操作');
+   const semi=phase==='handed'&&assisted;
+   return result('handover',semi?'半辅助驾驶 · 自动关闭':'手动接管 · 自动关闭',semi?'手动踏板 · 渐进限速、弯道辅助':status,readyDrive(p)?'resume':'none',readyDrive(p)?'继续巡游':'手动操作');
   }
   return result('off','自动巡游可选','路线自选，开启后自动驾驶；手动随时接管','settings','巡游设置');
  }

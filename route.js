@@ -207,6 +207,17 @@ function pedal(p, plan) {
     brake: plan.goal === 0 ? 0.74 : sat((speed - plan.goal) * 0.64),
   };
 }
+// R90: one forward-road cruise actuator for both full automation and
+// the selected semi-assist. An open road target is an actual steady speed,
+// not a target with a fixed .125 accelerator bias that settles below it.
+// Parking and reverse keep the established low-speed pedal profile.
+function cruisePedal(p, plan) {
+  if (p.gear !== 1) return pedal(p, plan);
+  const v=max(0,p.v),drag=.27+.003*v*v,force=3.16*max(.01,1-v/16.2);
+  const net=sat((plan.goal-v)*1.85,-4.0,1.55)+drag;
+  return {steer:plan.steer,gas:plan.goal<.025?0:sat(net/force),
+    brake:plan.goal<.025?max(.74,sat(v*.28)):net<0?sat((sqrt(2.37**2+4*5.66*(-net))-2.37)/(2*5.66)):0};
+}
 function nearStage(p) {
   return (
     -p.x - LOT > 20.49 &&

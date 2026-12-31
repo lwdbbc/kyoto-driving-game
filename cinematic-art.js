@@ -98,13 +98,7 @@ const cinematicArt=(()=>{
     const m=r.mat;
     if(on){
       const idx={asphalt:0,stone:1,wood:2,tile:3}[r.kind];
-      if(!r.newMap){
-        r.newMap=tile(textures.surface[idx],r.rx,r.ry);
-        r.newNormal=tile(textures.normal[idx],r.rx,r.ry);
-        // Improve grazing-angle color sampling on shared paving and shop
-        // surfaces. The normal sampler and texture allocation stay bounded.
-        r.newMap.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()||1);
-      }
+      if(!r.newMap){r.newMap=tile(textures.surface[idx],r.rx,r.ry);r.newNormal=tile(textures.normal[idx],r.rx,r.ry);}
       m.map=r.newMap;m.normalMap=r.newNormal;m.roughnessMap=null;
       m.normalScale?.set(r.kind==='asphalt'?.34:r.kind==='stone'?.65:.50,r.kind==='asphalt'?.34:r.kind==='stone'?.65:.50);
     }else{

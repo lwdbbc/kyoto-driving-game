@@ -18,9 +18,9 @@ const r28Speed=(()=>{
   return pole;
  }
  function stone(type){if(!stoneMats.has(type)){
-  const warm=type==='ninen',c=canvas(768,384,(a,w,h)=>{
+  const warm=type==='ninen',c=canvas(512,256,(a,w,h)=>{
    // Smaller graded stone blocks, weathered variation and softer joints.
-   // Two shared 768×384 materials; no extra road batches or downloads.
+   // R87 shared 512×256 materials; retain the validated mobile budget.
    const cols=warm?24:25,rows=warm?9:13,cw=w/cols,rh=h/rows;
    a.fillStyle=warm?'#6e6254':'#39444c';a.fillRect(0,0,w,h);
    for(let r=0;r<rows;r++)for(let c=-1;c<=cols;c++){

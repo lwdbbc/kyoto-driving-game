@@ -154,7 +154,7 @@ function travelKey(e) {
       let b = bayAt(state);
       if (b && state.stopTime >= 3 && state.hand && state.gear === 0) {
         if (typeof openSpotPhotos === 'function') openSpotPhotos(b.id);
-        else flash('请点「下车」查看景点照片');
+        else flash('相册尚未就绪');
       } else flash('请先停入车位，挂 P 并拉手刹 3 秒');
     } else chooseGear(state, k);
     return true;

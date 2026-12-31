@@ -441,12 +441,25 @@ html.force-landscape #quickKeys button{min-height:40px;padding:5px;white-space:n
 #quickKeys{border-radius:8px}
 #quickKeys button{min-height:44px!important}
 #guide,#sideStop:not([hidden]){pointer-events:none}
+#getOut[hidden]{display:none!important}
 #getOut:not([hidden]){
- min-width:104px;min-height:44px;padding:5px 14px;border-radius:9px;
- background:#ba632edc;box-shadow:none;animation:none;
+ top:auto;left:auto;right:calc(var(--R,14px) + var(--getout-right-clip,0px));
+ bottom:calc(var(--B,10px) + var(--getout-bottom-clip,0px) + clamp(78px,22vh,110px) + 62px);
+ transform:none;z-index:7;
+ box-sizing:border-box;width:128px;min-height:48px;padding:5px 12px;border-radius:9px;
+ background:#a75023;color:#fff4dc;box-shadow:none;animation:none;
+}
+html.force-landscape #getOut:not([hidden]){
+ bottom:calc(var(--B,10px) + var(--getout-bottom-clip,0px) + clamp(78px,22vw,110px) + 62px);
+}
+@media (orientation:landscape) and (max-height:310px){
+ html:not(.force-landscape) #getOut:not([hidden]){
+  right:calc(max(24px,env(safe-area-inset-right)) + var(--getout-right-clip,0px) + 232px);
+  bottom:calc(var(--B,10px) + var(--getout-bottom-clip,0px) + clamp(78px,22vh,110px) + 6px);
+ }
 }
 #getOut span{font-size:16px;letter-spacing:1px}
-#getOut small{font-size:11px;letter-spacing:0}
+#getOut small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;letter-spacing:0}
 /* Second toolbar row has real 44px targets. The one-line notice owns the
    narrow strip beneath it, not the centre of the roadway or control rail. */
 html body #notice[data-r36-pulse=live],

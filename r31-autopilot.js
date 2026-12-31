@@ -228,10 +228,10 @@ const r31Autopilot=(()=>{
    if(d>LOT+21.85&&p.s>259&&p.s<283){arrival='已到清水寺 · 自动驾驶已关闭；V 开启倒车辅助，再 R 换挡泊车／掉头';arrivalPhase='summit';}
   }else if(route==='new'&&p.x>-10&&p.s<246){
    const gap=Math.max(0,211-p.s);
-   plan={steer:steerTo(p,{x:-2,s:p.s+max(4,p.v*.75)}),goal:min(speedLimit(p)/3.6-.16,sqrt(5.0**2+2*1.0*gap))};
+   plan={steer:steerTo(p,{x:-2,s:p.s+max(4,p.v*.75)}),goal:min(speedLimit(p)/3.6-.075,sqrt(5.0**2+2*1.0*gap))};
   }else{
    const q=roadPos(p.x,p.s);
-   const posted=speedLimit(p)/3.6-.16,turnPace=r45CurvePace(z=>pose(z).a,q,1,(a,b)=>abs(a-b),posted,1.4);
+   const posted=speedLimit(p)/3.6-.075,turnPace=r45CurvePace(z=>pose(z).a,q,1,(a,b)=>abs(a-b),posted,1.4);
    const hillApproach=hillSpeed(130),gap=max(0,130+p.x);
    plan={steer:followCurve(p,q),goal:min(turnPace,sqrt(hillApproach**2+2*.95*gap))};
    if(q>197&&q<231){p.indicator=1;p.turnStart=0;} else p.indicator=0;
@@ -242,7 +242,12 @@ const r31Autopilot=(()=>{
   if(stalled>1.8){takeover('自动驾驶检测到障碍 · 已停止，请手动脱困','blocked');return {gas:0,brake:.9,steer:0};}
   const label=plan.goal<.18&&(loopR26.waitB(p)||loopR26.waitA(p))?'路口红灯等待':r.why||(plan.goal<.18?'等待前方通行':'沿当前路线行驶');
   if(status!==label){status=label;lastHUD='';} // menu updates when reopened; no per-frame DOM write
-  return pedal(p,plan);
+  // Track the safe target using the current drag and engine force, so
+  // an unobstructed straight can settle at its posted speed.
+  const v=max(0,p.v),drag=.27+.003*v*v,force=3.16*max(.01,1-v/16.2);
+  const net=sat((plan.goal-v)*1.85,-4.0,1.55)+drag;
+  return {steer:plan.steer,gas:plan.goal<.025?0:sat(net/force),
+    brake:plan.goal<.025?max(.74,sat(v*.28)):net<0?sat((sqrt(2.37**2+4*5.66*(-net))-2.37)/(2*5.66)):0};
  }
  // R33 compact UI model. UI never changes steering/gear by itself.
  function view(p){
@@ -269,7 +274,7 @@ const r31Autopilot=(()=>{
    if(p.reverseOK||p.hand||p.gear===0){
     if(p.gear<0)return result('handover','倒车已入位','挂 P 并拉手刹，驻车 3 秒','none','手动驻车');
     if(p.gear===0&&!p.hand)return result('handover','清水寺 · 驻车','B 拉手刹；需返程时松手刹、挂 D','none','手动驻车');
-    if(p.gear===0&&p.hand)return result('handover','清水寺 · 已停车',p.stopTime>=3?'可下车赏景，或点重新启动离场':'保持 P / 手刹，驻车 3 秒','none','手动驻车');
+    if(p.gear===0&&p.hand)return result('handover','清水寺 · 已停车',p.stopTime>=3?'停车已结算':'保持 P / 手刹，驻车 3 秒','none','手动驻车');
     if(p.hand)return result('handover','清水寺 · 驻车','B 松手刹；P 切换 D 挡','none','手动操作');
     return result('handover','清水寺 · 准备返程','手动对齐返程车道：'+ret,'none','手动对齐');
    }

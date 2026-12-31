@@ -150,7 +150,7 @@ function keyLabel(k, p) {
       return extraActions[k] || k;
   }
 }
-function showGuidance(p, nav) {
+function showGuidance(p, nav, albumSpot) {
   el('r83Surrender').hidden=paused||showingTour||!r35Enforcement.r83SurrenderUnit(p);
   const { area, head, detail, frame, icon } = nav;
   const spot = nearStop(p),
@@ -196,7 +196,7 @@ function showGuidance(p, nav) {
   changeText(el('autoTourDetail'),q.detail);
   changeText(button,q.label);button.disabled=q.action==='none';
   button.setAttribute('aria-label',q.label);
-  updateSpotBar(p, frame);
+  updateSpotBar(p, frame, albumSpot);
   const bar = el('driverBar'),
     quick = el('quickKeys');
   bar.hidden = !!(p.finish || trip.ended);
@@ -262,7 +262,7 @@ function showGuidance(p, nav) {
   el('camera').setAttribute('title', external ? '当前：'+r50Camera.status()+' · 点击切换车内驾驶视角 (C)' : '当前：车内视角 · 点击切换车外全景视角 (C)');
 }
 let lastSpotBarKey = '';
-function updateSpotBar(p, frame) {
+function updateSpotBar(p, frame, albumSpot) {
   const bar = el('spotBar');
   if (!bar) return;
   const hide = trip.mode === 'demo' || p.finish || trip.ended || !el('parkMap').hidden;
@@ -289,9 +289,9 @@ function updateSpotBar(p, frame) {
     nextText = '京都 '+total+' 景已集齐 · 随时可重温';
   } else if (here && here.id !== 'gas') {
     nextText =
-      p.stopTime >= 3 && p.hand && p.gear === 0
-        ? here.name + ' · 点「下车」拍照打卡'
-        : here.name + ' · 挂 P 拉手刹 3 秒赏景';
+      albumSpot?.id===here.id ? here.name + ' · 点「下车」拍照打卡'
+        : tourR17.legal(here,p,trip) ? here.name + ' · 停车已结算'
+        : here.name + ' · 挂 P 拉手刹停稳 3 秒';
   } else if(frame.oldDown||frame.oldReturn){
     nextText='原路返程 · 双向停车口 · 打卡 '+tourR17.count()+'/'+total;
   } else if(chosenPlan.ids.length&&planProgress.done===planProgress.all){

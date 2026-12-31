@@ -36,7 +36,7 @@ const r79StreamFade=(()=>{
     // still authoritative, and the nearby player's view is unchanged.
     shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
      #ifdef USE_FOG
-       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,0.82*smoothstep(82.0,248.0,vFogDepth));
+       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,0.56*smoothstep(92.0,248.0,vFogDepth));
      #endif`);
    };
    mat.customProgramCacheKey=()=>shaderKey+'|r79-opaque-fade-1';
@@ -328,7 +328,7 @@ const loopR26=(()=>{
   const m=Math.round(q.m),cache=playerPaces[dir>0?0:1];
   if(cache.has(m))return cache.get(m);
   const p=point(m),limit=commerceAt(m)?20:40;
-  let goal=r45CurvePace(z=>point(z).a,m,dir,(a,b)=>abs(a-b),limit/3.6-.16,1.20);
+  let goal=r45CurvePace(z=>point(z).a,m,dir,(a,b)=>abs(a-b),limit/3.6-.075,1.20);
   if(m<30||p.x<-685&&p.s<318||p.x>-42)goal=min(goal,3.25);
   cache.set(m,goal);return goal;
  }
@@ -336,8 +336,8 @@ const loopR26=(()=>{
  function approachLimit(p){
   const q=project(p.x,p.s,true);if(!q||!branch(p)||p.r27NorthTurn)return null;
   const dir=alongReturn(p,q)?1:-1;
-  if(commerceAt(q.m))return 20/3.6-.14;
-  let target=40/3.6-.14;
+  if(commerceAt(q.m))return 20/3.6-.075;
+  let target=40/3.6-.075;
   for(const r of commercialRanges){
    const dist=dir>0?r.lo-q.m:q.m-r.hi;
    if(dist>=0)target=min(target,r28Speed.approachCurve(20,dist));

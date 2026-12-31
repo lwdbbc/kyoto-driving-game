@@ -123,7 +123,7 @@ with sync_playwright() as pw:
        return g.getImageData(0,0,12,12).data.some((value,i)=>i%4!==3&&value>25);}""")
      page=p.locator('#goPage').inner_text()
      assert f'{index+1} / {len(row["files"])}' in page,page
-    photo(0);p.locator('#goPause').tap()
+    p.locator('#goPause').tap();p.locator('#goDots [data-idx="0"]').tap();photo(0)
     row['seen']=1
     for index in range(1,len(row['files'])):
      p.locator('#goNext').tap();photo(index);row['seen']+=1

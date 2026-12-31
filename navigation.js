@@ -236,18 +236,8 @@ function navParking(p, b, make) {
     return show('选择加油量', '按 H 加油 · 按 I 启动', 'H');
   }
   if (trip.latch === b.id) {
-    const photos =
-      (typeof localSet === 'function' && localSet(b.id).length) ||
-      (typeof albums !== 'undefined' && albums[b.id]?.length);
-    if(r31Autopilot.canDepart(p))return show('已停稳 · 自由停留','可选择重新启动离场，或下车赏景','','done');
-    if (!p.engine) return show('发动机已关闭', '按 I 启动发动机', 'I');
-    if (p.hand)
-      return show(
-        photos ? '已停稳 · 可下车赏景' : '已驻车 · 照片待添加',
-        photos ? '点「下车」或按 O 看实景 · B 松手刹出发' : '按 B 松手刹准备出发',
-        'B',
-        'done',
-      );
+    if(r31Autopilot.canDepart(p))return show('已停稳 · 自由停留','可重新启动离场','','done');
+    if (p.hand) return show('已驻车',r35Enforcement.activeChase()?'请等候交通检查':'停车已结算','B','done');
     return show(
       '手刹已松开',
       peak ? '按 P 回 D 挡，再按 T 返程' : '按 P 回 D 挡，再按 G 出场',
@@ -258,7 +248,7 @@ function navParking(p, b, make) {
   if (!p.hand) return show('开启驻车制动', '按 B 拉手刹 · 保持 3 秒', 'B');
   return show('保持停稳 ' + Math.ceil(3 - p.stopTime) + ' 秒', 'P 挡 · 手刹已开启', '', 'done');
 }
-function navigate(p) {
+function navigate(p, albumSpot = window.kyotoGetOut?.available(p)) {
   const f = navFrame(p),
     d = -p.x,
     speed = abs(p.v),
@@ -287,6 +277,11 @@ function navigate(p) {
       p.finish ? '已倒车入位' : '行程结束',
       p.finish ? '清水寺 · 东山观景台' : '按 J 查看成绩单',
     );
+  if (albumSpot && albumSpot.id !== 'gas') {
+    const depart=r31Autopilot.canDepart(p);
+    return make('done','已停稳 · 可下车赏景',
+      depart?'点「下车」看实景 · 可重新启动离场':'点「下车」或按 O 看实景',depart?'':trip.fuel<=0?'H':p.engine?'':'I',albumSpot.name);
+  }
   if (trip.fuel <= 0 && bay?.id !== 'gas') return make('stop', '燃油已耗尽', '按 H 申请送油救援', 'H');
   if (p.hand && p.gear !== 0 && bay && (bay.id !== 'peak' || p.reverseOK) && stopped)
     return make('park', '已拉手刹', '按 P 挂入驻车挡', 'P');

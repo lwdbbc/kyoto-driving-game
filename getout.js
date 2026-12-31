@@ -100,8 +100,7 @@
     }
   }
 
-  function parkedSpot() {
-    const p = state;
+  function parkedSpot(p) {
     if (!p.go || trip.mode === 'demo' || p.finish || trip.ended || trip.flags?.r35Case&&!trip.flags.r35Case.done) return null;
     if (abs(p.v) >= 0.001) return null;
     const b = bayAt(p);
@@ -127,27 +126,40 @@
       showingTour = false;
     }
   }
-  let nextParkPoll=0;
-  function updateButton(now=performance.now()) {
-    // Parking eligibility is static at rest; 10Hz is faster than the
-    // three-second settlement and avoids a second per-frame bay query.
-    if(now<nextParkPoll){requestAnimationFrame(updateButton);return;}
-    nextParkPoll=now+100;
-    const eligible=!getOutOpen&&!paused&&!otherDialogOpen();
-    const b=eligible?parkedSpot():null;
-    // A manually parked driver can reopen the paid visit while still in P.
-    const guidedStop=assisted||r31Autopilot.guidedStop;
-    const show=!!b&&(!guidedStop||!tourR18.hasReturned(b));
-    if (btn.hidden === !!show) btn.hidden = !show;
-    if (show && b) {
-      const seen = trip.visited.includes(b.id);
-      const sub = btn.querySelector('small');
-      const txt = b.id!=='gas'&&tourR17.has(b.id)?b.name+' · 已打卡':seen ? b.name + ' · 重温/打卡' : b.name + ' · 赏景/打卡';
-      if (sub && sub.textContent !== txt) sub.textContent = txt;
-    }
-    requestAnimationFrame(updateButton);
+  function accessibleSpot(p) {
+    return getOutOpen || showingTour || paused || otherDialogOpen() ? null : parkedSpot(p);
   }
-  requestAnimationFrame(updateButton);
+  function available(p) {
+    const b=el('quickKeys').hidden ? accessibleSpot(p) : null;
+    const guidedStop=assisted||r31Autopilot.guidedStop;
+    return b&&(!guidedStop||!tourR18.hasReturned(b)) ? b : null;
+  }
+  function fitButton() {
+    if(btn.hidden)return;
+    const vv=window.visualViewport;
+    const frame=document.body.getBoundingClientRect();
+    const right=(vv?.offsetLeft||0)+(vv?.width||innerWidth);
+    const bottom=(vv?.offsetTop||0)+(vv?.height||innerHeight);
+    const rotated=document.documentElement.classList.contains('force-landscape');
+    btn.style.setProperty('--getout-right-clip',Math.max(0,rotated?frame.bottom-bottom:frame.right-right)+'px');
+    btn.style.setProperty('--getout-bottom-clip',Math.max(0,rotated?(vv?.offsetLeft||0)-frame.left:frame.bottom-bottom)+'px');
+  }
+  function syncButton(p) {
+    const b=available(p);
+    const changed=btn.hidden===!!b;
+    if(changed)btn.hidden=!b;
+    if(b){
+      if(changed)fitButton();
+      const sub=btn.lastElementChild;
+      const txt=b.name+(tourR17.has(b.id)?' · 已打卡':' · 实景相册');
+      if(sub.textContent!==txt)sub.textContent=txt;
+    }
+    return b;
+  }
+  window.kyotoGetOut={available,syncButton};
+  window.addEventListener('resize',fitButton);
+  window.visualViewport?.addEventListener('resize',fitButton);
+  window.visualViewport?.addEventListener('scroll',fitButton);
 
   function freshConfig(id){
     if(!configJobs.has(id)){
@@ -332,7 +344,7 @@
       const done=()=>{clearTimeout(timer);removeEventListener('popstate',done);resolve();};
       const timer=setTimeout(done,1700);addEventListener('popstate',done,{once:true});
     });
-    const b = forcedSpot?.id==='gas'&&state.go&&!trip.ended&&inBay(state,forcedSpot)&&Math.abs(state.v)<.001&&state.gear===0 ? forcedSpot : parkedSpot();
+    const b = forcedSpot?.id==='gas'&&state.go&&!trip.ended&&inBay(state,forcedSpot)&&Math.abs(state.v)<.001&&state.gear===0 ? forcedSpot : forcedSpot ? accessibleSpot(state) : available(state);
     if (!b || getOutOpen || showingTour || (forcedSpot&&forcedSpot.id!==b.id)) return;
     if (typeof kyotoSyncViewport === 'function') kyotoSyncViewport();
     getOutOpen = true;
@@ -360,6 +372,7 @@
     el('goViewer').hidden = true;
     dlg.hidden = false;
     dlg.setAttribute('open', '');
+    updateHUD();
     updateStamp();
     soundMix(state,true,external);
     await albumsReady;
@@ -398,6 +411,7 @@
     dlg.hidden = true;
     dlg.removeAttribute('open');
     tourR18.noteReturn(spot);
+    updateHUD();
     spot = null;
     photos = [];
     current = -1;
@@ -531,7 +545,7 @@
         e.stopImmediatePropagation();
         return;
       }
-      if (e.code === 'KeyO' && !e.repeat && parkedSpot()&&!paused&&!otherDialogOpen()) {
+      if (e.code === 'KeyO' && !e.repeat && available(state)) {
         e.preventDefault();
         openGetOut();
       }

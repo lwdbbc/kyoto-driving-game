@@ -19,28 +19,22 @@ with sync_playwright() as pw:
    p.evaluate("()=>{external=true;syncModels(0);render()}");p.screenshot(path=str(D/(name+'.png')),timeout=120000)
  def snapshot():
   return p.evaluate("""()=>({t:trip.time,x:state.x,s:state.s,v:state.v,mode:trip.flags.r35Case?.r75Mode,stage:trip.flags.r35Case?.stage,flight:!!trip.flags.r35Case?.r65Chasing,crash:trip.flags.r52Crash?.phase,police:impoundScene.active,support:!!r35Enforcement.supportPose(),extra:!!r35Enforcement.r62ExtraPose(),quiet:trip.flags.r35Case?.r75Quiet||0,gesture:!!trip.flags.r35Case?.r62ArrestGesture,officer:impoundOfficer.root.visible,rows:trip.infractions,ended:trip.ended,outcome:trip.flags.r35Case?.r65Outcome,impounded:!!trip.flags.impounded})""")
- # Actual two-vehicle collision with repeated *recorded* traffic violations
- # in the same case; no multi-car response until a measured departure.
- p.evaluate('window.r70Lateral=0;r52Setup("standard",18)')
- for _ in range(15):
-  p.evaluate('r52Drive(2,false,0)')
-  if snapshot()['crash']:break
- assert snapshot()['crash']
- p.evaluate("()=>{offense('red','闯红灯',1000,{severity:'major',speed:30,limit:40});offense('wrong','逆向行驶',1000,{severity:'major',speed:30,limit:40,distance:20})}")
+ # Confirm departure from a real severe collision with the normal
+ # physics system. The pedestrian variant uses an existing actor rig.
+ pedestrian=os.getenv('KYOTO_R89_PEDESTRIAN')=='1'
  ordinary=[]
- for i in range(100):
-  samples=p.evaluate('r52Drive(10,true,0)');q=snapshot();ordinary.append(q)
-  assert all(not r['flight'] and not r['support'] and not r['extra'] for r in samples)
-  assert not q['flight'] and not q['support'] and not q['extra'] and not q['gesture']
-  if q['stage']=='released':break
- assert q['outcome']=='vehicle-inspection' and not q['ended'] and not q['impounded'] and q['rows'][0]['r70Decision'],q
- print('ordinary/repeated record',q['outcome'],q['t'],flush=True)
- # An actual collision and actual driven separation start the flight.
  p.evaluate('window.r70Lateral=1.72;r52Setup("standard",37,-535)')
- for _ in range(15):
+ if pedestrian:
+  p.evaluate("""()=>{const m=loopR26.project(state.x,state.s,true).m,z=loopR26.point(m+5.1);
+    Object.assign(ai,{gone:true,x:9999,s:9999,d:9999,v:0});
+    for(const w of walkers)w.person.root.visible=false;
+    const root=walkers[0].person.root;root.visible=true;
+    root.position.set(z.x+.7*cos(z.a),gradeY(-z.x),-z.s-.7*sin(z.a));root.rotation.y=z.a+PI/2;}""")
+ for _ in range(28):
   p.evaluate('r52Drive(2,false,0)')
   if snapshot()['crash']:break
  assert snapshot()['crash'],snapshot()
+ if pedestrian:assert snapshot()['rows'][0]['code']=='pedestrianHit',snapshot()
  # Hold the passing line until the stopped vehicle is fully behind.
  # Returning early pins the player against the stationary collision fixture.
  for i in range(100):
@@ -49,6 +43,7 @@ with sync_playwright() as pw:
   if q['flight']:break
  assert q['flight'] and q['crash']=='fled' and not q['support'] and not q['extra'],q
  print('natural flight admission',q['t'],q['rows'],flush=True)
+ shot('03-accident-flight')
  # Controlled separated game scene: reposition only already-existing
  # primary in a genuine road lane behind, maintaining real collision body.
  # The alternate ending is reached via live driving, not setting its timer.

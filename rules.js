@@ -5,6 +5,7 @@ function speedLimit(p) {
   // A tour/parking marker must never impose the 10 km/h parking cap on
   // either marked travel lane. A true off-road bay still has its cap.
   const d=-p.x,road=(abs(p.x)<4.55&&p.s>-13&&p.s<286)||(d>10&&d<130&&abs(p.s-232.05)<4.3)||(d>=130&&d<920&&abs(p.s-centerS(d))<roadSpan(d)+.05);
+  if(road&&d>=r28Speed.hanamikoji.lo&&d<r28Speed.hanamikoji.hi)return 20;
   return !road&&inLot(p)?z.lot:p.x<-140?z.hill:p.s<153?z.bridge:z.city;
 }
 let vbTimer = 0;
@@ -159,7 +160,7 @@ function offense(code, what, amount, detail={}) {
     ...(detail.actualImpact||plotEvidence?{r65Traffic:true}:{}),
     speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
     ...(Number.isFinite(detail.relativeSpeed)?{relativeSpeed:detail.relativeSpeed}:{}),
-    ...(detail.actualImpact&&detail.cause==='vehicle'&&detail.r70Contact?{r70Contact:detail.r70Contact}:{}),
+    ...(detail.actualImpact&&detail.cause==='vehicle'&&detail.r70Contact?{r70Contact:detail.r70Contact,r70Decision:r70GameResponsibility(detail.r70Contact)}:{}),
     ...(Number.isFinite(detail.exposure)?{exposure:detail.exposure}:{}),
     ...(Number.isFinite(detail.distance)?{distance:detail.distance}:{}),
     ...(plotEvidence?{departureTravel:detail.departureTravel,departureDistance:detail.departureDistance}:{}),
@@ -174,7 +175,7 @@ function offense(code, what, amount, detail={}) {
   r35Enforcement.audit('violation',state,{index:trip.infractions.length-1,code,where:item.where,severity:item.severity,speed:item.speed,limit:item.limit,exposure:item.exposure,distance:item.distance,signal:item.r86Signal,actualImpact:!!item.actualImpact,amount:item.nominal});
   r35Enforcement.registerOffense(item);
   if(item.severity==='major'&&typeof saveTrip==='function')saveTrip();
-  if (ac && !recording)
+  if (ac && !recording && (detail.actualImpact || plotEvidence))
     for (let k = 0; k < 2; k++) tone(650 + k * 175, 0.19, 0.19, ac.currentTime + 0.23 * k);
   return item;
 }
@@ -527,7 +528,7 @@ function r76ParkingStep(p,dt,info,protectedResponse=false){
  if(protectedResponse){
    // A separate traffic/accident/flight case owns its own HUD and response.
    // Never carry a partial stationary timer or third-warning dispatch into it.
-   w.elapsed=0;w.next=5;w.count=0;w.last=-999;
+   w.elapsed=0;w.next=5;w.count=0;w.last=-999;w.fined=false;
    return;
  }
  if(!info){
@@ -535,8 +536,9 @@ function r76ParkingStep(p,dt,info,protectedResponse=false){
    // a completed third warning into a new stop or legal traffic wait.
    if(abs(p.v)*3.6<.35||p.entry||p.leaving||p.parkAssist||inLot(p)||r31Autopilot.enabled){w.count=0;w.last=-999;}
    else if(w.count>=3){w.count=2;w.last=-999;}
-   w.elapsed=0;w.next=5;return;
+   w.elapsed=0;w.next=5;w.fined=false;return;
  }
+ if(w.fined)return;
  w.elapsed+=dt;
  const messages=['请尽快驶离车道','请勿在行车道久停','请驶往安全停车处'];
  if(w.count<messages.length&&w.elapsed>w.next+1e-7){
@@ -544,11 +546,11 @@ function r76ParkingStep(p,dt,info,protectedResponse=false){
    r35Enforcement.audit('parking-warning',p,{count:w.count,code:info.code,elapsed:w.elapsed});
    if(typeof saveTrip==='function')saveTrip();
  }
- // Give the third reminder its whole brief display interval, then let
- // the existing single-car inspection workflow handle the stop.
+ // Allow the final subtitle its display interval before booking one
+ // charge per stopped episode.
  if(w.elapsed>5+1e-7&&w.count>=messages.length&&trip.time-w.last>=2.45){
    if(r35Enforcement.requestParkingCheck(p,info)){
-     w.elapsed=0;w.next=5;w.count=0;w.last=-999;
+     w.elapsed=0;w.next=5;w.count=0;w.last=-999;w.fined=true;
    }
  }
 }

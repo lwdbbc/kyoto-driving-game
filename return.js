@@ -65,7 +65,7 @@ const r45ReturnPaces=new WeakMap();
 function r45ReturnPace(route,top){
  let packed=r45ReturnPaces.get(route);
  if(!packed){
-  const n=route.length,m=new Float32Array(n),v=new Float32Array(n),ceiling=40/3.6-.16;
+  const n=route.length,m=new Float32Array(n),v=new Float32Array(n),ceiling=40/3.6-.075;
   for(let i=1;i<n;i++)m[i]=m[i-1]+Math.hypot(route[i][0]-route[i-1][0],route[i][1]-route[i-1][1]);
   for(let i=0;i<n;i++){
    let a=i,b=i;while(a>0&&m[i]-m[a]<3)a--;while(b<n-1&&m[b]-m[i]<3)b++;

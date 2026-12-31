@@ -120,7 +120,7 @@ function hillSpeed(d,dir=1){
   const cache=r45HillCache[dir>0?0:1],q=Math.round(d);
   if(!cache.has(q)){
     const hd=z=>{const line=dir>0?lineS:downLineS;return Math.atan2(2,line(z+1)-line(z-1));};
-    let pace=r45CurvePace(hd,q,dir,(a,b)=>Math.hypot(b-a,hillS(b)-hillS(a)),40/3.6-.16,1.10);
+    let pace=r45CurvePace(hd,q,dir,(a,b)=>Math.hypot(b-a,hillS(b)-hillS(a)),40/3.6-.075,1.10);
     if(q>LOT-38&&dir>0)pace=min(pace,sqrt(2.7**2+2*.95*max(0,LOT-10-q)));
     if(q>=LOT-10)pace=min(pace,2.7);
     cache.set(q,pace);

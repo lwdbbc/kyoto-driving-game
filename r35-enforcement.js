@@ -726,11 +726,22 @@ const r35Enforcement=(()=>{
   if(['parking','crosswalk'].includes(row.code))return Number.isInteger(row.r76ParkingId)||recording;
   return true;
  }
+ // Only witnessed serious game impacts receive a physical response.
+ function r89SeriousImpact(row){
+  return !!(row?.actualImpact&&(row.code==='pedestrianHit'||row.code==='hit'&&row.cause==='vehicle'&&
+    Number.isFinite(row.relativeSpeed??row.speed)&&(row.relativeSpeed??row.speed)>=28.8));
+ }
+ function r89FlightEvidence(c){
+  if(recording&&c?.r86Fixture)return true;
+  const crash=trip.flags.r52Crash;
+  return !!(crash?.phase==='fled'&&(c?.r86Rows||[]).some(i=>r89SeriousImpact(trip.infractions[i]))&&
+    trip.infractions.some(r=>r.code==='hitAndRun'&&r.plotEvidence&&r.at>=crash.at));
+ }
  function evidence(c){
   if(!c)return false;
   if(recording&&c.r86Fixture)return true;
-  if(c.r76Parking&&c.r76Parking.r86Warnings===3)return true;
-  return (c.r86Rows||[]).some(i=>genuineRow(trip.infractions[i]));
+  return (c.r86Rows||[]).some(i=>r89SeriousImpact(trip.infractions[i]))&&
+    (!(c.r65Chasing||c.r75Departed)||r89FlightEvidence(c));
  }
  function validateResponse(p){
   const f=trip.flags,c=f.r35Case,x=f.r38Pursuit;
@@ -740,10 +751,9 @@ const r35Enforcement=(()=>{
    // a previously completed checkpoint, or an old boolean chase flag.
    const anchor=c.r65Origin,earliest=Math.max((f.r35ReleasedAt??-999)+.0001,trip.time-(c.age||0)-3);
    const rows=trip.infractions.map((r,i)=>({r,i})).filter(({r})=>r.at>=earliest&&
-    (genuineRow(r)||r.code==='red'&&Number.isFinite(r.speed)&&r.speed>0)&&
+    r89SeriousImpact(r)&&
     (anchor&&Math.hypot(r.x-anchor.x,r.s-anchor.s)<5||c.r65Chasing&&r.actualImpact&&f.r52Crash?.phase==='fled'));
    if(rows.length&&anchor){c.r86Rows=rows.map(z=>z.i);}
-   else if(c.r76Parking&&Number.isInteger(c.r76Parking.id)&&c.r76Parking.at>=earliest){c.r76Parking.r86Warnings=3;}
    if(!evidence(c)){
     audit('stale-case-rejected',p,{reason:c.reason});
     c.done=true;c.stage='released';c.r65Chasing=false;c.severe=false;c.r75Mode='completed';
@@ -760,20 +770,22 @@ const r35Enforcement=(()=>{
  }
  function registerOffense(row){
   if(trip.mode==='demo'||trip.ended||!genuineRow(row))return;
-  const f=trip.flags,x=updateLevel(),c=f.r35Case&&!f.r35Case.done?f.r35Case:null;
-  const i=trip.infractions.indexOf(row),actual=!!row.actualImpact&&['hit','pedestrianHit','cyclistHit'].includes(row.code);
+  const x=updateLevel();
+  if(!r89SeriousImpact(row))return;
+  const f=trip.flags,c=f.r35Case&&!f.r35Case.done?f.r35Case:null;
+  const i=trip.infractions.indexOf(row);
   const seen=x.r65Rows||(x.r65Rows=[]),fresh=!seen.includes(i);
   if(i<0)return;
   if(fresh)seen.push(i);
   else if(!c&&!x.pending){audit('duplicate-response-rejected',state,{index:i,code:row.code});return;}
-  const req=c||x.pending,vehicle=actual&&row.code==='hit'&&row.cause==='vehicle';
+  const req=c||x.pending,vehicle=row.code==='hit'&&row.cause==='vehicle';
   if(req&&fresh){
    (req.r86Rows||(req.r86Rows=[])).push(i);
    if(vehicle&&!req.r65Chasing&&!req.refusalMarked&&(!req.accident||req.r70VehicleOnly))req.r70VehicleOnly=true;
-   else if(!vehicle&&actual)req.r70VehicleOnly=false;
+   else if(!vehicle)req.r70VehicleOnly=false;
    if(vehicle)(req.r70VehicleRows||(req.r70VehicleRows=[])).push(i);
   }
-  if(actual&&fresh){
+  if(fresh){
    x.accidents=(x.accidents||0)+1;
    // Keep first unresolved incident as the departure evidence; additional
    // victims are separate rows, never reset the distance/time anchor.
@@ -783,14 +795,14 @@ const r35Enforcement=(()=>{
    }
   }
   if(c){
-   if(actual){c.accident=true;c.r65Impacts=(c.r65Impacts||0)+(fresh?1:0);if(row.code==='pedestrianHit')c.r62Pedestrian=true;}
+   c.accident=true;c.r65Impacts=(c.r65Impacts||0)+(fresh?1:0);if(row.code==='pedestrianHit')c.r62Pedestrian=true;
    if(fresh)c.r65Events=(c.r65Events||1)+1;
    return;
   }
-  if(req){req.accident||=actual;req.pedestrian||=row.code==='pedestrianHit';if(actual&&fresh)req.impacts=(req.impacts||0)+1;if(fresh)req.rows=(req.rows||1)+1;return;}
+  if(req){req.accident=true;req.pedestrian||=row.code==='pedestrianHit';if(fresh)req.impacts=(req.impacts||0)+1;if(fresh)req.rows=(req.rows||1)+1;return;}
   Object.assign(f,{wanted:false,trapped:false,enforcingStarted:false,policeDispatched:false,officerWalking:false,parking:0,parkingLock:false,anchor:null});
   resetImpoundScene();clearSupport();
-  x.pending={reason:actual?'交通事故现场检查':row.what,severe:false,at:trip.time,accident:actual,pedestrian:row.code==='pedestrianHit',impacts:actual?1:0,rows:1,x:state.x,s:state.s,r70VehicleOnly:vehicle,r70VehicleRows:vehicle?[i]:[],r86Rows:[i],r86WarnAt:trip.time};
+  x.pending={reason:'交通事故现场检查',severe:false,at:trip.time,accident:true,pedestrian:row.code==='pedestrianHit',impacts:1,rows:1,x:state.x,s:state.s,r70VehicleOnly:vehicle,r70VehicleRows:vehicle?[i]:[],r86Rows:[i],r86WarnAt:trip.time};
   if(r31Autopilot.enabled)r31Autopilot.takeover('请安全停车');flash('请安全停车',1.2);
  }
  function accidentStep(p,dt){
@@ -812,7 +824,6 @@ const r35Enforcement=(()=>{
   if(!x?.pending||f.r35Case&&!f.r35Case.done||f.impounded||trip.ended)return;
   const req=x.pending,g=frame(p);
   if(!evidence(req)){audit('dispatch-rejected',p,{reason:req.reason});delete x.pending;return;}
-  if(!req.accident&&trip.time-(req.r86WarnAt??req.at??trip.time)<2.5)return;
   delete x.pending;startCase(p,g,req.severe,req.reason,req.accident,req);
  }
  function pursuitEvent(code,amount,what){
@@ -1105,24 +1116,14 @@ const r35Enforcement=(()=>{
   flash('请安全停车',1.2);
   if(typeof saveTrip==='function')saveTrip();
  }
- // R76: an ordinary stopped-car response is a separate pending case,
- // not a fine already paid when the third text notice has just appeared.
  function requestParkingCheck(p,info){
   if(!info||trip.ended||r65Response())return false;
   const f=trip.flags;
-  const id=Math.max(f.r76ParkingSeq||0,...trip.infractions.map(r=>r.r76ParkingId||0))+1;f.r76ParkingSeq=id;
-  const event={id,code:info.code,title:info.code==='crosswalk'?'占压斑马线违停':info.title.replace('停车提醒','违停'),where:namedPlace(p),x:p.x,s:p.s,at:trip.time,r86Warnings:3};
-  startCase(p,frame(p),false,'停车检查',false,{x:p.x,s:p.s,r76Parking:event});
-  return true;
- }
- function r76ChargeParking(c){
-  const event=c.r76Parking;if(!event||trip.flags.r35Case!==c)return 0;
-  // The original stationary location and event ID survive an actual
-  // departure, saves and repeated animation frames. Debit only once.
-  let recorded=trip.infractions.find(r=>r.r76ParkingId===event.id);
-  if(!recorded)recorded=offense(event.code,event.title,PRICES.penalties[event.code]||500,{severity:'minor',speed:0,r76Parking:event});
-  if(!recorded)return 0;
-  return trip.infractions.filter(r=>Number.isInteger(r.r76ParkingId)&&((r.amount||0)+(r.deposit||0))>0).length;
+  const id=Math.max(f.r76ParkingSeq||0,...trip.infractions.map(r=>r.r76ParkingId||0))+1;
+  f.r76ParkingSeq=id;
+  const title=info.code==='crosswalk'?'占压斑马线违停':info.title.replace('停车提醒','违停');
+  const event={id,code:info.code,title,where:namedPlace(p),x:p.x,s:p.s,at:trip.time};
+  return !!offense(event.code,event.title,PRICES.penalties[event.code]||500,{severity:'minor',speed:0,r76Parking:event});
  }
  // Reuse the same physical cruiser after a parking-check refusal. The
  // existing parked-car check and fee remain untouched; only the subsequent
@@ -1654,19 +1655,6 @@ const r35Enforcement=(()=>{
   // strand an ended but invisible result.
   const pursued=!!c.r65Chasing;
   if(!pursued){
-   if(c.r76Parking){
-    const fines=r76ChargeParking(c);
-    // End only after the fourth completed ordinary parking fine, without
-    // inventing a chase, an impound charge, or another penalty row.
-    if(fines>3){
-     c.done=true;c.stage='parking-ended';c.r65Outcome='parking-limit';c.r75Mode='completed';
-     trip.flags.trapped=false;contestPresentation(null);clearFineBanner();
-     if(c.r59PriorExternal!==undefined)external=c.r59PriorExternal;
-     trip.log.push({what:'多次车道违停 · 本局结束',t:trip.time});
-     resetImpoundScene();clearSupport();r53ClearEndingAlerts();result('多次车道违停 · 行程结束');
-     return true;
-    }
-   }
    // A completed ordinary two-car inspection records the game assessment
    // and releases the existing trip. The repair was already charged once.
    const rows=(c.r70VehicleRows||[]).map(i=>trip.infractions[i]).filter(r=>r?.code==='hit'&&r.actualImpact&&r.cause==='vehicle');
@@ -1721,10 +1709,7 @@ const r35Enforcement=(()=>{
   const first=c.r75Mode!=='flight';
   if(first)audit('flight-enter',state,{reason:c.reason,rows:c.r86Rows||[],fixture:!!c.r86Fixture});
   c.r75Mode='flight';c.r65Chasing=true;c.severe=true;c.refusalMarked=true;
-  if(first){c.r84WaveAt=trip.time;c.r65ChaseAt=trip.time;c.r75FlightMotion=0;c.r75Quiet=0;c.r75QuietTravel=0;c.roundAge=0;}
-  // A confirmed departure from a pending parking inspection retains the
-  // single original parking charge, then uses the unchanged flight mode.
-  if(c.r76Parking)r76ChargeParking(c);
+  if(first){delete c.r65StopAnchor;c.r84WaveAt=trip.time;c.r65ChaseAt=trip.time;c.r75FlightMotion=0;c.r75Quiet=0;c.r75QuietTravel=0;c.roundAge=0;}
   return first;
  }
  // Fictional challenge completion depends on sustained separation from
@@ -1899,7 +1884,7 @@ const r35Enforcement=(()=>{
   return !!unit&&beginReview(p,trip.flags.r35Case,'surrender',unit.id);
  }
  function r65MarkDeparture(p,c,code){
-  if(!evidence(c)){audit('departure-rejected',p,{reason:'no-valid-case'});return;}
+  if(!c.r65Chasing||!r89FlightEvidence(c)){audit('departure-rejected',p,{reason:'no-accident-flight'});return;}
   audit('departure-confirmed',p,{code,rows:c.r86Rows||[],travel:c.r65Travel||0});
   const x=pursuitStats();r75EnterFlight(c);r73ReleaseTraffic(p,c);c.r75LastDepartureAt=trip.time;
   if(code==='escape'){x.escapes=(x.escapes||0)+1;x.reacquisitions=(x.reacquisitions||0)+1;c.round=(c.round||1)+1;c.roundAge=0;}
@@ -1919,34 +1904,15 @@ const r35Enforcement=(()=>{
   // existing collision bodies. Ordinary crawling never counts.
   c.r67Blocked=r67LowSpeed(p.v)&&(c.r65Chasing?captureCandidate(p,c):r65Mobility(p).blocked);
   c.r65Stopped=quiet||c.r67Blocked?(c.r65Stopped||0)+dt:0;
-  const clearance=r58GameRisk.clearance(speedLimit(p)),dist=Math.hypot(p.x-c.r65Origin.x,p.s-c.r65Origin.s);
-  if(!c.r65Chasing){
-   // An ordinary moving-rule warning cannot escalate into fleeing merely
-   // because the player rolls onward to find a safe stop before a cruiser
-   // arrives. Start a fresh response-distance measurement only once the
-   // actual responder is local and outside a conflict box. Witnessed
-   // accident departure is independently handled by accidentStep.
-   if(c.accident&&trip.flags.r52Crash?.phase==='fled'&&evidence(c)){r75EnterFlight(c);r73ReleaseTraffic(p,c);}
-   else if(!c.accident||!trip.flags.r52Crash){
-    const local=localPatrol(p,32),junction=abs(p.x)<11&&abs(p.s-232)<18||inIncidentConflict(p);
-    if(junction||!local||p.entry||p.leaving||p.parkAssist||inLot(p)||r31Autopilot.lawfulWait(p)){c.r78OrderOrigin=null;c.r86OrderAt=null;}
-    else if(!c.r78OrderOrigin){
-     c.r78OrderOrigin={x:p.x,s:p.s};c.r78OrderTravel=0;c.r78OrderMoving=0;c.r86OrderAt=trip.time;flash('交警提示 · 请在安全位置停车',3);audit('stop-order',p,{rows:c.r86Rows||[],unit:local.id});
-    }else if(abs(p.v)>.2&&delta>0){
-     c.r78OrderTravel=(c.r78OrderTravel||0)+delta;c.r78OrderMoving=(c.r78OrderMoving||0)+dt;
-     const origin=c.r78OrderOrigin,travel=Math.hypot(p.x-origin.x,p.s-origin.s);
-     if(trip.time-(c.r86OrderAt??trip.time)>=3&&travel>max(12,clearance)&&c.r78OrderTravel>max(12,clearance)&&c.r78OrderMoving>2)r65MarkDeparture(p,c,'refusal');
-    }
-   }
-  }
+  const clearance=r58GameRisk.clearance(speedLimit(p));
   // Record a real encounter only after the player touches a visible
   // forward police body, or stops for the officer. Physical reverse
   // remains live while an exit exists; charge only measured departure.
   const front=r54Formation(p).front;
   if(c.r65Chasing&&front&&front.dist<12&&abs(p.v)<.3&&p.r54ContactKind==='police')c.r65StopAnchor||={x:p.x,s:p.s};
   const a=c.r65StopAnchor;
-  if(a&&(c.r65Chasing||c.accident||trip.time-(c.r86ReviewAt??trip.time)>=3)&&Math.hypot(p.x-a.x,p.s-a.s)>Math.min(clearance*.55,2*2.42)&&abs(p.v)>.35){
-   delete c.r65StopAnchor;c.r65Travel=Math.hypot(p.x-a.x,p.s-a.s);r65MarkDeparture(p,c,c.r65Chasing?'escape':'refusal');
+  if(a&&c.r65Chasing&&Math.hypot(p.x-a.x,p.s-a.s)>Math.min(clearance*.55,2*2.42)&&abs(p.v)>.35){
+   delete c.r65StopAnchor;c.r65Travel=Math.hypot(p.x-a.x,p.s-a.s);r65MarkDeparture(p,c,'escape');
    if(c.stage==='review'||c.stage==='front-lock'||c.stage==='terminal-close'||c.stage==='terminal-wait')resumeChase(c);
   }
  }
@@ -1988,7 +1954,7 @@ const r35Enforcement=(()=>{
   // Old saves may have mixed mode fields. A confirmed departure is the
   // only admission to the flight sequence; an ordinary stop stays single.
   if(c.r75Mode!=='flight'&&c.r65Chasing){
-   const confirmed=evidence(c)&&(c.refusalMarked||c.accident&&f.r52Crash?.phase==='fled');
+   const confirmed=r89FlightEvidence(c);
    if(confirmed)r75EnterFlight(c);else{c.r65Chasing=false;c.severe=false;resumeChase(c);}
   }
   if(!c.r65Chasing){c.r75Mode='inspection';c.severe=false;if(support||r62Extra)clearSupport();}

@@ -18,9 +18,9 @@ const r28Speed=(()=>{
   return pole;
  }
  function stone(type){if(!stoneMats.has(type)){
-  const warm=type==='ninen',c=canvas(512,256,(a,w,h)=>{
+  const warm=type==='ninen',c=canvas(768,384,(a,w,h)=>{
    // Smaller graded stone blocks, weathered variation and softer joints.
-   // Same 512x256 texture allocation as R62B (no new download or GPU pass).
+   // Two shared 768×384 materials; no extra road batches or downloads.
    const cols=warm?24:25,rows=warm?9:13,cw=w/cols,rh=h/rows;
    a.fillStyle=warm?'#6e6254':'#39444c';a.fillRect(0,0,w,h);
    for(let r=0;r<rows;r++)for(let c=-1;c<=cols;c++){
@@ -38,7 +38,8 @@ const r28Speed=(()=>{
  }return stoneMats.get(type);}
  // R32: posted limits are advisory in manual mode. Only a requested
  // driver aid may command a pedal; never overwrite integrated velocity.
- const margin=.14,comfort=1.05,buffer=5,noticeM=50;
+ const hanamikoji={lo:230,hi:280};
+ const margin=.075,comfort=1.05,buffer=5,noticeM=50;
  function approachCurve(k,dist){
   const v=max(0,k/3.6-margin);
   return sqrt(v*v+2*comfort*max(0,dist-buffer));
@@ -54,6 +55,11 @@ const r28Speed=(()=>{
   if(cached&&cached.p===p&&cached.time===p.time&&cached.x===p.x&&cached.s===p.s&&cached.a===p.a&&cached.v===p.v)return cached.target;
   let target=max(0,speedLimit(p)/3.6-margin),look=loopR26.approachLimit(p);
   if(look!=null)target=min(target,look);
+  const d=-p.x,forward=sin(p.a);
+  if(d>165&&d<350&&abs(p.s-centerS(d))<roadSpan(d)+.3&&!loopR26.branch(p)){
+   const gap=forward>.5?hanamikoji.lo-d:forward<-.5?d-hanamikoji.hi:-1;
+   if(gap>=0)target=min(target,approachCurve(20,gap));
+  }
   if(target>10/3.6){
    const a=p.a,v=abs(p.v);
    // Limit projections to parking actions/geographical vicinity to
@@ -105,12 +111,16 @@ const r28Speed=(()=>{
    for(const [x,s,a] of [[-5.75,30,0],[5.8,182,PI],[-20,224,PI/2],[-116,240,-PI/2]]){
     const g=group();sign(g,x,s,a,40,x<-129?gradeY(-x):0);mainSigns.push({g,x,s});
    }
-   for(let d of [180,275,385,503,617,747,854])for(let dir of [1,-1]){
+   for(let d of [180,385,503,617,747,854])for(let dir of [1,-1]){
     let a=bearing(d)+(dir<0?PI:0),side=dir>0?-1:1,s=centerS(d)+side*(roadSpan(d)+.76*Math.hypot(1,slope(d)));
     const g=group();sign(g,-d,s,a,40);mainSigns.push({g,x:-d,s});
+   }
+   for(const [d,dir,k] of [[230,1,20],[280,1,40],[280,-1,20],[230,-1,40]]){
+    const a=bearing(d)+(dir<0?PI:0),s=centerS(d)+(dir>0?-1:1)*(roadSpan(d)+.76*Math.hypot(1,slope(d)));
+    const g=group();sign(g,-d,s,a,k);mainSigns.push({g,x:-d,s});
    }
   }
   for(const q of mainSigns)q.g.visible=Math.hypot(p.x-q.x,p.s-q.s)<105&&!loopR26.branch(p);
  }
- return {signPositions:()=>signAudit,sign,warning,noticeM,approachCurve,assistedMode,stone,cap,govern,update};
+ return {hanamikoji,signPositions:()=>signAudit,sign,warning,noticeM,approachCurve,assistedMode,stone,cap,govern,update};
 })();

@@ -22,7 +22,7 @@ const tourR18=(()=>{
     if(p.leaving)return null;
     if(bay&&r31Autopilot.canDepart(p)){
       return status('settled','停车已结算 · '+name(bay),
-        hasReturned(bay)?'已回到车上 · 右侧重新启动离场':'赏景自愿 · 右侧重新启动离场','Y',bay);
+        hasReturned(bay)?'已回到车上 · 右侧重新启动离场':'右侧重新启动离场','Y',bay);
     }
     // A valid side entrance may coexist with an oncoming-car stop cue on
     // the curved hill approach (notably 青枫庭院). Driver still selects G;
@@ -33,7 +33,7 @@ const tourR18=(()=>{
       const b=local;
       if(b.id==='peak'&&!p.reverseOK)return null; // original reverse parking instructions have priority
       if(tourR17.legal(b,p,trip)){
-        return status('hold',name(b)+' · '+(tourR17.has(b.id)?'已打卡':'停车已结算'),'赏景自愿 · 燃油不足时请加油','',b);
+        return status('hold',name(b)+' · '+(tourR17.has(b.id)?'已打卡':'停车已结算'),r35Enforcement.activeChase()?'请等候交通检查':'停车费用已记录','',b);
       }
       if(bay&&p.gear===0&&p.hand&&Math.abs(p.v)<.001){
         const seconds=Math.ceil(Math.max(0,3-p.stopTime));

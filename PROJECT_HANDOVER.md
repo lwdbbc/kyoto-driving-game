@@ -1,6 +1,6 @@
 # 《京都兜风（kyoto-drive）》项目交接说明（PROJECT_HANDOVER.md）
 
-> 近期测试分支的停车、相册、追捕及发布记录见 [R87 交接](R87-HANDOVER.md)、[R86 交接](R86-HANDOVER.md) 与 [R85 交接](R85-HANDOVER.md)。下文保留早期架构和部署背景。
+> 近期测试分支的停车、相册、追捕及发布记录见 [R89 交接](R89-HANDOVER.md)、[R88 交接](R88-HANDOVER.md)、[R87 交接](R87-HANDOVER.md)、[R86 交接](R86-HANDOVER.md) 与 [R85 交接](R85-HANDOVER.md)。下文保留早期架构和部署背景。
 
 > **交接日期**：2026-12-18  
 > **当前最新线上可用版本**：`v20261217n`  

@@ -342,7 +342,7 @@ function visitStep(p, dt) {
   clearParkingGuide(p);
   if (!trip.stops.includes(b.id)) trip.stops.push(b.id);
   if (!settleStop(b) || trip.ended) return;
-  flash('停车已结算 · 可赏景，也可重新启动离场',3.2);
+  flash('停车已结算',3.2);
 }
 
 function garagePitch(d, s) {

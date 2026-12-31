@@ -95,11 +95,11 @@ let baseFov = 60;
 // driving time. The expensive pixel-buffer allocation is discrete and rare.
 const r79Perf=(()=>{
   const factors=[1,.88,.77,.68];
-  let pressure=0,mode=null,ema=16.7,lowSince=null,goodSince=null,lastChange=-Infinity,seen=0,slow=0;
+  let pressure=0,mode=null,ema=16.7,lowSince=null,goodSince=null,lastChange=-Infinity,seen=0,slow=0,zoneLift=false;
   const stats={samples:0,changes:0,downs:0,ups:0,pressure:0,frameMs:0,fpsEstimate:0,ratio:0,requested:0,zoneCap:false};
   function requested(){
     const q=min(devicePixelRatio||1,qualityModes[qualityMode].ratio);
-    return r43BRenderZone?min(q,r43RatioCap()):q;
+    return r43BRenderZone&&(!zoneLift||r49Memory.chaseBudget||r35Enforcement.activeChase())?min(q,r43RatioCap()):q;
   }
   function apply(){
     const target=requested(),ratio=Math.min(target,Math.max(.60,target*factors[pressure]));
@@ -114,7 +114,7 @@ const r79Perf=(()=>{
     if(r43BRenderZone){r43BeforeRatio=min(devicePixelRatio||1,qualityModes[qualityMode].ratio);r43ZoneRatio=ratio;}
     return ratio;
   }
-  function suspend(){lowSince=goodSince=null;seen=slow=0;ema=16.7;}
+  function suspend(){lowSince=goodSince=null;seen=slow=0;ema=16.7;if(zoneLift){zoneLift=false;apply();}}
   function refresh(){
     if(mode===qualityMode)return;
     mode=qualityMode;pressure=0;lastChange=-Infinity;suspend();stats.pressure=0;
@@ -135,6 +135,10 @@ const r79Perf=(()=>{
     slow=ms>68?slow+1:Math.max(0,slow-1);
     if(ema>38||slow>=3)lowSince??=now;else lowSince=null;
     if(ema<24&&ms<31)goodSince??=now;else goodSince=null;
+    // Keep the conservative iPhone B budget until sustained headroom
+    // has been measured. A detected pressure rise revokes the lift.
+    if(zoneLift&&(ema>30||slow>1||r49Memory.chaseBudget||r35Enforcement.activeChase())){zoneLift=false;apply();}
+    else if(!zoneLift&&r43BRenderZone&&!r49Memory.chaseBudget&&!r35Enforcement.activeChase()&&pressure===0&&goodSince!=null&&now-goodSince>4800){zoneLift=true;apply();}
     // Lower fast under sustained load; regain detail only after >4 seconds
     // consistently smooth. Don't oscillate at 30fps or during a menu.
     if(seen>=4&&pressure<3&&now-lastChange>1000&&lowSince!=null&&
@@ -1050,8 +1054,9 @@ function updateHUD() {
     s = p.s;
   updateParkMap(p);
   syncTouchWheel(p);
-  const nav = navigate(p);
-  showGuidance(p, nav);
+  const albumSpot = window.kyotoGetOut?.syncButton(p) ?? null;
+  const nav = navigate(p, albumSpot);
+  showGuidance(p, nav, albumSpot);
   let tick = sin(((p.time + 0.001) * PI) / 0.39) > 0 ? p.indicator : 0;
   let sig = [
     p.x < -129 ? Math.round(-p.x * (p.x < -LOT + 1 ? 15 : 1)) : 0,
@@ -1690,6 +1695,7 @@ function tick(t) {
   lastFrameDt = dt;
   prev = t;
   if (document.hidden || r43Recovering || context?.isContextLost()) {r79Perf.suspend();requestAnimationFrame(tick);return;}
+  if ((paused || trip.ended) && el('getOut')?.hidden === false) updateHUD();
   if(context&&!paused&&state?.go&&!showingTour&&!trip.ended)r79Perf.observe(rawMs,t);
   else r79Perf.suspend();
   if (trip.ended) {

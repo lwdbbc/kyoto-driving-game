@@ -18,17 +18,17 @@ const tourR18=(()=>{
     const f=nav.frame;
     if(!p.go||p.finish||trip.ended||trip.mode==='demo'||showingTour||auto)return null;
     if(r31Autopilot.parkingTarget){const b=spotBy(r31Autopilot.parkingTarget);return status('available','已预选停车 · '+name(b),'汽车将驶向安全入口 · 点击取消','G',b);}
-    // A valid side entrance may coexist with an oncoming-car stop cue on
-    // the curved hill approach (notably 青枫庭院). Driver still selects G;
-    // the original swept-bay and traffic-conflict rules remain in effect.
-    // Keep genuine signals / other stop cues dominant outside that window.
-    if(nav.icon==='stop'&&!(p.entry&&!p.leaving)&&!(ready&&spot&&hillMeetR24.cue(p)))return null;
     const bay=bayAt(p),local=spotBy(p.entry)||bay||inLot(p);
     if(p.leaving)return null;
     if(bay&&r31Autopilot.canDepart(p)){
       return status('settled','停车已结算 · '+name(bay),
         hasReturned(bay)?'已回到车上 · 右侧重新启动离场':'赏景自愿 · 右侧重新启动离场','Y',bay);
     }
+    // A valid side entrance may coexist with an oncoming-car stop cue on
+    // the curved hill approach (notably 青枫庭院). Driver still selects G;
+    // the original swept-bay and traffic-conflict rules remain in effect.
+    // Keep genuine signals / other stop cues dominant outside that window.
+    if(nav.icon==='stop'&&!(p.entry&&!p.leaving)&&!(ready&&spot&&hillMeetR24.cue(p)))return null;
     if(local&&local.id!=='gas'){
       const b=local;
       if(b.id==='peak'&&!p.reverseOK)return null; // original reverse parking instructions have priority

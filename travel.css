@@ -1121,7 +1121,7 @@ html, body {
 .getout .go-viewer{position:absolute;inset:0;display:block;background:#0a100f;touch-action:none}
 .getout .go-viewer[hidden],.getout .go-empty[hidden]{display:none}
 .getout .go-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0a100f;overflow:hidden}
-.getout .go-stage img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;background:#0a100f;opacity:1;transition:opacity .28s ease}
+.getout .go-stage img{width:100%;height:100%;object-fit:contain;object-position:center;display:block;background:#0a100f;opacity:1;transition:opacity .28s ease}
 .getout .go-stage img.loading{opacity:.78}
 .getout .go-busy{position:absolute;padding:8px 16px;border-radius:999px;background:#0d2522cc;border:1px solid #fff3;color:#f5ebd4;font-size:13px;letter-spacing:.08em}
 .getout .go-topbar{position:absolute;top:max(14px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));right:136px;z-index:4;display:flex;align-items:center;justify-content:flex-start;gap:12px;pointer-events:none;transition:transform .35s ease,opacity .35s ease}

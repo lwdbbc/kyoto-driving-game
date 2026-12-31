@@ -135,7 +135,9 @@
     nextParkPoll=now+100;
     const eligible=!getOutOpen&&!paused&&!otherDialogOpen();
     const b=eligible?parkedSpot():null;
-    const show=!!b&&!tourR18.hasReturned(b);
+    // A manually parked driver can reopen the paid visit while still in P.
+    const guidedStop=assisted||r31Autopilot.guidedStop;
+    const show=!!b&&(!guidedStop||!tourR18.hasReturned(b));
     if (btn.hidden === !!show) btn.hidden = !show;
     if (show && b) {
       const seen = trip.visited.includes(b.id);

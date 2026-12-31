@@ -122,6 +122,13 @@ const r31Autopilot=(()=>{
   const b=bayAt(p),resume=phase==='parked'&&parkingResume?.p===p&&parkingResume.id===b.id?parkingResume:null;
   const resumeAuto=!!resume||b.id==='peak'&&phase==='summit';
   p.engine=true;p.hand=false;p.gear=1;p.gas=0;p.brake=0;p.parkAssist=false;p.guided=false;
+  if(!assisted&&!resumeAuto){
+   clearParkingGuide(p);p.home=false;
+   flash('已启动 · 请手动驶离车位');
+   el('getOut').hidden=true;el('sideStop').hidden=true;
+   if(el('contextAction').dataset.code==='Y')el('contextAction').hidden=true;
+   return true;
+  }
   if(b.id==='peak'){
    activateHome(p);
    if(!p.home){p.gear=0;p.hand=true;flash('请先对齐返程车道');return false;}
@@ -288,5 +295,5 @@ const r31Autopilot=(()=>{
   }
  }
  function lawfulWait(p){return enabled&&waitingForTraffic&&p.gear===1&&!p.hand&&abs(p.v)<.1;}
- return {lawfulWait,get enabled(){return enabled;},get status(){return status;},get route(){return route;},get parkingTarget(){return parkingTarget;},advanceGarden,view,action,setRoute,setEnabled,takeover,requestParking,canDepart,depart,control,beforeStep,reset,syncUI};
+ return {lawfulWait,get enabled(){return enabled;},get status(){return status;},get route(){return route;},get parkingTarget(){return parkingTarget;},get guidedStop(){return phase==='parked'||phase==='summit';},advanceGarden,view,action,setRoute,setEnabled,takeover,requestParking,canDepart,depart,control,beforeStep,reset,syncUI};
 })();

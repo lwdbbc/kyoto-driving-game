@@ -291,24 +291,24 @@ const r40PoliceVisual=(()=>{
   function rearMirrorActive(){return metrics.rearMirror;}
   function layoutPreview(frame){
     if(previewCache&&frame%12!==0&&metrics.previewBox)return;
-    const logical=renderer.getSize(sizeV),W=renderer.domElement.clientWidth||logical.x,H=renderer.domElement.clientHeight||logical.y;
+    const logical=renderer.getSize(sizeV),W=renderer.domElement.clientWidth||logical.x;
     const header=document.querySelector('header'),guide=document.getElementById('guidance'),tools=document.querySelector('.top-tools');
     // Fit the actual unused top-edge gap; offset coordinates stay in the
     // logical landscape even when the body is rotated for portrait hold.
     let left=header?header.offsetLeft+guide.offsetLeft+guide.offsetWidth+8:W*.24;
     let right=header?header.offsetLeft+tools.offsetLeft-8:W*.49;
-    let w=Math.min(226,Math.round(W*.26),Math.floor(right-left)),top=header?Math.max(5,header.offsetTop):6;
-    if(w<112){
+    let w=Math.min(146,Math.round(W*.18),Math.floor(right-left)),top=header?Math.max(5,header.offsetTop):6;
+    if(w<80){
       // Compact devices: below the first tool row, still in the upper
       // quarter (well clear of center and lower steering/pedal regions).
-      w=Math.min(184,Math.round(W*.28));left=Math.round((W-w)/2);
+      w=Math.max(80,Math.min(116,Math.round(W*.15)));left=Math.round((W-w)/2);
       // The old H*.18 shortcut moved the image over the 44px toolbar
       // on short landscape screens. Use actual logical toolbar bounds.
       const nav=tools?.querySelector('nav');
-      top=Math.max(56,header&&nav?header.offsetTop+tools.offsetTop+nav.offsetTop+nav.offsetHeight+4:top+54);
+      top=Math.max(46,header&&nav?header.offsetTop+tools.offsetTop+nav.offsetTop+nav.offsetHeight+2:top+46);
       right=left+w;
     }else left=Math.round(left+(right-left-w)/2);
-    w=Math.max(100,Math.floor(w));let h=Math.round(w*112/384)+4;
+    w=Math.max(80,Math.floor(w));const h=Math.round(w*112/384)+4;
     const box={x:left,y:top,w,h};metrics.previewBox=box;const key=[left,top,w,h].join('/');
     if(key!==layoutKey){preview.style.left=left+'px';preview.style.top=top+'px';preview.style.width=w+'px';preview.style.height=h+'px';document.body.style.setProperty('--r56-rear-bottom',(top+h+4)+'px');layoutKey=key;}
   }

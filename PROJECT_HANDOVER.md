@@ -1,5 +1,7 @@
 # 《京都兜风（kyoto-drive）》项目交接说明（PROJECT_HANDOVER.md）
 
+> 近期测试分支的追捕与发布记录见 [R83 交接](R83-HANDOVER.md) 和 [R84 交接](R84-HANDOVER.md)。下文保留早期移交时的架构和部署背景。
+
 > **交接日期**：2026-12-18  
 > **当前最新线上可用版本**：`v20261217n`  
 > **线上参考地址**：`https://laodayedeyizhan.top/games/kyoto-drive/`  

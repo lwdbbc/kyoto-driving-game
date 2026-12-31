@@ -146,13 +146,21 @@ const r62Incident=(()=>{
   const side=Math.sign((officer.x-p.x)*cos(p.a)+(officer.s-p.s)*sin(p.a))||1;
   const cars=r54CollisionCars(p);
   const candidates=[];
-  for(const sign of [side,-side])for(const l of [1.62,1.85,2.12])for(const f of [-.85,.35,1.25,-1.55]){
+  const nearRoad=(x,s)=>roadPointClear(x,s)||[.45,.85,1.28].some(r=>
+   Array.from({length:8},(_,i)=>i*PI/4).some(a=>roadPointClear(x+r*cos(a),s+r*sin(a))));
+  for(const sign of [side,-side])for(const l of [1.45,1.62,1.85,2.12])for(const f of [-.85,.35,1.25,-1.55,0]){
    const x=p.x+sign*l*cos(p.a)-f*sin(p.a),s=p.s+sign*l*sin(p.a)+f*cos(p.a);
    const y=ground(x,s),d=Math.hypot(x-officer.x,s-officer.s);
-   if(d<.69||d>2.7||!r45Solid.walkerClear(x,y,-s,.32))continue;
+   if(d<.69||d>4.2||!r45Solid.walkerClear(x,y,-s,.32))continue;
    // Person-sized clearance against actual traffic and patrol bodies.
    if(cars.some(o=>{const dx=x-o.x,ds=s-o.s,a=o.a??0;return abs(ds*cos(a)-dx*sin(a))<2.73&&abs(dx*cos(a)+ds*sin(a))<1.25;}))continue;
-   if(!roadPointClear(x,s)&&![.45,.85].some(r=>[0,PI/2,PI,3*PI/2].some(a=>roadPointClear(x+r*cos(a),s+r*sin(a)))))continue;
+   if(!nearRoad(x,s))continue;
+   // Check the door-to-standing segment against roadside solids as well.
+   if([.4,.65,.85].some(t=>{
+    const ax=mix(p.x+sign*.88*cos(p.a)-.42*sin(p.a),x,t);
+    const as=mix(p.s+sign*.88*sin(p.a)+.42*cos(p.a),s,t);
+    return !r45Solid.walkerClear(ax,ground(ax,as),-as,.24);
+   }))continue;
    candidates.push({x,s,y,side:sign,score:abs(d-1.05)+abs(f-.35)*.28+(sign!==side?.45:0)});
   }
   return candidates.sort((a,b)=>a.score-b.score)[0]||null;

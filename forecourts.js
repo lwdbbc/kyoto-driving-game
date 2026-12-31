@@ -602,6 +602,7 @@ const impoundScene = {
   sirenCool: 0,
 };
 function resetImpoundScene() {
+  delete impoundScene.r84Pinned;
   impoundScene.active = false;
   impoundScene.phase = 'idle';
   impoundScene.wayX = null;

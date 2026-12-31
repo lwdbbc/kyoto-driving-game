@@ -1,6 +1,8 @@
 'use strict';
 let ac,
   master,
+  cabinFilter,
+  cabinCutoff,
   voices = [],
   muted = false,
   audioReady = false,
@@ -285,7 +287,13 @@ function audioStart(ctx) {
   }
   master = ac.createGain();
   master.gain.value = muted ? 0 : 0.82;
-  master.connect(ac.destination);
+  cabinFilter = ac.createBiquadFilter();
+  cabinFilter.type = 'lowpass';
+  cabinFilter.Q.value = 0.6;
+  cabinCutoff = 2400;
+  cabinFilter.frequency.value = cabinCutoff;
+  master.connect(cabinFilter);
+  cabinFilter.connect(ac.destination);
 
   // 彻底避开 50~150Hz 交流电嗡嗡频段：使用纯净中高次柔和静音混动车声，且停车怠速时完全 0 静音
   for (let [freq, kind] of [
@@ -390,29 +398,48 @@ function playCarHorn() {
 // live vehicle poses, never a static warning timer. This bus is independent
 // of HTMLAudio music; it caps itself rather than ducking the soundtrack.
 const r40PoliceAudio=(()=>{
-  const KEY='kyotoPoliceSirenR40',MAX_GAIN=.15;
+  const KEY='kyotoPoliceSirenR40',MAX_GAIN=.062;
   let enabled=true,ctx=null,bus=null,analyser=null,buffer=null,busMuted=false;
   let channels=new Map(),lastMix=[],lastWhy='idle';
   // R49's four local original Mandarin recordings play through the
   // unlocked game AudioContext, not iOS installed voice availability.
   const phrases={initial:'前方车辆，请减速停车，配合检查。',refusal:'再次警告！请立即停车！',renewed:'警戒升级！增援警车已到达，请停车！',block:'前方已封堵！立即停车！'};
   const hailBuffers=new Map(),hailLoads=new Map(),hailPlayed=new Set(),hailEvents=[];
-  let hailOwner=null,hailKey='',hailAt=-Infinity,hailUtterance=null,hailStatus='idle',hailCount=0,hailSource=null,hailGain=null,hailPending=false,hailToken=0;
+  let hailOwner=null,hailKey='',hailAt=-Infinity,hailUtterance=null,hailStatus='idle',hailCount=0,hailSource=null,hailNodes=[],hailPending=false,hailToken=0;
+  function disconnectHail(){
+    for(const node of hailNodes)node.disconnect();
+    hailNodes=[];hailSource=null;
+  }
   function cancelHail(){
     hailToken++;hailPending=false;
-    if(hailSource){try{hailSource.onended=null;hailSource.stop();hailSource.disconnect();hailGain?.disconnect();}catch{}hailSource=null;hailGain=null;}
+    if(hailSource){hailSource.onended=null;try{hailSource.stop();}catch{}disconnectHail();}
     if(hailUtterance){try{window.speechSynthesis?.cancel();}catch{}hailUtterance=null;}
+  }
+  function radioClip(context,voice){
+    const edge=Math.round(voice.sampleRate*.095);
+    const clip=context.createBuffer(1,voice.length+edge*2,voice.sampleRate);
+    const samples=clip.getChannelData(0);
+    for(let channel=0;channel<voice.numberOfChannels;channel++){
+      const input=voice.getChannelData(channel);
+      for(let i=0;i<input.length;i++)samples[i+edge]+=input[i]/voice.numberOfChannels;
+    }
+    for(let i=0;i<edge;i++){
+      const envelope=Math.sin(Math.PI*i/edge)*.043;
+      samples[i]=(Math.random()*2-1)*envelope;
+      samples[edge+voice.length+i]=(Math.random()*2-1)*envelope*.65;
+    }
+    return clip;
   }
   function loadHail(stage){
     if(hailBuffers.has(stage))return Promise.resolve(hailBuffers.get(stage));
     if(hailLoads.has(stage))return hailLoads.get(stage);
     const context=ctx;
-    const task=fetch(startupR20.url('./assets/audio/police-r49-'+stage+'.mp3')).then(r=>{if(!r.ok)throw Error('voice asset '+r.status);return r.arrayBuffer();}).then(b=>context.decodeAudioData(b)).then(buf=>{hailBuffers.set(stage,buf);return buf;}).finally(()=>hailLoads.delete(stage));
+    const task=fetch(startupR20.url('./assets/audio/police-r49-'+stage+'.mp3')).then(r=>{if(!r.ok)throw Error('voice asset '+r.status);return r.arrayBuffer();}).then(b=>context.decodeAudioData(b)).then(voice=>{const buf=radioClip(context,voice);hailBuffers.set(stage,buf);return buf;}).finally(()=>hailLoads.delete(stage));
     hailLoads.set(stage,task);return task;
   }
   function fallbackHail(stage,token){
     if(token!==hailToken||!window.speechSynthesis||typeof window.SpeechSynthesisUtterance!=='function'){hailStatus='unavailable';return;}
-    try{const u=new SpeechSynthesisUtterance(phrases[stage]);u.lang='zh-CN';u.volume=.4;u.rate=.94;
+    try{const u=new SpeechSynthesisUtterance(phrases[stage]);u.lang='zh-CN';u.volume=.22;u.rate=.94;
       const voices=window.speechSynthesis.getVoices?.()||[],zh=voices.find(v=>/^zh/i.test(v.lang));if(zh)u.voice=zh;
       hailUtterance=u;u.onend=u.onerror=()=>{if(hailUtterance===u){hailUtterance=null;hailStatus='ended';}};window.speechSynthesis.speak(u);hailStatus='fallback';
     }catch{hailStatus='unavailable';}
@@ -434,9 +461,17 @@ const r40PoliceAudio=(()=>{
       if(token!==hailToken)return;
       hailPending=false;
       if(!enabled||muted||paused||trip.ended||document.hidden||trip.flags.r35Case!==c||c.done||ctx.state!=='running')return;
-      const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buf;gain.gain.value=.72;
-      src.connect(gain);gain.connect(master);hailSource=src;hailGain=gain;
-      src.onended=()=>{if(hailSource===src){try{src.disconnect();gain.disconnect();}catch{}hailSource=hailGain=null;hailStatus='ended';}};
+      const src=ctx.createBufferSource(),high=ctx.createBiquadFilter(),low=ctx.createBiquadFilter();
+      const compressor=ctx.createDynamicsCompressor(),gain=ctx.createGain();
+      src.buffer=buf;
+      high.type='highpass';high.frequency.value=370;high.Q.value=.6;
+      low.type='lowpass';low.frequency.value=2650;low.Q.value=.66;
+      compressor.threshold.value=-21;compressor.ratio.value=3;
+      gain.gain.value=.38;
+      hailNodes=[src,high,low,compressor,gain];
+      hailNodes.forEach((node,i)=>node.connect(hailNodes[i+1]||master));
+      hailSource=src;
+      src.onended=()=>{if(hailSource===src){disconnectHail();hailStatus='ended';}};
       src.start();hailCount++;hailStatus='local-playing';
       // Prewarm the later short local clips sequentially only after a real
       // pursuit starts. The final block line need not wait for a network RTT.
@@ -554,13 +589,13 @@ const r40PoliceAudio=(()=>{
     // Do not rely on AudioParam.value reflecting previous scheduled events.
     // Reopen the bus explicitly after a stop, including same-context recontact.
     if(busMuted){bus.gain.cancelScheduledValues(0);bus.gain.value=1;busMuted=false;}
-    const ext=external?1:.88;
+    const ext=external?1:.67;
     poses=poses.map(q=>{
       // A gradual geometric roll-off and distance-related high frequency
       // loss. A physically distant/escaped car cannot keep a loud siren.
-      const raw=.138*ext/Math.pow(1+q.d/12,1.39)*(1-smooth((q.d-67)/27));
+      const raw=.059*ext/Math.pow(1+q.d/12,1.39)*(1-smooth((q.d-67)/27));
       const lateral=q.dx*Math.cos(p.a||0)+q.ds*Math.sin(p.a||0);
-      return {...q,raw,cutoff:700+1500/(1+q.d/20),pan:clamp(lateral/Math.max(4,q.d)*.62,-.62,.62)};
+      return {...q,raw,cutoff:external?700+1500/(1+q.d/20):470+730/(1+q.d/20),pan:clamp(lateral/Math.max(4,q.d)*.62,-.62,.62)};
     }).filter(q=>q.raw>.0004);
     const total=poses.reduce((sum,q)=>sum+q.raw,0),scale=total>MAX_GAIN?MAX_GAIN/total:1;
     for(const [id,v] of channels)if(!poses.some(q=>q.id===id)){
@@ -587,7 +622,7 @@ const r40PoliceAudio=(()=>{
   function syncUI(){
     const box=document.getElementById('r40SirenEnabled'),hint=document.getElementById('r40SirenHint');
     if(box)box.checked=enabled;
-    if(hint)hint.textContent=enabled?'警车越近越响；分轮播放中文警告和拦停喊话，不调低背景音乐。':'仅关闭警笛和喊话，音乐和其他游戏声音保留。';
+    if(hint)hint.textContent=enabled?'警车越近越响；车内警笛较轻，中文警告以车载电台效果播出。':'仅关闭警笛和喊话，音乐和其他游戏声音保留。';
   }
   function setEnabled(v){
     enabled=!!v;
@@ -614,6 +649,7 @@ const r40PoliceAudio=(()=>{
     });
     return {enabled,context:ac?.state||'none',why:lastWhy,voices:channels.size,
       sources,totalTarget:sources.reduce((n,x)=>n+x.targetGain,0),
+      cabinCutoff,radioBand:hailSource?[hailNodes[1].frequency.value,hailNodes[2].frequency.value]:null,
       hailStatus,hailCount,hailKey,hailEvents:hailEvents.slice(),localHailPlaying:!!hailSource,totalActual:sources.reduce((n,x)=>n+x.actualGain,0),busGain:bus?.gain.value??0,busMuted,rms:meter(),bgmVolume:bgmAudio?.volume??null};
   }
   return {tick,stop,setEnabled,getEnabled:()=>enabled,stats};
@@ -656,6 +692,11 @@ function soundMix(state, paused, external = false, at) {
   // If WebAudio graph cannot be constructed, retain the old gentle engine.
   // Turning vehicle SFX off deliberately also mutes the legacy oscillator bus.
   if(window.r42DrivingAudio?.tick(state,paused,external,at))gains=[0,0,0];
+  const cutoff = external ? ac.sampleRate * .46 : 2400;
+  if (cabinCutoff !== cutoff) {
+    cabinCutoff = cutoff;
+    cabinFilter.frequency.setTargetAtTime(cutoff, now, .18);
+  }
   master.gain.setTargetAtTime(muted || paused || document.hidden ? 0 : external ? 0.92 : 0.84, now, 0.03);
   for (let i = 0; i < voices.length; i++) {
     let o = voices[i];

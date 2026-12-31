@@ -9,9 +9,9 @@
 // remain untouched; only these small streaming batches create fade variants.
 const r79StreamFade=(()=>{
  const stats={variants:0,activeFades:0};
- function prepare(g,alwaysFog=false){
+ function prepare(g,alwaysFog=false,include=()=>true){
   const source=[],interval={lo:{value:0},hi:{value:1}};
-  g.traverse(o=>{if((o.isMesh||o.isSprite)&&o.material&&!Array.isArray(o.material))
+  g.traverse(o=>{if((o.isMesh||o.isSprite)&&o.material&&!Array.isArray(o.material)&&include(o))
    source.push({o,mat:o.material,cast:o.castShadow,variant:null});});
   g.visible=false;
   return {g,source,interval,alwaysFog,lastLo:-1,lastHi:-1};

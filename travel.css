@@ -2582,3 +2582,17 @@ body:has(#journal[open] .r53-verdict) #notice{display:none!important}
 }
 @media(max-width:400px){html:not(.force-landscape) .r74-combined-verdict{grid-template-columns:76px minmax(0,1fr);gap:6px}}
 #impoundGrid>.r74-combined-verdict{grid-column:1/-1}
+
+#r83Surrender {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 58px);
+  right: calc(env(safe-area-inset-right) + 12px);
+  z-index: 15;
+  border: 1px solid #fff6d68a;
+  background: #183b36ec;
+  color: #fff1dc;
+  border-radius: 8px;
+  padding: 9px 12px;
+  touch-action: manipulation;
+}
+#r83Surrender[hidden], body.album-open #r83Surrender, body:has(dialog[open]) #r83Surrender {display:none;}

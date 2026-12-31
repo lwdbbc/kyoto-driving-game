@@ -151,6 +151,7 @@ function keyLabel(k, p) {
   }
 }
 function showGuidance(p, nav) {
+  el('r83Surrender').hidden=paused||showingTour||!r35Enforcement.r83SurrenderUnit(p);
   const { area, head, detail, frame, icon } = nav;
   const spot = nearStop(p),
     ready = trip.mode !== 'demo' && canEnter(p, spot) && !trip.ended;
@@ -662,3 +663,5 @@ if(new URLSearchParams(location.search).get('touchdebug')==='1'){
   }
   requestAnimationFrame(sampleTouch);
 }
+
+el('r83Surrender').onclick=()=>{if(r35Enforcement.r83Surrender())el('r83Surrender').hidden=true;};

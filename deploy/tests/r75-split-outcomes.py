@@ -72,13 +72,47 @@ with sync_playwright() as pw:
  for i in range(160):
   p.evaluate('r52Drive(10,false,0,65)');q=snapshot();trace.append(q)
   if i%5==0:print('separation',q['t'],q['stage'],q['quiet'],q['v'],flush=True)
-  if q['ended']:break
- assert q['outcome']=='escaped' and q['ended'] and not q['impounded'] and not q['police'] and not q['support'] and not q['extra'],q
+  assert not q['ended'],q
+  if q['stage']=='patrol':break
+ assert q['stage']=='patrol' and not q['impounded'] and q['police'],q
  assert any(r['code']=='hitAndRun' and r.get('plotEvidence') for r in q['rows']) and not any(r['code']=='impound' for r in q['rows'])
- p.evaluate("openReport()")
- text=p.locator('#journal').inner_text()
- assert '成功脱离' in text and '本局综合判决' in text and '肇事' in text,text
- shot('escape-success')
+ print('TEMPORARY SEPARATION',q['t'],q['x'],q['s'],flush=True)
+ p.evaluate("render()")
+ shot('patrol-search')
+ patrol=[]
+ end=[]
+ # Keep the same player and patrol poses. Brake on the route and let the
+ # real searching body approach. No test calls into the transition logic.
+ for i in range(700):
+  # After discovery, continue driving into the next straight before
+  # braking again. The capture still requires actual vehicle enclosure.
+  moving=bool(end) and end[-1]['x']<-88 and end[-1]['stage'] not in ('review','detained') and len(end)<165
+  p.evaluate('r52Drive(4,false,0,32)' if moving else 'r52Drive(4,true,0)')
+  q=p.evaluate("""()=>{const c=trip.flags.r35Case,k=trip.flags.r38Pursuit;
+    return {...{t:trip.time,x:state.x,s:state.s,v:state.v},stage:c?.stage,ended:trip.ended,
+      kind:c?.r65ReviewKind,officer:impoundOfficer.root.visible,outside:r62Incident.driverOutside(),
+      arrived:c?.r61ArrivedAt??null,hands:c?.r83HandsSince??null,
+      policeX:impoundScene.x,rediscovered:k?.r83Rediscovered||0,escapes:k?.r83Escapes||0,
+      cops:r74Fleet(state).filter(o=>o.c.isPolice).map(o=>({id:o.key,x:o.c.x,s:o.c.s})),
+      outcome:c?.r65Outcome,stats:k};}""")
+  if i%25==0:print('CHAIN',i,{k:q[k] for k in ('stage','t','v','policeX','arrived','hands','ended','rediscovered')},flush=True)
+  if not q['rediscovered']:
+   assert q['stage']=='patrol' and not q['ended'],q
+   patrol.append(q)
+  else:
+   end.append(q)
+   if q['hands'] is not None and not q['ended'] and not any(r.get('shot') for r in end):
+    q['shot']=True;shot('hands-up')
+  if q['ended']:break
+ assert len(patrol)>3 and len({tuple((o['id'],round(o['x'],1),round(o['s'],1)) for o in r['cops']) for r in patrol})>3,patrol[-2:]
+ assert end and any(r['stage']=='tail' for r in end),end[:3]
+ assert end[-1]['ended'] and end[-1]['outcome']=='pursued' and end[-1]['kind']=='boxed',end[-3:]
+ assert any(r['outside'] and r['officer'] and r['hands'] is not None and not r['ended'] for r in end),end[-3:]
+ assert end[-1]['escapes']==1 and end[-1]['rediscovered']==1 and end[-1]['stats']['r83ChaseSeconds']>0 and end[-1]['stats']['r83CaughtAt'],end[-1]
+ verdict=p.evaluate('r53VerdictPanel(trip)')
+ assert all(t in verdict for t in ('暂时脱离 1 次','重新发现 1 次','总追捕时长','抓获地点','本局综合判决')),verdict[:1000]
+ assert p.evaluate("trip.infractions.filter(r=>r.code==='impound').length") == 1
  assert not errors,errors
- (D/'results.json').write_text(json.dumps({'ordinary':ordinary,'fixture':fixture,'stopped':stopped,'trace':trace,'result':q,'errors':errors},ensure_ascii=False,indent=2))
+ (D/'results.json').write_text(json.dumps({'ordinary':ordinary,'fixture':fixture,'stopped':stopped,'escape':trace,'patrol':patrol,'capture':end,'errors':errors},ensure_ascii=False,indent=2))
+ print('COMPLETE LOOP PASS',end[-1],flush=True)
  b.close()

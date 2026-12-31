@@ -528,7 +528,7 @@ const r40PoliceAudio=(()=>{
     const f=trip?.flags||{},c=f.r35Case,poses=[];
     // A physical review, completed case, or locked player is silent even
     // if a second patrol mesh has not yet been hidden in the same frame.
-    if(f.trapped||f.impounded||c&&!c.done&&['review','intercept','detained'].includes(c.stage))return poses;
+    if(f.trapped||f.impounded||c&&!c.done&&['review','intercept','detained','patrol'].includes(c.stage))return poses;
     const first=primaryPose(c);
     if(first)poses.push(['primary',first]);
     if(c&&!c.done&&typeof window.r40SupportPolicePose==='function'){

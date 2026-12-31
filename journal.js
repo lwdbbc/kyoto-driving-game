@@ -376,6 +376,13 @@ function r53VerdictPanel(t){
  const caught=t?.flags?.r35Case?.stage==='detained'&&!!v.dispositions;
  const decision=t?.flags?.r35Case?.r65Outcome==='escaped'?'成功脱离追踪，本局已发生的违章与费用仍计入成绩；未触发停驶处置。':t?.flags?.r35Case?.r65Outcome==='inspection'?'停车检查完成，本次驾驶挑战结束。':v.free&&!caught?'观光记录，不作扣款':caught?(v.cases.some(g=>g.code==='hitAndRun')?'事故后离开现场，追逃剧情结束；本局驾驶资格终止，车辆停驶。':v.actions?'事故剧情处理完成；本局驾驶资格终止，车辆停驶。':'追逃挑战结束；本局驾驶资格终止，车辆停驶。'):v.dispositions?'本局车辆停驶，行程结束。':'本次旅程结束。';
  const profile=t?.flags?.r35Case?.r66Result;
+ const pursuit=t?.flags?.r38Pursuit;
+ const pursuitRows=pursuit?.r83CaughtAt?[
+  '暂时脱离 '+(pursuit.r83Escapes||0)+' 次',
+  '重新发现 '+(pursuit.r83Rediscovered||0)+' 次',
+  '总追捕时长 '+stampTime(pursuit.r83ChaseSeconds||0),
+  '抓获地点 '+pursuit.r83CaughtAt,
+ ]:[];
  return '<section class="r53-verdict" aria-label="游戏旅程结果">'+
  '<div class="r53-verdict-top"><span class="r53-case-mark">本局</span><div><small>京都兜风 · 游戏情节</small><b>'+htmlText(r58Outcome(t,v))+'</b></div><span class="r53-case-seal">游戏判决</span></div>'+
  r74VerdictCard(t)+
@@ -383,6 +390,7 @@ function r53VerdictPanel(t){
  '<div><small>本局费用（含维修与停驶）</small><strong>'+htmlText(balance)+'</strong><span>游戏币结算，非现实处罚</span></div></div>'+
  '<div class="r59-decision"><b>本局处罚结果'+(profile?' · '+htmlText(profile.tier):'')+'</b><span>'+htmlText(decision)+'</span></div>'+
  '<div class="r53-tier-strip" aria-label="驾驶评分"><span>本局交通事件 '+r.total+' 次 · 重大行人事故 '+(r.counts.pedestrianHit||0)+' 次 · 驾驶扣分 '+r.points+' 分 · 评分 '+r.baseScore+' 分</span></div>'+
+ (pursuitRows.length?'<div class="r53-tier-strip" aria-label="追捕统计">'+pursuitRows.map(row=>'<span>'+htmlText(row)+'</span>').join('')+'</div>':'')+
  r73EventList(t)+
  (terms?'<div class="r53-facts"><b>本局事故剧情</b><ul>'+terms+'</ul></div>':'')+
  '<p class="r53-note">以上为虚构游戏情节和表现评分，不代表玩家在现实中的行为。</p></section>';
@@ -463,9 +471,12 @@ function reportCard() {
   if(trip.ended){
     q.fillStyle=verdict.level>=4?'#f6ded9':'#eaf0e5';q.fillRect(65,tail-29,1310,200);
     print('游戏旅程结果 · '+r58Outcome(trip,verdict),85,tail+12,31,'#35554a');
-    print('收藏照片保留，可重新出发',85,tail+60,30,'#204238');
+    const chase=trip.flags?.r38Pursuit;
+    if(chase?.r83CaughtAt)print('暂时脱离 '+(chase.r83Escapes||0)+' 次 · 重新发现 '+(chase.r83Rediscovered||0)+' 次 · 总追捕时长 '+stampTime(chase.r83ChaseSeconds||0),85,tail+60,26,'#204238');
+    else print('收藏照片保留，可重新出发',85,tail+60,30,'#204238');
     print('本局剧情：'+(verdict.cases.map(g=>r58GameLabel(g.label)+' '+g.count+'次').join(' / ')||'无事故剧情'),85,tail+104,26,'#35554a');
-    print('游戏表现评分，不代表现实行为',85,tail+148,25,'#69513b');
+    if(chase?.r83CaughtAt)print('抓获地点 · '+chase.r83CaughtAt,85,tail+148,25,'#69513b');
+    else print('游戏表现评分，不代表现实行为',85,tail+148,25,'#69513b');
     const v=r74VerdictData(trip),panelY=tail+190;
     q.fillStyle=v.pale;q.fillRect(65,panelY,1310,238);q.strokeStyle=v.rim;q.lineWidth=3;q.strokeRect(65,panelY,1310,238);
     r74BadgeDraw(q,v,92,panelY+21,198);
@@ -619,7 +630,7 @@ function openReport() {
   if(trip.ended&&typeof r53ClearEndingAlerts==='function')r53ClearEndingAlerts();
   el('jName').textContent = '京 都   /   ' + modeNames[trip.mode] + '　' + stampTime(trip.time);
   el('jTitle').textContent = trip.ended || '旅行日志';
-  el('endTrip').hidden = !!trip.ended || !state.go || trip.mode === 'demo';
+  el('endTrip').hidden = !!trip.ended || !state.go || trip.mode === 'demo' || r35Enforcement.activeFlight();
   el('restartTrip').hidden = !trip.ended;
   journalTab();
   subDialog(el('journal'));
@@ -667,6 +678,7 @@ el('journal').onclick = async (e) => {
 el('jClose').onclick = () => el('journal').close();
 el('savePNG').onclick = () => reportCard().toBlob((b) => downloadFile(b, 'Kyoto-' + Date.now() + '.png'));
 el('endTrip').onclick = () => {
+  if(r35Enforcement.activeFlight())return;
   if (confirm('结束当前旅行并生成成绩单？')) {
     el('journal').close();
     result('本次旅行已结束');

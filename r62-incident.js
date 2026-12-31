@@ -162,18 +162,31 @@ const r62Incident=(()=>{
   if(!c?.r65Chasing||!c.severe||!c.r62ArrestGesture||!c.r59Proof||!Number.isFinite(c.r61ArrivedAt)||
      !['review','detained'].includes(c.stage)||Math.abs(p.v)>.15||!impoundOfficer.root.visible||
      Math.hypot(p.x-c.r59Proof.x,p.s-c.r59Proof.s)>.12){hideDriver();return false;}
-  if(driverCase!==c){hideDriver();driverSpot=findSpot(p);driverCase=c;}
+  if(driverCase!==c){hideDriver();driverCase=c;}
+  if(!driverSpot&&trip.time>=(c.r83NextSpot||0)){
+   c.r83NextSpot=trip.time+.35;driverSpot=findSpot(p);
+  }
   if(!driverSpot)return false;
-  const d=makeDriver(),q=driverSpot,t=ease(sat((c.review-2)/.55));
-  d.root.visible=true;d.root.position.set(q.x,q.y+.02,-q.s);
-  d.root.rotation.set(0,Math.atan2(q.x-impoundScene.offX,impoundScene.offS-q.s),0);
-  d.pelvis.position.y=.924-.12*(1-t);d.pelvis.position.x=0;d.pelvis.rotation.set(0,0,0);d.upper.rotation.set(-.045-.16*(1-t),0,0);d.head.rotation.set(.10,0,0);
+  const d=makeDriver(),q=driverSpot;
+  c.r83ExitStart??=c.review;
+  const elapsed=max(0,c.review-c.r83ExitStart);
+  const exit=ease(sat(elapsed/.72)),t=ease(sat((elapsed-.65)/.65));
+  const dx=q.x-p.x,ds=q.s-p.s,side=q.side||1;
+  const fromX=p.x+side*.88*cos(p.a)-.42*sin(p.a);
+  const fromS=p.s+side*.88*sin(p.a)+.42*cos(p.a);
+  const x=mix(fromX,q.x,exit),s=mix(fromS,q.s,exit);
+  d.root.visible=true;
+  d.root.position.set(x,ground(x,s)+.02+.20*(1-exit),-s);
+  const facing=Math.atan2(q.x-impoundScene.offX,impoundScene.offS-q.s);
+  const outward=Math.atan2(-dx,ds);
+  d.root.rotation.set(0,outward+angleDiff(facing,outward)*exit,0);
+  d.pelvis.position.y=.924-.28*(1-exit);d.pelvis.position.x=0;d.pelvis.rotation.set(0,0,0);d.upper.rotation.set(-.045-.16*(1-t),0,0);d.head.rotation.set(.10,0,0);
   for(const l of d.limbs){
-   l.hip.rotation.set(.02+.21*(1-t),0,0);l.knee.rotation.set(-.03-.33*(1-t),0,0);l.foot.rotation.set(0,0,0);
+   l.hip.rotation.set(.02+.34*(1-exit)+l.d*.19*sin(exit*PI),0,0);l.knee.rotation.set(-.03-.5*(1-exit),0,0);l.foot.rotation.set(0,0,0);
    l.shoulder.rotation.set(.10+1.06*t,0,l.d*(.12+.72*t));
    l.elbow.rotation.set(.20+.60*t,0,0);
   }
-  return true;
+  return elapsed>=1.30;
  }
  function driverOutside(){return !!driver?.root.visible;}
  function arrestCamera(p,cam,root){

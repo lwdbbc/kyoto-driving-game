@@ -25,7 +25,7 @@ function stampTime(seconds) {
     .join(':');
 }
 function result(reason) {
-  if (trip.ended) return;
+  if (trip.ended || (typeof r35Enforcement!=='undefined'&&r35Enforcement.activeFlight())) return;
   if(typeof r35Enforcement!=='undefined')r35Enforcement.settleOutstanding();
   trip.ended = reason;
   state.v = state.gas = state.brake = 0;

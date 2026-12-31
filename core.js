@@ -567,7 +567,7 @@ function label(str, bg, fg, w = 384, h = 96, size = 62, font = 'serif', vertical
       else a.fillText(str, w / 2, h * 0.54, w * 0.95);
     }),
   );
-  if(/鸭川|鴨川|祇园|祇園|八幡|清水寺|二年坂|三年坂|东山|東山/.test(str))mat.userData.r28Destination=true;
+  if(/鸭川|鴨川|祇园|祇園|八幡|清水寺|二年坂|三年坂|高台寺|东山|東山/.test(str))mat.userData.r28Destination=true;
   return mat;
 }
 function grain(col, w = 512, h = w, intensity = 16, type = '') {

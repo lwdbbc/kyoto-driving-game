@@ -5,12 +5,20 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import os, json
 D=Path(os.environ['KYOTO_PROOF_DIR']);D.mkdir(parents=True,exist_ok=True)
+OWNER=os.getenv('KYOTO_OWNER_PHOTOS')=='1'
 IDS=os.getenv('KYOTO_PARK_IDS','river,mall,gion,coin,garden,street,hachiman,ninen,sannen,peak').split(',')
 with sync_playwright() as pw:
  browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/tmp/chromium'),headless=True,args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage'])
  q=browser.new_page(viewport={'width':852,'height':393},device_scale_factor=1,is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1')
  cdp=q.context.new_cdp_session(q);errors=[];q.on('pageerror',lambda e:errors.append(str(e)))
+ owner_requests=[];q.on('request',lambda r:owner_requests.append(r.url) if '/photos/' in r.url and 'r85-user-' in r.url else None)
  q.goto(os.environ['KYOTO_TEST_URL'],wait_until='domcontentloaded',timeout=120000);q.wait_for_function('window.kyotoBoot?.ready&&startupR20.allowed',timeout=120000)
+ if OWNER:
+  catalog=q.evaluate("async()=>{await albumsReady;return sights.map(b=>({id:b.id,name:b.name,files:albums[b.id].map(x=>x.file)}))}")
+  assert len(catalog)==10 and sum(len(x['files']) for x in catalog)==72,catalog
+  byid={row['id']:row for row in catalog}
+  assert len(byid['river']['files'])==8 and byid['ninen']['name']=='二年坂·三年坂' and len(byid['ninen']['files'])==5 and byid['ninen']['files'][-1]=='r76-real-01.webp' and byid['sannen']['name']=='高台寺' and len(byid['sannen']['files'])==7,catalog
+  assert not owner_requests,owner_requests
  def shot(id,stage):
   if os.getenv('KYOTO_SKIP_SHOTS')!='1' and id in ('garden','ninen','sannen','peak','river'):
    q.screenshot(path=str(D/(id+'-'+stage+'.png')),timeout=120000)
@@ -63,7 +71,18 @@ with sync_playwright() as pw:
   parked=tick_until("tourR17.legal(spotBy("+json.dumps(id)+"))",150)
   assert parked['ok'] and not parked['contacts'] and not parked['bad'] and not parked['infractions'] and len(parked['ledger'])==1,parked
   q.wait_for_function("!el('getOut').hidden",timeout=15000);parkedUI=stage('Y',True);shot(id,'park')
+  before_req=len(owner_requests)
   q.locator('#getOut').tap();q.wait_for_function("showingTour&&el('goImage').naturalWidth>0&&!el('goCheckin').disabled",timeout=25000)
+  if OWNER:
+   assert not any('/photos/'+other+'/' in u for u in owner_requests[before_req:] for other in IDS if other!=id),owner_requests
+   q.locator('#goPause').click(force=True)
+   for j,file in enumerate(byid[id]['files']):
+    q.wait_for_function("([id,file])=>{const i=el('goImage');return i.complete&&i.naturalWidth>0&&new URL(i.src).pathname.endsWith('/photos/'+id+'/'+file)}",arg=[id,file],timeout=25000)
+    assert '实拍照片' in q.locator('#goCaption').inner_text() and '摄影署名与许可' not in q.locator('#goCaption').inner_text()
+    if j==0:q.screenshot(path=str(D/(id+'-owner-album.png')),timeout=120000)
+    if j+1<len(byid[id]['files']):q.locator('#goNext').click(force=True)
+   print('OWNER ALBUM',id,byid[id]['name'],len(byid[id]['files']),flush=True)
+
   assert not ui()['getOut'];q.locator('#goCheckin').tap()
   q.wait_for_function("id=>tourR17.has(id)&&!el('r17TourPanel').hidden&&!!document.querySelector('.r18-return')",arg=id,timeout=30000)
   cardUI=ui();assert cardUI['returnCard'] and not cardUI['goBack'],cardUI;shot(id,'checked')

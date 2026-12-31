@@ -41,7 +41,7 @@ const r34Facilities=(()=>{
   const key=b.id+'map';if(basicSigns.has(key))return basicSigns.get(key);
   const cv=canvas(768,448,(a,w,h)=>{
    a.fillStyle='#f4e9d1';a.fillRect(0,0,w,h);a.fillStyle=ninen?'#33586c':'#73473b';a.fillRect(0,0,w,76);
-   a.fillStyle='#fff5da';a.textAlign='center';a.font='bold 39px sans-serif';a.fillText((ninen?'二年坂':'三年坂')+'　観光案内',w/2,53);
+   a.fillStyle='#fff5da';a.textAlign='center';a.font='bold 39px sans-serif';a.fillText((ninen?'二年坂·三年坂':'高台寺')+'　観光案内',w/2,53);
    // Actual in-game routing, schematic only; not a claim of real-world
    // tourist routes, opening hours or live availability.
    const route=(pts,col)=>{a.strokeStyle=col;a.lineWidth=14;a.lineCap='round';a.lineJoin='round';a.beginPath();pts.forEach(([x,y],i)=>i?a.lineTo(x,y):a.moveTo(x,y));a.stroke();};
@@ -50,7 +50,7 @@ const r34Facilities=(()=>{
    route([[75,220],[75,145],[555,145],[555,220]],'#cda976');
    route([[75,220],[75,315],[555,315],[555,220]],'#688d81');
    route([[555,220],[692,220]],'#718b91');
-   const points=[[75,220,'A 起点',75,249],[315,145,'八幡神社',315,125],[555,220,'B',555,201],[692,220,'清水寺 C',692,249],[438,315,'二年坂',438,351],[215,315,'三年坂',215,351]];
+   const points=[[75,220,'A 起点',75,249],[315,145,'八幡神社',315,125],[555,220,'B',555,201],[692,220,'清水寺 C',692,249],[438,315,'二年坂·三年坂',438,351],[215,315,'高台寺',215,351]];
    for(const [x,y,t,tx,ty] of points){
     const here=t===b.name;a.fillStyle=here?'#a84438':'#41645b';a.beginPath();a.arc(x,y,here?15:9,0,Math.PI*2);a.fill();a.fillStyle=here?'#a84438':'#2e403a';a.font='bold 25px sans-serif';
     a.fillText(t,tx,ty,140);
@@ -149,7 +149,7 @@ const r34Facilities=(()=>{
   // Kōsatsu-style large placard, approachable from both sides; not a
   // real-world address or claimed live map.
   box(q,inkDark,0,2.76,2.09,6.58,.66,.15);
-  plane(q,plaque(b.id+'info',b.name+'　観光案内',ninen?'#31596b':'#694137','#fff2d5',ninen?'NINENZAKA  ·  TOURIST INFO':'SANNENZAKA  ·  REST & INFO'),0,2.76,2.18,6.46,.58);
+  plane(q,plaque(b.id+'info',b.name+'　観光案内',ninen?'#31596b':'#694137','#fff2d5',ninen?'NINENZAKA · SANNENZAKA':'KODAIJI  ·  REST & INFO'),0,2.76,2.18,6.46,.58);
   box(q,timber,0,1.57,-1.77,3.9,2.10,.10);
   plane(q,mapPanel(b,ninen),0,1.57,-1.70,3.72,1.94);
   bench(q,-2.42,.18,-.65,ninen?0x907754:0x9c5540,true,1.6);

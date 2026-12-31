@@ -6,10 +6,10 @@ const r37BJunction=(()=>{
  const stats={footprints:[],boards:[],heads:[],buildFailures:[],crossings:[],waitAreas:[],pedestrianHeads:[],approachMarks:[],plazas:[],pedestrianAspect:2,fixtureMeshes:0,fixtureTriangles:0,cornerFurniture:[],r52Corners:[]};
  // Ground plane coordinates; outside the commercial plots and bus bay.
  const layouts=[
-  {pole:[-706.0,263.0],arm:4.8,board:[-682.8,266.6],rows:[['up','清水寺','直行'],['right','二年坂・三年坂','右转'],['left','転回所','预留支线']]},
-  {pole:[-687.6,279.0],arm:5.7,board:[-723.2,277.9],rows:[['up','八幡神社・A','直行'],['left','二年坂・三年坂','左转'],['right','転回所','预留支线']]},
+  {pole:[-706.0,263.0],arm:4.8,board:[-682.8,266.6],rows:[['up','清水寺','直行'],['right','二年坂・三年坂／高台寺','右转'],['left','転回所','预留支线']]},
+  {pole:[-687.6,279.0],arm:5.7,board:[-723.2,277.9],rows:[['up','八幡神社・A','直行'],['left','二年坂・三年坂／高台寺','左转'],['right','転回所','预留支线']]},
   {pole:[-691.3,281.1],arm:5.3,board:[-690.2,291.3],rows:[['right','清水寺','右转'],['left','八幡神社・A','左转'],['up','転回所','预留支线']]},
-  {pole:[-706.2,260.7],arm:4.5,board:[-707.4,249.4],rows:[['up','二年坂・三年坂','直行'],['left','清水寺','左转'],['right','八幡神社・A','右转']]}
+  {pole:[-706.2,260.7],arm:4.5,board:[-707.4,249.4],rows:[['up','二年坂・三年坂／高台寺','直行'],['left','清水寺','左转'],['right','八幡神社・A','右转']]}
  ];
  function world(x,s,a,l,z){return {x:x+l*cos(a)-z*sin(a),s:s+l*sin(a)+z*cos(a)};}
  function rectClear(x,s,a,w,d){

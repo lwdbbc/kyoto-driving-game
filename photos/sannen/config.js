@@ -1,20 +1,44 @@
 kyotoPhotos.sannen = [
   {
-    "file": "r76-real-01.webp",
-    "title": "三年坂 · 石阶老街",
-    "info": "实地摄影：Aporon999 · CC BY-SA 3.0；缩放转 WebP，沿用相同许可证。",
+    "file": "r85-user-01.webp",
+    "title": "高台寺 · 01",
+    "info": "实拍照片",
     "seconds": 6
   },
   {
-    "file": "r76-real-02.webp",
-    "title": "三年坂 · 瓦檐商铺",
-    "info": "实地摄影：Andrea Schaffer · CC BY 2.0；缩放转 WebP。",
+    "file": "r85-user-02.webp",
+    "title": "高台寺 · 02",
+    "info": "实拍照片",
     "seconds": 6
   },
   {
-    "file": "r28-preview.webp",
-    "title": "三年坂 · 茶屋塔影",
-    "info": "游戏内三维场景截图，非实地照片。深色木构、茶座、暖帘和塔影。",
+    "file": "r85-user-03.webp",
+    "title": "高台寺 · 03",
+    "info": "实拍照片",
+    "seconds": 6
+  },
+  {
+    "file": "r85-user-04.webp",
+    "title": "高台寺 · 04",
+    "info": "实拍照片",
+    "seconds": 6
+  },
+  {
+    "file": "r85-user-05.webp",
+    "title": "高台寺 · 05",
+    "info": "实拍照片",
+    "seconds": 6
+  },
+  {
+    "file": "r85-user-06.webp",
+    "title": "高台寺 · 06",
+    "info": "实拍照片",
+    "seconds": 6
+  },
+  {
+    "file": "r85-user-07.webp",
+    "title": "高台寺 · 07",
+    "info": "实拍照片",
     "seconds": 6
   }
 ];

@@ -1280,7 +1280,7 @@ function roadsideUTurnSign(x, z, ry) {
 }
 // 1) 东岸街口北向正式开放，旧横栏和断头提示移除。
 // R27C: north is an open, legal second route to Kiyomizu.
-board(-6.25, -247, 0, '↑ 三年坂・清水寺');
+board(-6.25, -247, 0, '↑ 高台寺・清水寺');
 // 2) 东岸街口误右转向东（x=+45 断头）：x=+15 入口预告掉头牌 + x=+49.2 全宽双车道实体路障（避开 x=46 东行车流折返点不穿模）
 roadsideUTurnSign(14.5, -226.4, -PI / 2 + 0.15);
 roadClosedGate(49.2, -232, -PI / 2, 8.6, false);

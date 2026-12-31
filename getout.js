@@ -312,7 +312,7 @@
       htmlText(item.title || spot.name) +
       '</strong>' +
       (item.info ? '<span class="go-info">' + htmlText(item.info) + '</span>' : '') +
-      (!item.blob&&['ninen','sannen'].includes(spot.id)&&/^r76-real-0[12]\.webp$/.test(item.file||'')
+      (!item.blob&&item.info!=='实拍照片'&&['ninen','sannen'].includes(spot.id)&&/^r76-real-0[12]\.webp$/.test(item.file||'')
         ? ' <a class="go-info" style="color:#f4d697" href="./photos/credits-r76.html" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">摄影署名与许可</a>' : '');
     el('goPage').textContent =
       current + 1 + ' / ' + photos.length + (pausedSlide ? ' · 已暂停' : ' · 轻点中央显隐控制栏 · 右上角随时回到车上');

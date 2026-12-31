@@ -1,33 +1,38 @@
-// 按播放顺序填写 file、title、info、seconds，不要填写网址。
 kyotoPhotos.mall = [
   {
-    "file": "01.webp",
-    "title": "四条大桥",
-    "info": "跨河大桥与两岸地标同框，尽显古都繁华",
-    "seconds": 4
+    "file": "r85-user-01.webp",
+    "title": "四条河原町 · 01",
+    "info": "实拍照片",
+    "seconds": 6
   },
   {
-    "file": "02.webp",
-    "title": "桥上望河",
-    "info": "从四条桥头俯瞰鸭川两岸与绵延街景",
-    "seconds": 4
+    "file": "r85-user-02.webp",
+    "title": "四条河原町 · 02",
+    "info": "实拍照片",
+    "seconds": 6
   },
   {
-    "file": "03.webp",
-    "title": "河原町洋馆",
-    "info": "昭和风情的西洋红砖建筑，转角便是风景",
-    "seconds": 4
+    "file": "r85-user-03.webp",
+    "title": "四条河原町 · 03",
+    "info": "实拍照片",
+    "seconds": 6
   },
   {
-    "file": "04.webp",
-    "title": "市集漫步",
-    "info": "热闹的街头手作市集与往来悠闲的游人",
-    "seconds": 4
+    "file": "r85-user-04.webp",
+    "title": "四条河原町 · 04",
+    "info": "实拍照片",
+    "seconds": 6
   },
   {
-    "file": "05.webp",
-    "title": "夜色红砖馆",
-    "info": "暖灯映照下的明治风情红砖建筑夜景",
-    "seconds": 4
+    "file": "r85-user-05.webp",
+    "title": "四条河原町 · 05",
+    "info": "实拍照片",
+    "seconds": 6
+  },
+  {
+    "file": "r85-user-06.webp",
+    "title": "四条河原町 · 06",
+    "info": "实拍照片",
+    "seconds": 6
   }
 ];

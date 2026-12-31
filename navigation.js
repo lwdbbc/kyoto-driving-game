@@ -304,7 +304,7 @@ function navigate(p) {
   const pedestrianB=loopR26.bApproach(p);
   if(pedestrianB&&!local&&!loopR26.green(p,pedestrianB.dir)&&loopR26.pedestrianAspect?.(p)===0)return make('stop','B 路口 · 行人通行',loopR26.signalStatusB(p,pedestrianB.dir),'S','B · 十字路口');
   if(p.r26Complete&&abs(p.x)<6&&p.s>207&&p.s<240&&!local)return make('done','✓ 已返回起点十字路口','可继续到鸭川或查看行程','J','A · 环线终点');
-  const bc=loopR26.bApproach(p);if(bc&&!local){if(!loopR26.canEnterB(p,bc.dir))return make('stop',loopR26.green(p,bc.dir)?'B 十字路口 · 绿灯让行':loopR26.aspect(p,bc.dir)===1?'B 十字路口 · 黄灯减速':'B 十字路口 · 红灯停车',loopR26.green(p,bc.dir)?'前车尚未驶离，请在停止线前等待':loopR26.signalStatusB(p,bc.dir)+' · 等候不计违停','S');return make(bc.dir===1&&p.home&&r29Tour.chosen(p)!=='old'?'bendL':'straight',bc.dir===2?'B 十字路口 · 右转清水寺':bc.dir===3?'B 十字路口 · 返回主路':bc.dir===1?(p.home?(r29Tour.chosen(p)==='old'?'B 十字路口 · 直行八幡返回 A':'B 十字路口 · 左转进入新回程'):'B 十字路口 · 直行八幡 / 左转二年坂'):'B 十字路口 · 直行清水寺',bc.dir===1&&p.home?'按住 W · 注意转弯':'双向道 · 绿灯通行 · 可手动选路','W');}
+  const bc=loopR26.bApproach(p);if(bc&&!local){if(!loopR26.canEnterB(p,bc.dir))return make('stop',loopR26.green(p,bc.dir)?'B 十字路口 · 绿灯让行':loopR26.aspect(p,bc.dir)===1?'B 十字路口 · 黄灯减速':'B 十字路口 · 红灯停车',loopR26.green(p,bc.dir)?'前车尚未驶离，请在停止线前等待':loopR26.signalStatusB(p,bc.dir)+' · 等候不计违停','S');return make(bc.dir===1&&p.home&&r29Tour.chosen(p)!=='old'?'bendL':'straight',bc.dir===2?'B 十字路口 · 右转清水寺':bc.dir===3?'B 十字路口 · 返回主路':bc.dir===1?(p.home?(r29Tour.chosen(p)==='old'?'B 十字路口 · 直行八幡返回 A':'B 十字路口 · 左转进入新回程'):'B 十字路口 · 直行八幡 / 左转二年坂·三年坂'):'B 十字路口 · 直行清水寺',bc.dir===1&&p.home?'按住 W · 注意转弯':'双向道 · 绿灯通行 · 可手动选路','W');}
   if(loopR26.branch(p))return loopR26.nav(p,make);
   if(loopR26.southArm(p.x,p.s))return make('straight',cos(p.a)<0?'新线路预留 · 前方掉头区':'预留路段 · 返回 B 十字路口','暂不计入主线景点 · 靠左低速驾驶','W');
   const y=r29Tour.yieldGap(p);if(y&&y.gap<12)return make('stop',y.kind==='bike'?'礼让自行车':'停车礼让行人','返程辅助正在减速 · 保持距离','S');
@@ -445,14 +445,14 @@ function navigate(p) {
         p.guided ? '按住 W · D 接管转向' : '松开转向键 · 沿左侧车道前进',
         'W',
       );
-    if (assisted && turnWindow(p)) return make('straight', '绿灯 · 左转或直行均可到清水寺', '按 A 左转经祇园，或按 W 直行经三年坂', 'W');
+    if (assisted && turnWindow(p)) return make('straight', '绿灯 · 左转或直行均可到清水寺', '按 A 左转经祇园，或按 W 直行经高台寺', 'W');
     if (stopped && p.s < 217.5 && p.s > 160)
       return make('straight', '直行至路口', '按 W 前进 · ' + metres(f.turn) + ' 后路口可左转或直行', 'W');
     if (p.s > 217.5 && p.s < 235)
       return make(
         'straight',
         '左转或直行 · 两条路线到清水寺',
-        'A 左转经祇园 · W 直行经三年坂',
+        'A 左转经祇园 · W 直行经高台寺',
         'W',
       );
     if (p.s < 22)

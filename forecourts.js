@@ -6,7 +6,7 @@ const pBlue = 0x184b60,
   signalWhite = unlit(0xfffdf0);
 function siteBoard(g, x, y, z, a, text, w, bg = '#17483f', color = '#fff8dc', backText=null) {
   let pole = group(g, x, y, z, a);
-  if(/鸭川|鴨川|祇园|祇園|八幡|清水寺|二年坂|三年坂|东山|東山/.test(text))pole.userData.r28Destination=true;
+  if(/鸭川|鴨川|祇园|祇園|八幡|清水寺|二年坂|三年坂|高台寺|东山|東山/.test(text))pole.userData.r28Destination=true;
   r45SolidPost(pole,0,0,0,.052,"sign");
   rod(pole, 0x777672, [0,-.48,0], [0, 2.82, 0], 0.052);
   box(pole, 0x343831, 0, 2.44, 0, w + 0.09, 0.86, 0.09);

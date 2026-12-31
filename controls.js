@@ -400,7 +400,7 @@ function openRoadBook() {
     nav = navigate(p),
     f = nav.frame,
     back = f.back;
-  el('roadHelp').textContent = f.loop?(f.direct?'经三年坂、二年坂直行至 B，右转去清水寺。停车口双向可进出，转弯前先让行。':'返程新路：二年坂 → 三年坂 → 起点 A。按 T 切换辅助；到站按 G 停车。'):back
+  el('roadHelp').textContent = f.loop?(f.direct?'经高台寺、二年坂·三年坂直行至 B，右转去清水寺。停车口双向可进出，转弯前先让行。':'返程新路：二年坂·三年坂 → 高台寺 → 起点 A。按 T 切换辅助；到站按 G 停车。'):back
     ? (r29Tour.chosen(p)==='old'?'沿双向短段下山，B 十字路口直行八幡返回 A。':'沿双向短段下山，B 十字路口左转沿新回程返回 A。')
     : '距离沿主路计算，按 G 选择沿途停车点，按住 W 驶入。山顶需倒车入位。';
   el('roadTitle').textContent = f.oldDown?'原路返程 · 返回起点 A':f.loop?(f.direct?'反向兜风 · 前往清水寺':'新回程 · 返回起点'):back ? '清水寺 至 起点十字路口' : '鸭川 至 清水寺';

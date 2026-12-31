@@ -601,11 +601,11 @@ const r35Enforcement=(()=>{
   const contacts=bodies.filter(z=>{const d=carContactDepth(p,z.q);return d>=-.22&&d<=1e-5&&(abs(z.q.v||0)<=.22||d>=-.012);});
   if(!contacts.length){if(r78ClosureCache?.case===c)r78ClosureCache=null;return null;}
   const posKey=q=>[q.x.toFixed(3),q.s.toFixed(3),q.a.toFixed(4)];
-  const traffic=r80StationaryTraffic(p,c);
-  const key=[...posKey(p),...contacts.map(z=>z.id),...bodies.flatMap(z=>[z.id,...posKey(z.q)]),...traffic.flatMap(q=>[...posKey(q),q.mesh?.halfL??2.45,q.mesh?.halfW??.96])].join('|');
+  const traffic=r80StationaryTraffic(p,c),casualties=r62Incident.bodies(p).filter(q=>Math.hypot(q.x-p.x,q.s-p.s)<8);
+  const key=[...posKey(p),...contacts.map(z=>z.id),...bodies.flatMap(z=>[z.id,...posKey(z.q)]),...traffic.flatMap(q=>[...posKey(q),q.mesh?.halfL??2.45,q.mesh?.halfW??.96]),...casualties.flatMap(q=>[q.x.toFixed(3),q.s.toFixed(3),q.r])].join('|');
   if(r78ClosureCache?.case===c&&r78ClosureCache.key===key)return r78ClosureCache.run?r78ClosureCache.run():r78ClosureCache.value;
   const finish=value=>{r78ClosureCache={case:c,key,value};return value;};
-  const fixed=[...r45Solid.near(p.x,p.s,gradeY(-p.x)+garageDepth(-p.x,p.s),9),...traffic];
+  const fixed=[...r45Solid.near(p.x,p.s,gradeY(-p.x)+garageDepth(-p.x,p.s),9),...traffic,...casualties];
   // Not a congestion timer: a responding police body must close an
   // otherwise reachable path, even when a stopped vehicle bounds another.
   const near=[...bodies.map(z=>z.q),...fixed];
@@ -1560,6 +1560,7 @@ const r35Enforcement=(()=>{
   if(c.r65Chasing&&c.r65ReviewKind==='surrender')return abs(p.v)<.15&&!playerIntent(p);
   if(c.r65Chasing)return c.r65ReviewKind==='boxed'&&!!proof.contacts?.length&&captureCandidate(p,c);
   if(c.r65ReviewKind==='cooperate')return abs(p.v)<.20&&!playerIntent(p);
+  if(c.r65ReviewKind==='incident-clear')return r67LowSpeed(p.v)&&!!localPatrol(p,18);
   if(c.r65ReviewKind==='immobile')return r67LowSpeed(p.v)&&r65Mobility(p).blocked;
   return r67LowSpeed(p.v)&&physicalClosure(p,c,true);
  }
@@ -1869,6 +1870,14 @@ const r35Enforcement=(()=>{
    if(c.stage==='review'||c.stage==='front-lock'||c.stage==='terminal-close'||c.stage==='terminal-wait')resumeChase(c);
   }
  }
+ // R85: real accident wedge recovery. A local, visible officer must
+ // respond after a stationary accident even when the driver holds a
+ // pedal against the fallen actor. No manufactured flight or punishment.
+ function r85IncidentUnit(p,c){
+  if(!c.r62Pedestrian||!r67LowSpeed(p.v)||(c.r80Still||0)<5)return null;
+  if(!r62Incident.bodies(p).some(q=>Math.hypot(q.x-p.x,q.s-p.s)<5))return null;
+  return localPatrol(p,13);
+ }
  function r65TryStop(p,c,g,dt){
   if(c.stage==='review'||c.r65Stopped<(c.r67Blocked?r67BlockedHold:.65))return false;
   const boxed=c.r65Chasing&&captureCandidate(p,c),blocked=!!c.r67Blocked;
@@ -1913,6 +1922,8 @@ const r35Enforcement=(()=>{
    const stats=pursuitStats();stats.r83ChaseSeconds=(stats.r83ChaseSeconds||0)+dt;
   }
   r65Progress(p,c,dt);
+  if(c.r65Chasing&&c.stage!=='review'&&r85IncidentUnit(p,c)&&
+     !captureCandidate(p,c)&&!r80ProofPending(c))r62Incident.recover(p);
   if(r75EscapeProgress(p,c,dt))return true;
   r80LocalThird(p,c,frame(p));
   if(c.stage==='search'){if(r65TryStop(p,c,frame(p),dt))return true;if(r67LowSpeed(p.v)&&r80ProofPending(c)){impoundScene.v=0;if(support)support.v=0;if(r62Extra)r62Extra.v=0;return true;}return tryRecontact(p,c,frame(p),dt);}
@@ -1926,6 +1937,13 @@ const r35Enforcement=(()=>{
   if(!c.spawned||!impoundScene.active){
    spawnPatrol(p,g,c);
    if(!c.spawned||!impoundScene.active){show('🚨 请安全停车','请在安全路段停稳');return true;}
+  }
+  const incidentUnit=r85IncidentUnit(p,c);
+  if(incidentUnit&&c.stage!=='review'){
+   // Ordinary incident review is allowed after a five-second actual
+   // standstill with a real responder. If the car moves, reviewContained
+   // cancels immediately. An active flight still needs physical proof.
+   if(!c.r65Chasing){beginReview(p,c,'incident-clear',incidentUnit.id);r62Incident.recover(p);return true;}
   }
   if(r65TryStop(p,c,g,dt))return true;
   // Recognize real containment regardless of which chase presentation
@@ -1959,6 +1977,12 @@ const r35Enforcement=(()=>{
   }
   if(c.stage==='intercept'){resumeChase(c);return true;}
   if(c.stage==='review'){
+   if(c.r62Pedestrian&&(c.r80Still||0)>=5){
+    // An ordinary immobile review may continue once the casualty is
+    // cleared, but real vehicle displacement always cancels it.
+    if(!c.r65Chasing&&c.r65ReviewKind==='immobile')c.r65ReviewKind='incident-clear';
+    r62Incident.recover(p);
+   }
    // If either driving space opens or the player actually moves, stop
    // the officer animation and resume the pursuit. No forced parking.
    if(!reviewContained(p,c)){

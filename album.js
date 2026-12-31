@@ -88,6 +88,23 @@ const albumsReady = Promise.all(
   albumSights.map(async (b) => {
     const saved=await storage('photos/' + b.id).catch(() => null);
     let list=Array.isArray(saved)?saved.map(item=>currentPhotoEntry(item,b.id)):localSet(b.id);
+    const defaults=localSet(b.id),photoKey='r85-owner-albums-v1/'+b.id;
+    if(sights.some(x=>x.id===b.id)&&defaults.some(x=>x.file.startsWith('r85-user-'))&&!(await storage(photoKey).catch(()=>null))){
+      // Replace active albums with the owner's supplied catalog once.
+      // Keep any pre-existing local uploads as a private rollback copy,
+      // not additional default photos; never touch archived sites.
+      list=defaults;
+      try{
+        if(Array.isArray(saved)&&saved.some(x=>x.blob)){
+          const backup='r85-prior-album/'+b.id;
+          if(!(await storage(backup)))await storage(backup,saved);
+        }
+        await storage('photos/'+b.id,list);
+        await storage(photoKey,true);
+      }catch{}
+      albums[b.id]=list;
+      return;
+    }
     if(!(await r28AlbumMigrated)&&Array.isArray(saved)){
       let changed=false;
       if(['hachiman','ninen','sannen'].includes(b.id)&&!list.length){list=localSet(b.id);changed=true;}
@@ -526,7 +543,7 @@ async function slide(i, session = slideSession) {
     htmlText(entry.title || session.b.desc) +
     '　' +
     htmlText(entry.info) +
-    (!entry.blob&&['ninen','sannen'].includes(session.b.id)&&/^r76-real-0[12]\.webp$/.test(entry.file||'')
+    (!entry.blob&&entry.info!=='实拍照片'&&['ninen','sannen'].includes(session.b.id)&&/^r76-real-0[12]\.webp$/.test(entry.file||'')
       ? '　<a href="./photos/credits-r76.html" target="_blank" rel="noopener noreferrer" style="color:#f4d697;pointer-events:auto">摄影署名与许可</a>' : '');
   if (session.unlock) {
     let id = session.b.id;

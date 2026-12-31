@@ -58,7 +58,7 @@ function activateHome(p) {
   p.home = true;
   p.entry = '';
   p.guided = false;
-  flash('返程引导 · 按住 W，经'+(p.r29HomeRoute==='old'?'八幡与原路':'二年坂、三年坂')+'返回起点');
+  flash('返程引导 · 按住 W，经'+(p.r29HomeRoute==='old'?'八幡与原路':'二年坂·三年坂、高台寺')+'返回起点');
 }
 // R45 return speed profile: static curvature and braking envelope.
 const r45ReturnPaces=new WeakMap();

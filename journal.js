@@ -62,6 +62,16 @@ function loadTrip(data) {
   ai = item.ai;
   trip = item.trip;
   r36LegacyJournal(trip);
+  // R85: same physical parking IDs with new display labels only.
+  if(!trip.r85SiteNames){
+    const label=v=>typeof v==='string'?v.replace(/^二年坂(?=\s|$)/,'二年坂·三年坂').replace(/^三年坂(?=\s|$)/,'高台寺'):v;
+    for(const key of ['ledger','infractions','log'])for(const e of trip[key]||[]){
+      if(e.where)e.where=label(e.where);
+      if(typeof e.what==='string')e.what=e.what.replace(/^观光 · 二年坂$/,'观光 · 二年坂·三年坂').replace(/^观光 · 三年坂$/,'观光 · 高台寺');
+    }
+    if(trip.flags?.r38Pursuit?.r83CaughtAt)trip.flags.r38Pursuit.r83CaughtAt=label(trip.flags.r38Pursuit.r83CaughtAt);
+    trip.r85SiteNames=true;
+  }
   // R22 checkpoints moved, but all existing IDs, album/check-in and costs
   // survive. Only a legacy save physically inside a retired pad is moved
   // onto the contiguous old road; no migration of normal road positions.
@@ -191,7 +201,7 @@ function routeSketch(c) {
     ctx.arc(x, y, 6, 0, 7);
     ctx.fill();
     ctx.fillText(
-      ({river:'鸭川',mall:'四条',gion:'祇园',coin:'花见小路',gas:'给油所',garden:'庭院',street:'竹径',hachiman:'八幡',ninen:'二年坂',sannen:'三年坂',peak:'清水寺'})[b.id],
+      ({river:'鸭川',mall:'四条',gion:'祇园',coin:'花见小路',gas:'给油所',garden:'庭院',street:'竹径',hachiman:'八幡',ninen:'二年坂·三年坂',sannen:'高台寺',peak:'清水寺'})[b.id],
       x,
       y + (i % 2 ? 27 : -16),
     );

@@ -132,7 +132,7 @@ const loopR26=(()=>{
  function laneGoal(q,dir,look){const z=point(q.m+dir*look);if(dir>0)return z;return {x:z.x+laneSeparation*cos(z.a),s:z.s+laneSeparation*sin(z.a),a:z.a+PI};}
  function junction(){return false;} // no selectable Gion fork
  function toggle(){return false;} // existing T button enables homeDrive
- function stage(p){if(p.s<270&&abs(p.x)<10)return 'A · 东岸十字路口';if(-p.x>B-35&&p.s<305)return 'B · 十字路口返程';let q=project(p.x,p.s,true),r=q&&commerceAt(q.m);if(r)return r.id==='ninen'?'二年坂 · 陶艺坡道':'三年坂 · 茶屋塔影';if(p.x<-48)return '田园连络道 · 双向';return '返回起点十字路口';}
+ function stage(p){if(p.s<270&&abs(p.x)<10)return 'A · 东岸十字路口';if(-p.x>B-35&&p.s<305)return 'B · 十字路口返程';let q=project(p.x,p.s,true),r=q&&commerceAt(q.m);if(r)return r.id==='ninen'?'二年坂·三年坂 · 陶艺坡道':'高台寺 · 茶屋塔影';if(p.x<-48)return '田园连络道 · 双向';return '返回起点十字路口';}
  // The HUD, minimap, safe-road recovery and station ordering must follow
  // the driver's direction, not always B→A.
  const reversePoints=points.slice().reverse().map(z=>{const q=point(z.m);return {x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),m:length-z.m};});
@@ -155,7 +155,7 @@ const loopR26=(()=>{
   if(p.r26Active&&p.s<231&&abs(p.x)<8&&!p.r27Return)p.r26Active=false;
   if(p.r26Active&&q&&inLane(q,p.x,p.s)&&p.s<232.5&&abs(p.x)<5&&p.r27Return&&!p.r26Complete&&cos(p.a)<-.5){
    p.r26Active=false;p.r26Complete=true;
-   if(typeof r29Tour==='undefined'){trip.r27Laps=(trip.r27Laps||0)+1;trip.log.push({what:'完成环线 · 清水寺经二年坂、三年坂回到开头十字路口',t:trip.time});}
+   if(typeof r29Tour==='undefined'){trip.r27Laps=(trip.r27Laps||0)+1;trip.log.push({what:'完成环线 · 清水寺经二年坂·三年坂、高台寺回到开头十字路口',t:trip.time});}
    else r29Tour.complete(p,trip);
   }
  }
@@ -527,7 +527,7 @@ const loopR26=(()=>{
   const yellow=unlit(0xffe0a1);
   const approaches=[
    {dir:0,stopX:-689,stopS:centerS(689),a:bearing(689),headX:-706,headS:265.8,txt:'清水寺　直進'},
-   {dir:1,stopX:-713,stopS:centerS(713),a:bearing(713)+PI,headX:-694,headS:274.9,txt:'二年坂　三年坂　左折'},
+   {dir:1,stopX:-713,stopS:centerS(713),a:bearing(713)+PI,headX:-694,headS:274.9,txt:'二年坂・三年坂　高台寺　左折'},
    {dir:2,stopX:-700,stopS:northLine,a:PI,headX:-694.5,headS:273.8,txt:'清水寺　右折'},
    {dir:3,stopX:-700,stopS:254,a:0,headX:-705.2,headS:263.8,txt:'清水寺　左折　八幡　右折'}
   ];
@@ -577,7 +577,7 @@ const loopR26=(()=>{
   sign(hardware,{x:-670,s:lineS(670),a:bearing(670)},'八幡神社先　対面通行',-1);
   if(typeof r37BJunction==='undefined'||!r37BJunction.reserveBoard(hardware))siteBoard(hardware,-714.4,gradeY(714.4)+.05,-222.4,PI,'新路線予定　転回所',4.5,'#176579','#fff8d8');
   sign(hardware,{x:-875,s:lineS(875),a:bearing(875)},'清水寺　P　直進',-1);
-  sign(hardware,{x:-915,s:hillS(915),a:bearing(915)+PI},'帰路　二年坂　三年坂',1);
+  sign(hardware,{x:-915,s:hillS(915),a:bearing(915)+PI},'帰路　二年坂・三年坂　高台寺',1);
   hardwareReady=true;
  }
  function createZone(z){let g=group(),{lo,hi}=z;g.name='r79-loop-zone-'+lo;g.userData.r79StaticShadow=true;
@@ -606,7 +606,7 @@ const loopR26=(()=>{
   // R38: remove the redundant old 5.2 m return sign at x=-693.4,s=288.89.
   // Its dark reverse face obscured the north crossing from normal view;
   // the four B-specific directional boards already provide the guidance.
-  if(lo>length-120&&lo<length-75)sign(g,point(lo+12),'起点交差点　直進',1,'三年坂　二年坂　清水寺');
+  if(lo>length-120&&lo<length-75)sign(g,point(lo+12),'起点交差点　直進',1,'高台寺　二年坂・三年坂　清水寺');
   if(lo<length-45&&lo>40&&abs(angleDiff(point(lo+30).a,point(lo).a))>.10){sign(g,point(lo+2),'徐行　カーブ');const q=point(lo+30);sign(g,{...q,x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),a:q.a+PI},'徐行　カーブ',-1);}
   if(Math.floor(lo/36)%4===2&&lo>70&&lo<length-120)sign(g,point(lo+12),stage({x:point(lo+12).x,s:point(lo+12).s}));
   for(const r of commercialRanges)for(const [m,k,dir] of [[r.lo,20,1],[r.hi,40,1],[r.hi,20,-1],[r.lo,40,-1]])if(m>=lo&&m<hi){
@@ -881,7 +881,7 @@ const loopR26=(()=>{
   if(typeof r34Facilities!=='undefined')r34Facilities.update(p);
  }
  function overview(){
-  return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂</text><text x="104" y="31">三年坂</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
+  return '<svg viewBox="0 0 600 225" width="100%" role="img" aria-label="原去程橙色、新回程蓝色，B 十字路口至清水寺短段双向" style="background:#f1f5ec;border-radius:10px;display:block"><path d="M35 180V151H440H566" stroke="#cd8439" stroke-width="6" fill="none"/><path d="M566 161H440V42H35V151" stroke="#3988a7" stroke-width="6" fill="none"/><g font-size="12" fill="#254748"><text x="20" y="143">A 起点</text><text x="90" y="143">四条</text><text x="158" y="143">祇园</text><text x="335" y="143">八幡</text><text x="415" y="137">B 十字灯</text><text x="512" y="143">C 清水寺</text><text x="468" y="184">短段双向</text><text x="310" y="31">二年坂·三年坂</text><text x="104" y="31">高台寺</text><text x="110" y="67" fill="#347aa3">↔ 双向支线，直行也可去清水寺</text><text x="255" y="180">八幡↔B 双向</text><path d="M440 151V209" stroke="#728b84" stroke-width="6" stroke-dasharray="6 4"/><text x="450" y="209">预留新支线</text></g><circle cx="35" cy="151" r="6" fill="#244e56"/><circle cx="440" cy="151" r="6" fill="#244e56"/><circle cx="566" cy="151" r="6" fill="#cd8439"/></svg><small>橙原去程 · 蓝双向支线 · A 左转或直行均可去清水寺。非比例示意。</small>';
  }
  return {deckOffset,signAudit,commercialRanges,commerceAt,approachLimit,southArm,southEnd,nearby,B,roadS,returnS,siteS,ids,sites,routeSpeed,limit,trafficCars,updateTraffic,trafficStats,road,lotContains,lotAt,project,point,points,length,returnM,trafficLane,branch,junction,toggle,frame,stage,tick,control,fullTargetR31,nav,update,overview,green,aspect,pedestrianAspect,signalPeriod,greenInB,signalRemainingB,signalStatusB,signalAuditB,bApproach,protectedBWait,canEnterB,inConflictB,waitB,waitA,waitQueue,waitTraffic,capFor,violation,sampleEntrySignals,streamSnapshot,streamStats};
 })();

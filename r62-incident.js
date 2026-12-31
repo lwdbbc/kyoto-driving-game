@@ -4,7 +4,7 @@
 const r62Incident=(()=>{
  let shot=null,older=[],owner=null,driver=null,driverCase=null,driverSpot=null;
  const aim=new T.Quaternion(),beforeAim=new T.Quaternion(),camLook=new T.Vector3();
- const stats={independentSkins:0,blockedFall:0,blockedCamera:0};
+ const stats={independentSkins:0,blockedFall:0,blockedCamera:0,clearedAccidents:0};
  function releaseShot(q=shot){
   if(!q)return;const old=shot;shot=q;
   scene.remove(shot.root);if(shot.accessory)scene.remove(shot.accessory);
@@ -83,12 +83,42 @@ const r62Incident=(()=>{
  }
  function activeSource(root){return owner===state&&[...older,shot].some(q=>q?.source===root);}
  function bodyOne(p,shot){
-  if(!shot||owner!==p||trip.flags.r52Crash?.phase==='resolved'||Math.hypot(p.x-shot.x,p.s-shot.s)>100||trip.time-shot.at>70)return null;
+  if(!shot||owner!==p||shot.recovery&&trip.time>=shot.recovery.at+shot.recovery.duration||trip.flags.r52Crash?.phase==='resolved'||Math.hypot(p.x-shot.x,p.s-shot.s)>100||trip.time-shot.at>70)return null;
   const t=sat(Math.max(0,trip.time-shot.at)/.82),k=t*t*(3-2*t);
   return {x:shot.x+shot.dx*shot.travel*k,s:shot.s+shot.ds*shot.travel*k,r:.45,kind:'r62-casualty',a:shot.a};
  }
  function bodies(p){return [...older,shot].map(q=>bodyOne(p,q)).filter(Boolean);}
  function body(p){return bodyOne(p,shot);}
+ // R85: casualty scene cleanup belongs to the game incident lifecycle.
+ // Preserve the impact and fall first. Once a responder is handling a
+ // stationary incident, clear the temporary obstacle, never a car/wall.
+ function recover(p){
+  if(owner!==p)return false;
+  let started=false;
+  for(const q of [...older,shot]){
+   if(!q||q.recovery||trip.time-q.at<1.1||Math.hypot(q.x-p.x,q.s-p.s)>9)continue;
+   const b=bodyOne(p,q);if(!b)continue;
+   const cars=[p,...r54CollisionCars(p)].filter(o=>Math.hypot(o.x-b.x,o.s-b.s)<14);
+   const clear=(x,s)=>r45Solid.walkerClear(x,ground(x,s),-s,.34)&&cars.every(o=>{
+    const dx=x-o.x,ds=s-o.s,a=o.a??0;
+    return abs(ds*cos(a)-dx*sin(a))>(o.mesh?.halfL??2.45)+.38||
+           abs(dx*cos(a)+ds*sin(a))>(o.mesh?.halfW??.96)+.38;
+   });
+   let best=null;
+   for(const r of [3,4.5,6,8])for(let i=0;i<16;i++){
+    const a=i*PI/8,x=b.x+r*cos(a),s=b.s+r*sin(a);
+    if(!clear(x,s)||roadPointClear(x,s))continue;
+    // Only use a genuinely clear pedestrian repositioning path.
+    if(![.25,.5,.75,1].every(t=>clear(mix(b.x,x,t),mix(b.s,s,t))))continue;
+    best={x,s};break;
+   }
+   // No safe sidewalk visible: retire the temporary incident actor
+   // during the response, without restoring the moving source in traffic.
+   q.recovery={at:trip.time,duration:1.25,from:{x:b.x,s:b.s},to:best};
+   stats.clearedAccidents++;started=true;
+  }
+  return started;
+ }
  function render(p){
   if(owner!==p){clear();owner=p;return;}
   for(const q of [...older,shot])if(q)renderOne(p,q);
@@ -96,6 +126,20 @@ const r62Incident=(()=>{
  function renderOne(p,shot){
   const age=Math.max(0,trip.time-shot.at);
   if(Math.hypot(p.x-shot.x,p.s-shot.s)>100||age>70||trip.flags.r52Crash?.phase==='resolved'&&trip.time-(trip.flags.r35ReleasedAt??trip.time)>1.5){releaseShot(shot);return;}
+  if(shot.recovery){
+   const r=shot.recovery,t=ease(sat((trip.time-r.at)/r.duration));
+   if(!r.to){
+    // Remove staged casualty only as the game response clears the scene.
+    if(t>=1){shot.root.visible=false;shot.contactShadow.visible=false;if(shot.accessory)shot.accessory.visible=false;shot.source.visible=false;return;}
+   }else{
+    const x=mix(r.from.x,r.to.x,t),s=mix(r.from.s,r.to.s,t);
+    shot.root.position.set(x,ground(x,s)+.06+.14*sin(PI*t),-s);
+    shot.root.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),Math.atan2(r.from.x-r.to.x,r.to.s-r.from.s));
+    const sh=shot.contactShadow;sh.position.set(x,ground(x,s)+.012,-s);sh.scale.set(1,.9,.55);
+    if(shot.accessory)shot.accessory.visible=false;
+    shot.root.visible=true;shot.source.visible=false;return;
+   }
+  }
   const k=sat(age/.82),smooth=k*k*(3-2*k);
   const x=shot.x+shot.dx*shot.travel*smooth,s=shot.s+shot.ds*shot.travel*smooth;
   shot.root.position.set(x,ground(x,s)+.04+.10*smooth+.16*sin(PI*smooth),-s);
@@ -208,5 +252,5 @@ const r62Incident=(()=>{
    blendCamera(cam,V(x,y+k.h,-s),V((p.x+q.x+impoundScene.offX)/3,root.y+.85,-(p.s+q.s+impoundScene.offS)/3),w);return;
   }
  }
- return {impact,activeSource,body,bodies,render,camera,clear,updateArrest,driverOutside,arrestCamera,stats};
+ return {impact,activeSource,body,bodies,recover,render,camera,clear,updateArrest,driverOutside,arrestCamera,stats};
 })();

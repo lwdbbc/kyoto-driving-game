@@ -15,15 +15,15 @@ const tourR17=(()=>{
     arashiyama:{tag:'游戏3D地标复刻 · 岚山竹林',intro:'京都嵯峨岚山的竹林小径以高耸竹林、清幽光影著称，现实小径供行人散步。',look:'观察竹节、倾斜竹梢、竹篱与石径的纵深。',tip:'机动车仅在游戏外围车位停车，竹林参道不开放驾驶。',source:'https://ja.kyoto.travel/tourism/single01.php?category_id=0&tourism_id=2683'},
     peak:{tag:'游戏地标复刻 · 清水寺观景台',intro:'以京都清水寺依山而建的木构舞台和远眺东山为灵感的游戏终点，并非真实导航坐标。',look:'观察悬造柱梁、木舞台、山脊与城市天际线。',tip:'必须按现有规则倒车入黄色车位，停稳拉手刹 3 秒才能取得打卡。清水寺停车后按 T 走 B 十字路口新回程。'},
     hachiman:{tag:'游戏原创组合景点 · 八幡神社',intro:'白垩灰泥墙、青灰石垣与朱红鸟居组成安静的神社庭院；游戏尺度原创组合。',look:'观察瓦顶、石灯、鸟居注连绳与四季树木。',tip:'在神社外围原车位停车打卡；双向道靠左通行。'},
-    ninen:{tag:'游戏复刻街区 · 二年坂',intro:'京都传统陶艺坡道意象：浅木格窗、土墙、暖灰石板和陶器陈列。',look:'寻找陶器、花瓶、手工器皿以及驻足观赏的游客。',tip:'商业街限速20公里；停入专用口袋车位后打卡。'},
-    sannen:{tag:'游戏复刻街区 · 三年坂',intro:'京都传统茶屋与和果子老街意象：深红木构、障子窗、红伞与远处塔影。',look:'留意灯笼、暖帘、茶座、茶客与层叠屋檐。',tip:'商业街限速20公里；停车打卡后可沿新道路返回 A。'},
+    ninen:{tag:'游戏复刻街区 · 二年坂·三年坂',intro:'京都传统陶艺坡道意象：浅木格窗、土墙、暖灰石板和陶器陈列。',look:'寻找陶器、花瓶、手工器皿以及驻足观赏的游客。',tip:'商业街限速20公里；停入专用口袋车位后打卡。'},
+    sannen:{tag:'游戏复刻街区 · 高台寺',intro:'京都传统茶屋与和果子老街意象：深红木构、障子窗、红伞与远处塔影。',look:'留意灯笼、暖帘、茶座、茶客与层叠屋檐。',tip:'商业街限速20公里；停车打卡后可沿新道路返回 A。'},
     gas:{tag:'游戏服务设施 · 东山给油所',intro:'驾驶途中补充燃油的服务点，不计入观光景点。',look:'可以查看加油站相册作为行车途中休息。',tip:'挂 P 后熄火，再操作现有加油界面；加油不计观光打卡。'}
   };
   const plans=[
     {id:'free',name:'自由兜风',desc:'不设打卡目标，随心停靠。',ids:[]},
     {id:'classic',name:'古都经典',desc:'河畔、祇园、八幡神社、清水寺。',ids:['river','gion','hachiman','peak']},
     {id:'slow',name:'街巷慢游',desc:'商场、花见小路、庭院和竹径，体验街巷生活。',ids:['river','mall','gion','coin','garden','street','peak']},
-    {id:'landmarks',name:'新回程慢游',desc:'清水寺 → B 十字路口 → 二年坂 → 三年坂 → A 起点。',ids:['peak','ninen','sannen']},
+    {id:'landmarks',name:'新回程慢游',desc:'清水寺 → B 十字路口 → 二年坂·三年坂 → 高台寺 → A 起点。',ids:['peak','ninen','sannen']},
     {id:'all',name:'十景全收集',desc:'原去程八景，新回程二景，不重复。',ids:['river','mall','gion','coin','garden','street','hachiman','peak','ninen','sannen']}
   ];
   let preferred='free',pending=false,viewerURL='',viewerBlob=null,viewNode=null;

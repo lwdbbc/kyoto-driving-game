@@ -75,7 +75,9 @@ const r36Hud=(()=>{
   const parking=/old-parking-(warn|urgent)/.test(k);
   const checking=/review|intercept|enforcing|trapped/.test(stage+' '+k);
   const blocking=!!c?.r65Chasing&&(/front-lock|terminal-close|terminal-wait|checkpoint|block/.test(stage));
-  const cue=released?'检查完毕，可继续':parking?'请驶离禁停区':checking?'请配合检查':blocking?'警车靠近，请停车':'请安全停车';
+  // R92: the compact rendered caption (not just the hidden banner title)
+  // explicitly announces the fictional escape mode. No internal counters.
+  const cue=released?'检查完毕，可继续':parking?'请驶离禁停区':checking?'请配合检查':c?.r65Chasing&&stage!=='patrol'?(blocking?'逃逸模式 · 警车靠近':'逃逸模式 · 请安全停车'):c?.r65Chasing&&stage==='patrol'?'巡逻搜索 · 暂时脱离':'请安全停车';
   if(e){
    e.dataset.r38Tone=released?'ok':'police';
    e.dataset.r38Status=cue;

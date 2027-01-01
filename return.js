@@ -193,7 +193,7 @@ function logStep(p, dt) {
 // R54: separate observed driving, fictional story, challenge statistics,
 // and economic settlement. Old rows are never mutated or charged again.
 const R38_TRAFFIC_TYPES={
- red:['闯红灯',20,true],wrong:['逆向行驶',15,true],fast:['超速',8,false],
+ red:['闯红灯',20,true],wrong:['逆向行驶',15,true],fast:['超速',8,false],line:['单次越线',5,false],danger:['危险变道',20,true],
  refusal:['停车检查挑战未完成',16,true],escape:['脱离追逐',22,true],unresolved:['检查流程未完成',20,true],
  hitAndRun:['事故后持续驶离',24,true],impound:['停驶处置费用',35,true],
  hit:['碰撞维修',12,false],priority:['未礼让行人',20,false],
@@ -202,7 +202,7 @@ const R38_TRAFFIC_TYPES={
 };
 const r38Number=n=>Number.isFinite(Number(n))?Math.max(0,Math.round(Number(n))):0;
 const R54_CHALLENGE_CODES=['refusal','escape','unresolved'];
-const R54_DRIVING_CODES=['red','wrong','fast','priority','parking','crosswalk','horn'];
+const R54_DRIVING_CODES=['red','wrong','fast','priority','parking','crosswalk','horn','line','danger'];
 const R54_IMPACT_CODES=['hit','pedestrianHit','cyclistHit'];
 const R54_CATEGORIES={driving:'驾驶表现',challenge:'追逃挑战',expense:'维修与费用',disposition:'停驶处置',plot:'事故剧情'};
 function r54Category(row,t){
@@ -210,6 +210,7 @@ function r54Category(row,t){
  if(R54_CHALLENGE_CODES.includes(c))return row.r65Confirmed?'driving':'challenge';
  if(c==='impound')return 'disposition';
  if(R54_DRIVING_CODES.includes(c))return 'driving';
+ if(c==='hit'&&row.r92HardContact===true)return 'driving';
  if(R54_IMPACT_CODES.includes(c))return row.actualImpact&&(row.r65Traffic||row.severity==='major'||c!=='hit')?'plot':'expense';
  if(c==='hitAndRun'){
   const f=t?.flags||{};

@@ -824,13 +824,18 @@ function constraints(p, prev) {
     }else{
       if(trip.flags.hitLock)trip.flags.touch=trip.time;
       const gameContact=!!hit?.isPolice&&!!trip.flags?.r35Case&&!trip.flags.r35Case.done;
-      if(gameContact&&abs(p.v)>.73&&p.cool<=0){p.cool=2.2;flash('警车接触 · 对抗中');}
+      if(gameContact){if(abs(p.v)>.73&&p.cool<=0){p.cool=2.2;flash('警车接触 · 对抗中');}const fwd=(hit.s-prev.s)*cos(prev.a)-(hit.x-prev.x)*sin(prev.a);if(fwd*p.v>0&&abs(p.v)*3.6>=R92_RULE.hardImpact)r35Enforcement.r92PoliceImpact(p,abs(p.v)*3.6);}
       if(!gameContact&&abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
         // The roster, not shape (some walls are boxes with no radius), identifies an actual traffic vehicle.
         const actualImpact=!roadHit&&vehicleContact;
         const hv=Number.isFinite(hit?.v)?hit.v:0,ha=hit?.a??0;
         const relativeSpeed=actualImpact?3.6*Math.hypot(-p.v*sin(p.a)+hv*sin(ha),p.v*cos(p.a)-hv*cos(ha)):abs(p.v)*3.6;
-        incident('hit',abs(p.v),{cause:roadHit?'road':vehicleContact?'vehicle':'fixture',actualImpact,impactX:hit?.x,impactS:hit?.s,relativeSpeed,...(actualImpact?{r70Contact:r70ContactEvidence(prev,p,hit)}:{})});
+        // Distinguish a forceful collision from a glancing edge rub at
+        // normal forward speed. Use actual normal-directed game velocity.
+        const roadFrame=r35Enforcement.frame(prev,true);
+        const dx=hit?hit.x-prev.x:0,ds=hit?hit.s-prev.s:0,span=Math.hypot(dx,ds);
+        const into=actualImpact?relativeSpeed:roadHit&&roadFrame?relativeSpeed*abs(sin(angleDiff(p.a,roadFrame.a))):span>.01?Math.max(0,3.6*p.v*(-dx*sin(p.a)+ds*cos(p.a))/span):relativeSpeed;
+        incident('hit',abs(p.v),{cause:roadHit?'road':vehicleContact?'vehicle':'fixture',actualImpact,r92HardContact:!actualImpact&&into>=R92_RULE.hardImpact,r92ImpactNormal:into,impactX:hit?.x,impactS:hit?.s,relativeSpeed,...(actualImpact?{r70Contact:r70ContactEvidence(prev,p,hit)}:{})});
         if(actualImpact)r72RememberTraffic(p,hit);
         error(roadHit?'轻擦路沿，请缓行':vehicleContact?'碰擦车辆，请留车距':'碰擦路边设施，请缓行');
       }

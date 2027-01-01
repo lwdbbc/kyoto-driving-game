@@ -249,6 +249,7 @@ function r73EventBehavior(row,r){
    if(assessed&&assessed.includes('倒车'))return '本车倒车碰撞';
    return '车辆碰撞';
   }
+  if(row.r92HardContact)return '冲撞道路设施';
   if(row.cause==='fixture')return '车辆剐蹭路边设施';
   if(row.cause==='road')return '车辆碰擦道路边缘';
   return r58GameLabel(row.what||r.label);

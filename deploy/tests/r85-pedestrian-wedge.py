@@ -1,6 +1,8 @@
 """R85 controlled A intersection pedestrian impact + real responding patrol
 at reproducing initial rear position. No injected offense or outcome.
 Drive actual pedals after stage setup; record visible officer/casualty/outcome.
+R92: cooperate really presses brake before casualty clearance; departure now
+qualifies after measured 3m, so an officer need not arrive first in flight.
 Desktop Chromium mobile viewport, not iPhone."""
 import os,json,pathlib
 from playwright.sync_api import sync_playwright
@@ -56,7 +58,7 @@ with sync_playwright() as pw:
   shot('A-impact-'+tag)
   trace=[];seen=False;cleared=False
   for i in range(110):
-   q=p.evaluate("run85(10,'%s')"%('stop' if policy=='cooperate' and seen else 'gas'));trace.append(q)
+   q=p.evaluate("run85(10,'%s')"%('stop' if policy=='cooperate' and (seen or i>=4) else 'gas'));trace.append(q)
    if i%5==0:print('STATE',direction,i,q,flush=True)
    if q['officer'] and not seen:seen=True;shot('A-officer-'+tag)
    if not q['body'] and not cleared:cleared=True;shot('A-clear-'+tag)
@@ -70,8 +72,8 @@ with sync_playwright() as pw:
    assert any(x['arrived'] is not None for x in trace),trace
   else:
    assert q['flight'] and not q['ended'],q
-   assert abs(q['s']-initial['player']['s'])>5,q
-  assert seen,q
+   assert abs(q['s']-initial['player']['s'])>3,q
+  if policy=='cooperate':assert seen,q
   assert cleared and all(r['fit'] and not r['locked'] for r in trace) and q['ledger'].count('pedestrianHit')==1,q
   assert not errs,errs
  # Open reverse path: no artificial rear placement, actual initial patrol

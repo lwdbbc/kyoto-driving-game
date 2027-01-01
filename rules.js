@@ -92,9 +92,9 @@ function r38OffenseMeta(code,amount,detail={}){
  const speed=detail.speed??abs(state?.v||0)*3.6,limit=detail.limit??speedLimit(state);
  const r58Risk=r58GameRisk.event(code,{...detail,speed,limit});
  const priorRed=code==='red'?trip.infractions.filter(r=>r.code==='red').reduce((v,r)=>v+(Number.isFinite(r.r58Risk)?r.r58Risk:r58GameRisk.event('red',r))*Math.exp(-Math.max(0,trip.time-r.at)/(551.175/6)),0):0;
- const major=detail.severity?detail.severity==='major':
+ const major=code==='hit'&&(detail.actualImpact&&detail.cause==='vehicle'||detail.r92HardContact)&&Number(detail.relativeSpeed??speed)>=R92_RULE.hardImpact?true:detail.r92Risk?true:detail.r86Signal?.phase===2&&code==='red'?true:detail.r92HardContact&&code==='hit'?true:detail.severity?detail.severity==='major':
   r58Risk+priorRed>=1||['hitAndRun','impound'].includes(code);
- const points=({red:major?20:10,wrong:15,fast:major?14:8,parking:5,crosswalk:8,priority:10,horn:5,hit:detail.actualImpact?(major?12:6):0,pedestrianHit:detail.actualImpact?25:0,cyclistHit:detail.actualImpact?14:0,hitAndRun:detail.plotEvidence?24:0,refusal:detail.r65Confirmed?16:0,escape:detail.r65Confirmed?22:0})[code]||0;
+ const points=({red:major?20:10,wrong:15,line:5,danger:20,fast:major?14:8,parking:5,crosswalk:8,priority:10,horn:5,hit:detail.actualImpact||detail.r92HardContact?(major?12:6):0,pedestrianHit:detail.actualImpact?25:0,cyclistHit:detail.actualImpact?14:0,hitAndRun:detail.plotEvidence?24:0,refusal:detail.r65Confirmed?16:0,escape:detail.r65Confirmed?22:0})[code]||0;
  return {severity:major?'major':'minor',points,r58Risk,limit};
 }
 // R70: game-only contact assessment from the actual collider pose and
@@ -158,6 +158,8 @@ function offense(code, what, amount, detail={}) {
     ...(plotEvidence?{plotEvidence:true}:{}),
     ...(detail.r65Confirmed?{r65Confirmed:true}:{}),
     ...(detail.r91Refusal?{r91Refusal:detail.r91Refusal}:{}),
+    ...(detail.r92Risk?{r92Risk:structuredClone(detail.r92Risk)}:{}),
+    ...(detail.r92HardContact?{r92HardContact:true,r92ImpactNormal:detail.r92ImpactNormal}:{}),
     ...(detail.actualImpact||plotEvidence?{r65Traffic:true}:{}),
     speed:Math.round((detail.speed??abs(state.v)*3.6)*10)/10,
     ...(Number.isFinite(detail.relativeSpeed)?{relativeSpeed:detail.relativeSpeed}:{}),
@@ -186,12 +188,17 @@ function offense(code, what, amount, detail={}) {
   return item;
 }
 function upgradeSpeedOffense(row,limit,evidence={}){
- if(!row||row.code!=='fast'||row.severity==='major'||trip.ended)return;
+ if(!row||row.code!=='fast'||trip.ended)return;
  const total=trip.mode==='master'?Math.round(PRICES.penalties.veryFast*1.5):PRICES.penalties.veryFast;
+ if((row.nominal||0)>=total){r35Enforcement.registerOffense(row);return;}
  const diff=Math.max(0,total-(row.nominal||0)),paid=unlimited()?0:min(diff,trip.amount),dep=unlimited()?0:max(0,diff-paid);
  row.severity='major';row.points=14;row.what='超速';row.limit=limit;row.exposure=evidence.exposure??row.exposure;row.r58Risk=r58GameRisk.event('fast',{...evidence,limit,speed:abs(state.v)*3.6});row.amount+=paid;row.deposit+=dep;row.nominal=total;row.speed=Math.round(abs(state.v)*36)/10;
  charge(row.what+' · 补扣差额',diff,row.where,'upgrade/'+(trip.infractions.indexOf(row)+1));
- showViolationAlert('fast',row.what,paid,row.where,dep,row);r35Enforcement.registerOffense(row);if(typeof saveTrip==='function')saveTrip();
+ r35Enforcement.registerOffense(row);
+ // Keep the measured-major dispatch independent of optional mobile HUD.
+ try{showViolationAlert('fast',row.what,paid,row.where,dep,row);}
+ catch(e){r35Enforcement.audit('optional-alert-error',state,{code:'fast',message:String(e).slice(0,120)});}
+ if(typeof saveTrip==='function')saveTrip();
 }
 function incident(code, speed = 0, detail={}) {
   if (trip.mode === 'demo' || trip.ended) return;
@@ -385,7 +392,7 @@ function r61ShowCommittedEnding(c){
      grid.replaceChildren();
      const title=document.createElement('b');title.textContent='游戏判决 · 本局处罚结果';grid.appendChild(title);
      const summary=document.createElement('p');const rows=Array.isArray(trip.infractions)?trip.infractions:[];
-     const driving=rows.filter(x=>['red','wrong','fast','priority','parking','crosswalk','horn'].includes(x.code)||x.r65Confirmed);
+     const driving=rows.filter(x=>['red','wrong','fast','priority','parking','crosswalk','horn','line','danger'].includes(x.code)||x.r65Confirmed||x.r92HardContact);
      const points=driving.reduce((n,x)=>n+(Number.isFinite(Number(x.points))&&x.points!=null?Math.max(0,Number(x.points)):R38_TRAFFIC_TYPES[x.code]?.[1]||0),0);
      summary.textContent='违章行为统计：'+driving.length+' 次 · 游戏扣分 '+points+' 分 · 本局费用 ¥'+rows.reduce((n,x)=>n+(Number(x.amount)||0)+(Number(x.deposit)||0),0).toLocaleString();
      grid.appendChild(summary);

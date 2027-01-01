@@ -277,6 +277,26 @@ function lawfulParkingTurn(p){
   const u=parkR31.u(p,b,dir),q=parkR31.point(b,u,dir,p.leaving);
   return (p.leaving?u>=-.5&&u<=path.far+.4:u>=-path.far-.4&&u<.8)&&Math.hypot(p.x-q[0],p.s-q[1])<1.0;
 }
+// R92: a driver using manual controls has the same right to use a
+// marked two-direction driveway as the parking guide. Verify the actual
+// low-speed pose AND heading against the existing validated swept curve.
+// Nearby straight opposing-lane travel is not exempt.
+function lawfulManualParkingTurn(p,prev){
+  if(!prev||p.gear!==1||p.hand||!p.engine||abs(p.v)>3.15||p.contact)return false;
+  for(const b of places){
+    if(b.id==='peak'||Math.abs(atU(p,b))>32||Math.hypot(p.x-b.x,p.s-b.s)>38)continue;
+    for(const dir of [1,-1])for(const exit of [false,true]){
+      const path=parkR31.calculate(b,dir,exit);if(!path)continue;
+      const t=parkR31.u(p,b,dir),last=parkR31.u(prev,b,dir);
+      if(t-last<-.025||(exit?t<-.55||t>path.far+.65:t< -path.far-.65||t>.8))continue;
+      const q=parkR31.point(b,t,dir,exit),l=parkR31.lane(b,t,dir);
+      if(Math.hypot(p.x-q[0],p.s-q[1])>1.35||Math.hypot(q[0]-l[0],q[1]-l[1])<.8)continue;
+      const a=parkR31.point(b,t-.20,dir,exit),z=parkR31.point(b,t+.20,dir,exit),heading=Math.atan2(a[0]-z[0],z[1]-a[1]);
+      if(abs(angleDiff(p.a,heading))<.63)return true;
+    }
+  }
+  return false;
+}
 function clearParkingGuide(p){p.entry='';p.leaving=false;p.r31ParkDir=null;p.r31ParkWait=false;p.r31ParkTurning=false;p.r31ParkCommitted=false;}
 function chooseStop(p){
   let b=nearStop(p);

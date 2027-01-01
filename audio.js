@@ -577,6 +577,10 @@ const r40PoliceAudio=(()=>{
       if(channels.size||hailUtterance||hailSource||hailPending)stop(true,!enabled?'disabled':trip?.ended?'ended':isPaused?'paused':muted?'muted':'inactive');
       return;
     }
+    // R92: lazy prewarm the small recorded stop order after the real game
+    // begins and AudioContext is unlocked, not on the initial page load.
+    // The clip is decoded before a first inspection whenever possible.
+    if(!hailBuffers.has('initial')&&!hailLoads.has('initial')&&ensure())loadHail('initial').catch(()=>{});
     let poses=activePoses(p);
     if(!poses.length){
       if(channels.size||hailUtterance||hailSource||hailPending)stop(true,'no-active-police');

@@ -5,10 +5,10 @@ const trafficR14=(()=>{
   const masks=new Map(), occupants=new Map();
   const profiles={
     lead:[{name:'珍珠银行政轿车',color:0xd9d6cb,plate:'京都 330  は  31-28',shape:0}],
-    opposite:[{name:'铜棕跨界旅行车',color:0xb76f43,plate:'京都 302  ひ  21-93',shape:1},{name:'深蓝轿车',color:0x315d92,plate:'京都 301  さ  48-16',shape:0},{name:'苔绿旅行车',color:0x58716b,plate:'京都 305  そ  67-42',shape:.55}],
-    taxi:[{name:'黑色营业出租车',color:0x25292d,plate:'京都 500  あ  10-28',shape:0},{name:'米金出租车',color:0xc6ae78,plate:'京都 500  い  63-15',shape:0}],
-    bus:[{name:'绿白市营巴士',color:0x297b55,plate:'京都 200  か  20-71',shape:0},{name:'深蓝市营巴士',color:0x375c84,plate:'京都 200  き  46-32',shape:0}],
-    truck:[{name:'象牙白轻货车',color:0xe4ded1,plate:'京都 480  つ  12-84',shape:0},{name:'浅蓝轻货车',color:0x83a9b8,plate:'京都 480  て  72-03',shape:0}],
+    opposite:[{name:'铜棕跨界旅行车',color:0xb76f43,plate:'京都 302  ひ  21-93',shape:1},{name:'深蓝轿车',color:0x315d92,plate:'京都 301  さ  48-16',shape:0},{name:'苔绿旅行车',color:0x58716b,plate:'京都 305  そ  67-42',shape:.55},{name:'酒红跨界车',color:0x7e343c,plate:'京都 303  む  19-65',shape:.68},{name:'银灰旅行轿车',color:0xb4bcc3,plate:'京都 308  え  75-20',shape:.30}],
+    taxi:[{name:'黑色营业出租车',color:0x25292d,plate:'京都 500  あ  10-28',shape:0},{name:'米金出租车',color:0xc6ae78,plate:'京都 500  い  63-15',shape:0},{name:'午夜蓝出租车',color:0x243e51,plate:'京都 500  ふ  80-39',shape:0}],
+    bus:[{name:'绿白市营巴士',color:0x297b55,plate:'京都 200  か  20-71',shape:0},{name:'深蓝市营巴士',color:0x375c84,plate:'京都 200  き  46-32',shape:0},{name:'红褐市营巴士',color:0x884d43,plate:'京都 200  く  18-67',shape:0}],
+    truck:[{name:'象牙白轻货车',color:0xe4ded1,plate:'京都 480  つ  12-84',shape:0},{name:'浅蓝轻货车',color:0x83a9b8,plate:'京都 480  て  72-03',shape:0},{name:'沙色轻货车',color:0xb7a37e,plate:'京都 480  め  53-91',shape:0},{name:'青灰轻货车',color:0x90a89a,plate:'京都 480  や  84-26',shape:0}],
   };
   const glassUV={
     lead:[[[167,238],[247,235],[290,253],[298,390],[267,401],[173,402],[161,372],[158,282]],[[220,443],[269,438],[351,444],[355,488],[300,486]],[[373,434],[532,436],[550,458],[527,476],[459,489],[374,490]],[[733,269],[762,250],[774,267],[771,518],[751,548],[732,519],[724,477],[720,421],[730,384]],[[734,755],[862,769],[880,939],[746,965],[733,930]]],
@@ -88,16 +88,16 @@ const trafficR14=(()=>{
   }
   function plates(rec,g){
     const c=rec.c,base=c.kei?'#f5cc31':c.commercial?'#145638':'#f6f4e7',fg=c.kei?'#252a24':c.commercial?'#fff8e7':'#215137';
-    const cv=canvas(320,132),map=texture(cv),mat=unlit(0xffffff,{map});
+    const cv=canvas(384,168),map=texture(cv),mat=unlit(0xffffff,{map,toneMapped:false});
     const h=rec.kind==='bus'?.20:.166;plane(g,mat,0,c.plateY,c.fp-.027,c.plateW,h,PI);plane(g,mat,0,c.plateY,c.rp+.027,c.plateW,h);
     rec.plateMat=map;rec.plateCanvas=cv;rec.platePalette=[base,fg];
     drawPlate(rec,pickProfile(rec.kind,0));
   }
   function drawPlate(rec,p){
     const a=rec.plateCanvas.getContext('2d'),[bg,fg]=rec.platePalette,parts=p.plate.split('  ');
-    a.fillStyle=bg;a.fillRect(0,0,320,132);a.strokeStyle=fg;a.lineWidth=4;a.strokeRect(4,4,312,124);
-    a.fillStyle=fg;a.textAlign='center';a.textBaseline='middle';a.font='26px sans-serif';a.fillText(parts[0],160,26);a.font='bold 54px sans-serif';a.fillText(parts.slice(1).join(' '),160,84);
-    for(const x of [27,293]){a.fillStyle='#8f9990';a.beginPath();a.arc(x,14,5,0,tau);a.fill();}
+    a.fillStyle=bg;a.fillRect(0,0,384,168);a.strokeStyle=fg;a.lineWidth=4;a.strokeRect(7,7,370,154);
+    a.fillStyle=fg;a.textAlign='center';a.textBaseline='middle';a.font='bold 31px sans-serif';a.fillText(parts[0],192,37);a.font='bold 71px sans-serif';a.fillText(parts.slice(1).join(' '),192,111,346);
+    for(const x of [28,356]){a.fillStyle='#8f9990';a.beginPath();a.arc(x,18,6,0,tau);a.fill();a.fillStyle='#c6c9bc';a.fillRect(x-3,17,6,2);}
     rec.plateMat.needsUpdate=true;
   }
   function applyProfile(rec,serial){

@@ -17,11 +17,14 @@
   const fallback=document.createElement('textarea');fallback.hidden=true;fallback.readOnly=true;fallback.style.cssText='width:100%;height:80px;font-size:11px;user-select:text';
   panel.append(title,hint,startBtn,copyBtn,saveBtn,status,fallback);host.appendChild(panel);
   let active=false,report=null,original=null,rendered=0,rafId=0,startAt=0,lastAt=null,startInfo=null,startGraphics=null,elapsedMs=0;
-  let frames=[],missed=0,callbacks=0,submissionCount=0,ratios=[],qualities=new Set(),viewportMin=null,viewportMax=null;
+  let frames=[],missed=0,callbacks=0,submissionCount=0,ratios=[],qualities=new Set(),viewportMin=null,viewportMax=null,routeStart=null,minSpeed=Infinity,maxSpeed=0;
   const round=(x,n=2)=>Number(x.toFixed(n));
   const getViewport=()=>({width:round(visualViewport?.width??innerWidth),height:round(visualViewport?.height??innerHeight),scale:visualViewport?.scale??1,dpr:devicePixelRatio||1});
   const getInfo=()=>({viewport:getViewport(),logical:typeof kyotoLogicalSize==='function'?kyotoLogicalSize():{w:innerWidth,h:innerHeight},
     canvas:[context.drawingBufferWidth,context.drawingBufferHeight],ratio:renderer.getPixelRatio(),quality:qualityMode});
+  // Useful for repeatable R97/R98 real-device checks without touching
+  // driving or adding any work to ordinary (non-QA) frames.
+  const getRoute=()=>({x:round(state.x),s:round(state.s),heading:round(state.a,4),speedKmh:round(Math.abs(state.v)*3.6),daylight:currentAtmos,season:seasonR21.id,assisted:!!assisted,cruise:!!r31Autopilot.enabled});
   function release(){
     const match=document.baseURI.match(/\/_releases\/([^/]+)\//);
     return match?match[1]:'开发入口（非独立发布目录）';
@@ -43,7 +46,7 @@
       meanDeliveredFps:elapsedMs>0?round((frames.length+(lastAt===null?0:1))*1000/elapsedMs):null,
       start:startInfo,end,startGraphics,endGraphics,viewportMin,viewportMax,
       renderRatioMin:ratios.length?Math.min(...ratios):null,renderRatioMax:ratios.length?Math.max(...ratios):null,
-      testedQualities:[...qualities],frameIntervalsMs:frames.map(v=>round(v))};
+      testedQualities:[...qualities],routeStart,routeEnd:getRoute(),speedRangeKmh:[minSpeed===Infinity?null:round(minSpeed),round(maxSpeed)],frameIntervalsMs:frames.map(v=>round(v))};
     copyBtn.disabled=saveBtn.disabled=false;
     status.textContent=(report.valid?'完成':'需重测')+' · '+reason+' · 平均 '+(report.meanDeliveredFps??'—')+' FPS · p90 '+(report.p90FrameIntervalMs??'—')+' ms。';
   }
@@ -61,7 +64,7 @@
     }else missed++;
     rendered=0;
     const info=getInfo();
-    ratios.push(info.ratio);qualities.add(info.quality);
+    ratios.push(info.ratio);qualities.add(info.quality);const speed=Math.abs(state.v)*3.6;minSpeed=Math.min(minSpeed,speed);maxSpeed=Math.max(maxSpeed,speed);
     viewportMin.width=Math.min(viewportMin.width,info.viewport.width);viewportMin.height=Math.min(viewportMin.height,info.viewport.height);
     viewportMax.width=Math.max(viewportMax.width,info.viewport.width);viewportMax.height=Math.max(viewportMax.height,info.viewport.height);
     if(elapsedMs>=10000){stop();return;}
@@ -74,7 +77,7 @@
     }
     report=null;copyBtn.disabled=saveBtn.disabled=true;fallback.hidden=true;
     startInfo=getInfo();startGraphics=typeof r97GraphicsEvidence==='function'?r97GraphicsEvidence(true):null;viewportMin={...startInfo.viewport};viewportMax={...startInfo.viewport};
-    frames=[];ratios=[];qualities=new Set();missed=callbacks=submissionCount=rendered=0;
+    frames=[];ratios=[];qualities=new Set();routeStart=getRoute();minSpeed=Infinity;maxSpeed=0;missed=callbacks=submissionCount=rendered=0;
     lastAt=null;elapsedMs=0;startAt=performance.now();active=true;
     original=render;
     render=function(...args){const value=original.apply(this,args);if(active)rendered++;return value;};

@@ -112,12 +112,141 @@ const leather = context
 const cream = 0xd4b495,
   vinyl = 0x242527,
   silk = 0xc9b597;
+// R98: one reusable physical sidewall and one contact-shadow draw per vehicle.
+// All radii, axle/ground transforms, collision body and wheel controller remain unchanged.
+const r98VehicleFinish=(()=>{
+  let tyreMat,shadowMat,beaconGeo,policePaint;const plates=new Map(),sideGeo=new Map(),policeRoots=new Set(),finished=new WeakSet(),beacons=[];
+  let registration=0,extraSeen=false;
+  function tyre(){
+    if(tyreMat)return tyreMat;
+    const cv=canvas(512,512,(a)=>{
+      a.save();a.scale(1,.75);
+      const c=256;
+      const g=a.createRadialGradient(c,c,142,c,c,251);
+      for(const [t,col] of [[0,'#141619'],[.24,'#35383b'],[.40,'#45484c'],[.65,'#2d3033'],[.88,'#202326'],[1,'#15171a']])g.addColorStop(t,col);
+      a.fillStyle=g;a.fillRect(0,0,512,512);
+      const circle=(r,color,w=2)=>{a.beginPath();a.arc(c,c,r,0,tau);a.lineWidth=w;a.strokeStyle=color;a.stroke();};
+      circle(179,'#16181b',4);circle(190,'#4c4c4d',2);circle(209,'#24272a',2);circle(234,'#545557',2);circle(244,'#131518',4);
+      // Molded shoulder ribs and raised, dark-grey sidewall lettering.
+      for(let i=0;i<72;i++){
+        const t=i*tau/72;a.beginPath();a.moveTo(c+cos(t)*236,c+sin(t)*236);a.lineTo(c+cos(t+.018)*251,c+sin(t+.018)*251);
+        a.lineWidth=2.8;a.strokeStyle=i%2?'#111315':'#414345';a.stroke();
+      }
+      function arcText(word,r,start,reverse=false){a.font='bold 20px sans-serif';a.textAlign='center';a.textBaseline='middle';const chars=Array.from(word);
+        chars.forEach((ch,i)=>{const at=start+(i-(chars.length-1)/2)*.092*(reverse?-1:1);a.save();a.translate(c+cos(at)*r,c+sin(at)*r);a.rotate(at+(reverse?-PI/2:PI/2));a.fillStyle='#222426';a.fillText(ch,0,1.7);a.fillStyle='#737476';a.fillText(ch,0,0);a.restore()});
+      }arcText('KYOTO TOURING',214,-PI/2);arcText('225 / 55 R18',216,PI/2,true);a.restore();
+      // Tread atlas strip (separate UV island, same material/one draw).
+      a.save();a.translate(0,-128);a.fillStyle='#24272a';a.fillRect(0,512,512,128);
+      for(let x=-36;x<540;x+=32){
+        for(const side of [-1,1]){
+          a.beginPath();a.moveTo(x,576+side*5);a.lineTo(x+15,576+side*58);a.strokeStyle='#141619';a.lineWidth=4;a.stroke();
+          a.beginPath();a.moveTo(x+4,576+side*5);a.lineTo(x+19,576+side*58);a.strokeStyle='#36393c';a.lineWidth=1.7;a.stroke();
+        }
+      }
+      for(const y of [537,555,597,615]){a.fillStyle='#141619';a.fillRect(0,y,512,4);a.fillStyle='#373a3d';a.fillRect(0,y+4,512,1);}a.restore();
+    });
+    const map=texture(cv);map.anisotropy=min(4,renderer.capabilities?.getMaxAnisotropy?.()||1);
+    tyreMat=new T.MeshStandardMaterial({map,color:0xffffff,roughness:.87,metalness:0,envMapIntensity:.16,side:T.DoubleSide});
+    return tyreMat;
+  }
+  function sidewall(parent,sign,r,w,inside=.76){
+    // Complete radially profiled tire: two sidewalls plus tread, each UV
+    // island shares the same material/batch. Replaces both old cylinder and
+    // high-segment torus (not another draw or a thicker collision body).
+    const key=[sign,r,w,inside].join(':');let geo=sideGeo.get(key);
+    if(!geo){const p=[],uv=[],ix=[],n=(r<.35||w>=.14)?24:32;
+      function surface(rows,tread=false){
+        const base=p.length/3;
+        rows.forEach(([fraction,width],j)=>{
+          for(let i=0;i<=n;i++){const a=i*tau/n,y=cos(a)*fraction,z=sin(a)*fraction;
+            p.push(sign*w*width,r*y,r*z);
+            if(tread)uv.push(i/n,.25*j/(rows.length-1));else uv.push(.5+y*.5,.25+(.5+z*.5)*.75);
+            if(j&&i){const k=base+j*(n+1)+i;ix.push(k-n-2,k-n-1,k,k-n-2,k,k-1);}
+          }
+        });
+      }
+      surface([[inside,1.045],[mix(inside,1,.40),1.13],[.958,1.05],[1,.80]]);
+      surface([[inside,-1.045],[mix(inside,1,.40),-1.13],[.958,-1.05],[1,-.80]]);
+      surface([[1,-.80],[1,.80]],true);
+      geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);geo.computeVertexNormals();sideGeo.set(key,geo);
+    }const m=new T.Mesh(geo,tyre());m.name='R98 molded tire sidewall';parent.add(m);return m;
+  }
+  function contact(){
+    if(shadowMat)return shadowMat;
+    const map=texture(canvas(256,512,(a)=>{
+      // Tight silhouette under body and four dense contact lobes. No shadow
+      // render target, depth sorting only one plane instead of two ellipses.
+      const w=256,h=512,data=a.createImageData(w,h);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const u=(x+.5)/w*2-1,v=(y+.5)/h*2-1;
+        const body=Math.exp(-((u/.76)**6+(v/.89)**8)*2.0)*.75;
+        let feet=0;for(const sx of [-.66,.66])for(const sz of [-.58,.58]){
+          feet=Math.max(feet,.31*Math.exp(-(((u-sx)/.16)**2+((v-sz)/.145)**2)));
+        }
+        const i=(y*w+x)*4;data.data[i]=data.data[i+1]=data.data[i+2]=255;data.data[i+3]=Math.round(255*min(.96,body+feet));
+      }a.putImageData(data,0,0);
+    }));
+    map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
+    shadowMat=unlit(0x151820,{map,transparent:true,opacity:.83,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+    return shadowMat;
+  }
+  function shadow(parent,w,d,y=.038){
+    const m=floor(parent,contact(),0,y,0,w,d);m.userData.r98VehicleShadow=true;m.name='R98 ground-contact vehicle silhouette';return m;
+  }
+  function plate(code,kind='private'){
+    const k=kind+code;if(plates.has(k))return plates.get(k);
+    const bg=kind==='kei'?'#efd044':kind==='commercial'?'#1b5f3f':'#eeeede',fg=kind==='commercial'?'#f6f6df':kind==='kei'?'#282821':'#214e35';
+    const cv=canvas(384,168,(a)=>{
+      a.scale(.75,.75);a.fillStyle=bg;a.fillRect(0,0,512,224);a.fillStyle='#000000';a.globalAlpha=.045;a.fillRect(0,188,512,36);a.globalAlpha=1;
+      a.strokeStyle=fg;a.lineWidth=4;a.strokeRect(9,9,494,206);a.fillStyle=fg;a.textAlign='center';a.textBaseline='middle';
+      let [top,bottom]=code.split('|');a.font='bold 45px sans-serif';a.fillText(top,256,55);
+      a.font='bold 96px sans-serif';a.fillText(bottom,256,146,452);
+      for(const x of [37,475]){a.beginPath();a.arc(x,27,7,0,tau);a.fillStyle='#767b73';a.fill();a.fillStyle='#ced2c8';a.fillRect(x-3,26,6,2);}
+    });
+    const map=texture(cv);map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
+    const mat=unlit(0xffffff,{map,toneMapped:false});plates.set(k,mat);return mat;
+  }
+  function number(mine,paintColor){
+    if(mine)return '京都 330|み 08-16';
+    const n=registration++;
+    if(paintColor===0xe8ebe6||paintColor===0xe6e9e5)return '京都 800|さ '+String(27+n).padStart(2,'0')+'-18';
+    return n===0?'京都 330|は 31-28':n===1?'京都 301|ひ 21-93':'京都 300|'+['あ','せ','お','ま'][n%4]+' '+String((17+n*7)%89+10).padStart(2,'0')+'-'+String((28+n*13)%90+10).padStart(2,'0');
+  }
+  function beaconGeometry(){
+    if(beaconGeo)return beaconGeo;
+    // Beveled low-poly lens with dark molded edge and luminous center.
+    const p=[],cols=[],ix=[],outline=[[-.36,-.5],[.36,-.5],[.5,-.31],[.5,.31],[.36,.5],[-.36,.5],[-.5,.31],[-.5,-.31]];
+    for(const [y,k,g] of [[-.5,.90,.33],[-.30,1,.74],[.22,1,1],[.5,.79,.62]])for(const [x,z] of outline){p.push(x*k,y,z*k);cols.push(g,g,g);}
+    for(let j=1;j<4;j++)for(let i=0;i<8;i++){const k=(j-1)*8+i,b=(j-1)*8+(i+1)%8;ix.push(k,b,b+8,k,b+8,k+8);}
+    for(let i=1;i<7;i++)ix.push(24,24+i+1,24+i);
+    beaconGeo=new T.BufferGeometry();beaconGeo.setAttribute('position',new T.Float32BufferAttribute(p,3));beaconGeo.setAttribute('color',new T.Float32BufferAttribute(cols,3));beaconGeo.setIndex(ix);beaconGeo.computeVertexNormals();return beaconGeo;
+  }
+  function policeRoot(root){root.userData.r98PoliceVisual=true;policeRoots.add(root);}
+  function lowerPolicePaint(){return policePaint||(policePaint=material(0x1c2125,{roughness:.32,metalness:.29,envMapIntensity:.5}));}
+  function preparePolice(root){
+    if(!root||finished.has(root))return;finished.add(root);
+    const shell=root.children[0];if(!shell)return;
+    for(const o of shell.children){
+      if(o.isMesh&&abs(o.position.y-1.615)<.002&&abs(o.scale.x-.38)<.002){o.geometry=beaconGeometry();beacons.push(o);}
+    }
+  }
+  function updatePolice(){
+    for(const root of policeRoots)if(root.visible)preparePolice(root);
+    // The reinforcement is a shared-geometry clone created by enforcement.
+    // Register it on its first active frame without touching pursuit state.
+    const extra=typeof r35Enforcement!=='undefined'&&r35Enforcement.r62ExtraPose();
+    if(extra&&!extraSeen){for(const child of scene.children)if(child.userData?.r98PoliceVisual){policeRoots.add(child);if(child.visible)preparePolice(child);}extraSeen=true;}
+    if(!extra)extraSeen=false;
+    for(const o of beacons){const m=o.material;if(m&&!m.vertexColors){m.vertexColors=true;m.needsUpdate=true;}}
+  }
+  return {sidewall,shadow,contact,plate,number,policeRoot,lowerPolicePaint,updatePolice};
+})();
+
 function wheelHub(p, x, z, full) {
   let joint = group(p, x, 0.354, z),
     m = group(joint),
     sign = Math.sign(x);
-  rod(m, rubber, [-0.116, 0, 0], [0.116, 0, 0], 0.354, 0.354, 28);
-  ring(m, 0x151619, sign * 0.094, 0, 0, 0.293, 0.063, 0, PI / 2, 36);
+  r98VehicleFinish.sidewall(m,sign,.354,.116,.76);
   rod(m, silver, [sign * 0.105, 0, 0], [sign * 0.122, 0, 0], 0.269, 0.269, 32);
   rod(m, 0x282b30, [sign * 0.124, 0, 0], [sign * 0.127, 0, 0], 0.249, 0.249, 32);
   // The player wheel gets machined paired spokes and a separate fixed
@@ -165,6 +294,8 @@ function sedan(p, paintMat, mine = false) {
     skin = group(shell),
     cloak = group(shell),
     trim = group(shell);
+  const paintHex=paintMat.color?.getHex(),registration=r98VehicleFinish.number(mine,paintHex);
+  const isPolice=!mine&&(paintHex===0xe8ebe6||paintHex===0xe6e9e5);
   // 横截面构成车身、肩线和机盖。单位为米。
   let lines = [
     [-2.47, 0.69, 0.637],
@@ -189,11 +320,18 @@ function sedan(p, paintMat, mine = false) {
   grid(skin, paintMat, 20, 4, (a, b, i, j) => section(a, b, i, j + 7));
   if (!mine) grid(skin, paintMat, 18, 3, (a, b, i, j) => section(a, b, i, j + 4));
   for (let sign of [-1, 1]) {
-    grid(skin, paintMat, 8, lines.length - 1, (a, b, i, j) => {
-      let [z, w, h] = lines[j],
-        Y = mix(0.221, h - 0.104, a);
-      return [sign * (w + 0.017 * sin(a * PI) - 0.069 * (1 - a) ** 4), Y, z];
-    });
+    const sideSection=(a,j)=>{
+      let [z,w,h]=lines[j],Y=mix(.221,h-.104,a);
+      return [sign*(w+.017*sin(a*PI)-.069*(1-a)**4),Y,z];
+    };
+    if(isPolice){
+      // Two-tone lower coachwork follows the original curved body around
+      // the wheel arches. Existing painted-door panels, badges and lights
+      // stay in their positions; no body envelope change.
+      const blackPaint=r98VehicleFinish.lowerPolicePaint();
+      grid(skin,blackPaint,4,lines.length-1,(a,b,i,j)=>sideSection(a*.57,j));
+      grid(skin,paintMat,4,lines.length-1,(a,b,i,j)=>sideSection(.57+a*.43,j));
+    }else grid(skin,paintMat,8,lines.length-1,(a,b,i,j)=>sideSection(a,j));
     path(
       skin,
       silver,
@@ -388,13 +526,14 @@ function sedan(p, paintMat, mine = false) {
   box(skin, unlit(0xfff6dc), 0, 0.634, 2.478, 0.24, 0.014, 0.014);
   plane(
     skin,
-    label(mine ? '京  み  08·16' : '京  は  31·28', '#f7f5dc', '#184839', 320, 110, 57, 'sans-serif'),
+    r98VehicleFinish.plate(registration),
     0,
     0.538,
     2.477,
     0.477,
     0.17,
   );
+  plane(skin,r98VehicleFinish.plate(registration),0,.345,-2.515,.435,.170,PI);
   brake.push(box(shell, redLens, 0, 1.024, 1.671, 0.46, 0.032, 0.04));
   for (let z of [-1.49, 1.495])
     for (let d of [-1, 1]) {
@@ -404,8 +543,8 @@ function sedan(p, paintMat, mine = false) {
   bake(skin);
   bake(cloak);
   bake(trim);
-  shadow(root, 0, 0, 3.46, 6.39, 0.038);
-  shadow(root, 0, 0, 2.86, 6.05, 0.039);
+  r98VehicleFinish.shadow(root,2.64,5.66,.038);
+  if(isPolice)r98VehicleFinish.policeRoot(root);
   let wheels = [];
   for (let x of [-0.851, 0.851]) for (let z of [-1.49, 1.495]) wheels.push(wheelHub(root, x, z, mine));
   return { root, shell, skin, cloak, trim, wheels, brake, blink };

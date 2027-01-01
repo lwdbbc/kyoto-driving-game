@@ -94,7 +94,7 @@ const asphaltCanvas = (function () {
     });
     const map = texture(cv, 1, 4);
     return context
-      ? new T.MeshLambertMaterial({ color: 0xf2eee3, emissive:0x8a8376, emissiveIntensity:.48, side:T.DoubleSide, polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2 })
+      ? new T.MeshLambertMaterial({ color: 0xf6f3e9, emissive:0x9a9486, emissiveIntensity:.51, side:T.DoubleSide, polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2 })
       : material(0xf4eee0);
   })(),
   yellowStripe = (function () {
@@ -1051,13 +1051,13 @@ for (let d of [-1, 1]) {
     if(j<6&&!(d<0&&nextS>257&&nextS<310))for (let k of [-0.87, 0.72, 1.05])
       path(
         props,
-        0x373836,
+        0x454945,
         [
           [x + k, 8.35, -s],
           [x + k, 8.64-Math.min(1.22,wireSpan*.037), -s-wireSpan*.5],
           [x + k, 8.35, -nextS],
         ],
-        0.019,
+        0.021,
         8,
         4,
       );

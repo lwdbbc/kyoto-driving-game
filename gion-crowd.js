@@ -5,66 +5,102 @@
 const gionCrowd=(()=>{
   const root='./assets/gion/', kinds=['man-rig','woman-rig','business-rig'];
   const models=new Map(), liteModels=new Map(), people=[];
-  const faceModels=new Map(), faceJobs=new Map(), nearSettled=new Set();
+  const faceModels=new Map(), nearSettled=new Set();
   const faceNames=['east-asian-man','southeast-asian-man','east-asian-woman','southeast-asian-woman'];
-  function loadFace(key){
-    if(!faceJobs.has(key))faceJobs.set(key,new T.GLTFLoader().loadAsync('./assets/people/'+key+'-head-r94.glb?v=1').then(a=>{
-      let mesh=null;a.scene.traverse(o=>{if(o.isMesh&&!mesh)mesh=o;});if(mesh){mesh.material.roughness=.88;mesh.material.metalness=0;mesh.material.envMapIntensity=.12;faceModels.set(key,mesh);}
-    }).catch(e=>console.warn('R94 compact head fallback',key,e)));
-    return faceJobs.get(key);
+  let peopleAtlas=null,atlasJob=null;
+  function loadFaces(){
+    if(!atlasJob)atlasJob=Promise.all([
+      new T.GLTFLoader().loadAsync('./assets/people/heads-r98.glb'),
+      new T.TextureLoader().loadAsync('./assets/people/people-r98-atlas.webp')
+    ]).then(([a,map])=>{
+      a.scene.traverse(o=>{if(o.isMesh)faceModels.set(o.name,o.geometry);});
+      if(faceModels.size!==8)throw new Error('incomplete face geometry');
+      map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());map.needsUpdate=true;peopleAtlas=map;
+    }).catch(e=>{stats.errors++;console.warn('R98 common face atlas fallback',e);});
+    return atlasJob;
   }
-  const faceMeshes=new WeakMap(),faceMats=new Map();
-  // Fit a compact photographic head into the existing bind-space mesh,
-  // with the same skeleton and the same neck/head joint indices. No
-  // bone reparent, no pose() call, no detachable animated head.
+  // R98: whole person (body and photographic face) is ONE draw, ONE
+  // texture and ONE existing skeleton. All near/far identities get a
+  // face; far uses ~520 triangles vs near ~1750. Continuous re-baked UVs
+  // eliminate photo-fragment cracks and gutters prevent
+  // bleeding as the same texture is mipmapped along the driving view.
+  const faceMeshes=new WeakMap(),commonHeadBuffers=new WeakMap();
   function localFace(body,rec,lite){
-    const ap=rec.appearance;if(lite||!ap||!body.isSkinnedMesh)return;
-    const use=ap.age==='child'||ap.id%3!==0;if(!use)return;
-    const female=ap.kind==='woman-rig',idx=ap.age==='child'?0:(Math.imul(ap.lookID+13,1597334677)>>>30)%2,key=faceNames[(female?2:0)+idx],src=faceModels.get(key);
-    if(!src||!body.skeleton)return;
-    const head=body.skeleton.bones.findIndex(b=>b.name==='Head'),neck=body.skeleton.bones.findIndex(b=>b.name==='neck');if(head<0||neck<0)return;
+    const ap=rec.appearance;if(!ap||!body.isSkinnedMesh||!peopleAtlas)return null;
+    const female=ap.kind==='woman-rig',idx=ap.age==='child'?0:(Math.imul(ap.lookID+13,1597334677)>>>30)%2,key=faceNames[(female?2:0)+idx],src=faceModels.get(key+'-'+(lite?'lite':'near'));
+    if(!src||!body.skeleton)return null;
+    const head=body.skeleton.bones.findIndex(b=>b.name==='Head'),neck=body.skeleton.bones.findIndex(b=>b.name==='neck');if(head<0||neck<0)return null;
     const original=body.geometry;let variants=faceMeshes.get(original);if(!variants){variants=new Map();faceMeshes.set(original,variants);}
-    const shape=(ap.id+Math.floor(ap.lookID/3))%8,tag=key+':'+ap.age+':'+shape;let cached=variants.get(tag);
+    // Only 2 silhouette variants per age/asset. Do not duplicate large
+    // full-body buffers per individual; wardrobe and complexion are uniforms.
+    const age=ap.age==='child'?'child':ap.age==='elder'?'elder':'adult',shape=(ap.id+Math.floor(ap.lookID/3))%2,tag=key+':'+age+':'+shape;let cached=variants.get(tag);
     if(!cached){
       original.computeBoundingBox();const bb=original.boundingBox,H=bb.max.y-bb.min.y,cut=bb.min.y+H*(female?.815:ap.kind==='business-rig'?.843:.848);
       const pos=original.attributes.position,headBounds=new T.Box3();
       for(let i=0;i<pos.count;i++){if(pos.getY(i)>cut+.025*H)headBounds.expandByPoint(new T.Vector3(pos.getX(i),pos.getY(i),pos.getZ(i)));}
-      if(headBounds.isEmpty())return;
-      const g=src.geometry.clone();g.computeBoundingBox();const fb=g.boundingBox,fs=fb.getSize(new T.Vector3()),fc=fb.getCenter(new T.Vector3()),hc=headBounds.getCenter(new T.Vector3());
-      const sourcePos=g.attributes.position,heights=[];
-      for(let i=0;i<sourcePos.count;i++){const t=(sourcePos.getY(i)-fb.min.y)/fs.y;heights.push(t);
-        if(ap.age==='child'){const cheeks=Math.exp(-Math.pow((t-.52)/.18,2));sourcePos.setX(i,fc.x+(sourcePos.getX(i)-fc.x)*(1+.09*cheeks));}
+      if(headBounds.isEmpty())return null;
+      const g=src.clone();g.computeBoundingBox();const fb=g.boundingBox,fs=fb.getSize(new T.Vector3()),fc=fb.getCenter(new T.Vector3()),hc=headBounds.getCenter(new T.Vector3());
+      const sourcePos=g.attributes.position,heights=[],child=age==='child';
+      for(let i=0;i<sourcePos.count;i++){const t=(sourcePos.getY(i)-fb.min.y)/fs.y;heights.push(1+t);
+        const cheek=Math.exp(-Math.pow((t-.53)/.19,2)),chin=Math.exp(-Math.pow((t-.31)/.13,2));
+        sourcePos.setX(i,fc.x+(sourcePos.getX(i)-fc.x)*(1+(child?.17:0)*cheek+(shape?.055:-.04)*chin));
+        if(child)sourcePos.setZ(i,fc.z+(sourcePos.getZ(i)-fc.z)*(.96-.045*chin));
       }
-      sourcePos.needsUpdate=true;g.setAttribute('r94H',new T.Float32BufferAttribute(heights,1));
-      const sy=(bb.max.y-cut+.019*H)/fs.y,sx=sy*(ap.age==='child'?1.10:1.0)*(1+(shape-3.5)*.012),sz=sy*(1+((shape*3)%7-3)*.010);
-      // Keep overlap at collar, not a visible seam. Lower neck follows
-      // the neck joint and all facial vertices remain on the head joint.
-      // Match the real posed collar: female/business rig rest skin
-      // orientation lowers a head-bone child by roughly .06 body height.
-      // Compensate in bind coordinates before any animation, not by
-      // lifting a detached mesh each frame.
+      sourcePos.needsUpdate=true;
+      const sy=(bb.max.y-cut+.019*H)/fs.y,sx=sy*(child?1.10:age==='elder'?.97:1.0)*(shape?1.024:.976),sz=sy*(shape?.985:1.015);
+      // R94's tested bind-space collar offset. The head still uses the
+      // existing neck/head weights; no separate scene graph or detached head.
       const fitOffset=H*(female?.065:ap.kind==='business-rig'?.065:.035);
       g.scale(sx,sy,sz);g.translate(hc.x-fc.x*sx,cut-.019*H-fb.min.y*sy+fitOffset,hc.z-fc.z*sz);
-      const gp=g.attributes.position,si=[],sw=[];
-      for(let i=0;i<gp.count;i++){const w=Math.min(1,Math.max(0,(gp.getY(i)-cut-fitOffset+.013*H)/(.048*H)));si.push(head,neck,0,0);sw.push(w,1-w,0,0);}
-      g.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));g.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4));g.computeBoundingBox();g.computeBoundingSphere();
-      const trim=new T.BufferGeometry();for(const [k,a] of Object.entries(original.attributes))trim.setAttribute(k,a);
-      const arr=original.index?.array||Uint32Array.from({length:pos.count},(_,i)=>i),keep=[];
-      for(let i=0;i<arr.length;i+=3){if(Math.max(pos.getY(arr[i]),pos.getY(arr[i+1]),pos.getY(arr[i+2]))<cut)keep.push(arr[i],arr[i+1],arr[i+2]);}
-      trim.setIndex(keep);trim.computeBoundingBox();trim.computeBoundingSphere();
-      cached={head:g,body:trim};variants.set(tag,cached);
-    }
-    const tone=(ap.lookID+ap.id*7)%6,matKey=key+':'+tone+':'+ap.age;let mat=faceMats.get(matKey);
-    if(!mat){mat=src.material.clone();mat.color.set([0xfff5ea,0xffead8,0xf1dbca,0xeed1bb,0xf8e6db,0xe7c9b5][tone]);
-      if(ap.age==='elder'){
-        mat.onBeforeCompile=shader=>{
-          shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float r94H; varying float vR94H;').replace('#include <begin_vertex>','#include <begin_vertex>\nvR94H=r94H;');
-          shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vR94H;').replace('#include <map_fragment>','#include <map_fragment>\nfloat grey94=dot(diffuseColor.rgb,vec3(.299,.587,.114)); float hair94=smoothstep(.66,.82,vR94H)*(1.-smoothstep(.05,.17,grey94)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.19,.17)+grey94*.65,hair94*.74);');
-        };mat.customProgramCacheKey=()=> 'r94-elder-hair';
+      const gp=g.attributes.position,gn=g.attributes.normal,gu=g.attributes.uv;
+      const arr=original.index?.array||Uint32Array.from({length:pos.count},(_,i)=>i),keep=[],mapping=new Int32Array(pos.count).fill(-1),used=[];
+      for(let i=0;i<arr.length;i+=3){
+        const j0=arr[i],j1=arr[i+1],j2=arr[i+2];
+        if(Math.max(pos.getY(j0),pos.getY(j1),pos.getY(j2))>=cut)continue;
+        // Remove the old scan's narrow, torn skin collar just under the
+        // new continuous neck. Preserve the broad shoulder and garment.
+        if((pos.getY(j0)+pos.getY(j1)+pos.getY(j2))/3>cut-.035*H&&Math.max(Math.abs(pos.getX(j0)),Math.abs(pos.getX(j1)),Math.abs(pos.getX(j2)))<.080*H)continue;
+        for(let j=0;j<3;j++){const v=arr[i+j];if(mapping[v]===-1){mapping[v]=used.length;used.push(v);}keep.push(mapping[v]);}
       }
-      faceMats.set(matKey,mat);}
-    const mesh=new T.SkinnedMesh(cached.head,mat);mesh.name='R94 integrated face '+key;mesh.position.copy(body.position);mesh.quaternion.copy(body.quaternion);mesh.scale.copy(body.scale);mesh.frustumCulled=false;mesh.receiveShadow=true;
-    body.parent.add(mesh);mesh.bind(body.skeleton,body.bindMatrix);body.geometry=cached.body;body.userData.r94Face=key;
+      const n=used.length,N=n+gp.count,p=new Float32Array(N*3),normal=new Float32Array(N*3),uv=new Float32Array(N*2),si=new Uint16Array(N*4),sw=new Float32Array(N*4),height=new Float32Array(N);
+      const bi=kinds.indexOf(ap.kind),fi=faceNames.indexOf(key),ox=(bi%2)*1024+8,oy=Math.floor(bi/2)*1024+8,fx=1024+(fi%2)*512+8,fy=1024+Math.floor(fi/2)*512+8;
+      const norm=original.attributes.normal,ouv=original.attributes.uv,os=original.attributes.skinIndex,ow=original.attributes.skinWeight;
+      const c01=q=>Math.min(1,Math.max(0,q));
+      for(let i=0;i<n;i++){const v=used[i];p.set([pos.getX(v),pos.getY(v),pos.getZ(v)],3*i);normal.set([norm.getX(v),norm.getY(v),norm.getZ(v)],3*i);
+        uv.set([(ox+c01(ouv.getX(v))*1008)/2048,(oy+c01(ouv.getY(v))*1008)/2048],2*i);
+        si.set([os.getX(v),os.getY(v),os.getZ(v),os.getW(v)],4*i);sw.set([ow.getX(v),ow.getY(v),ow.getZ(v),ow.getW(v)],4*i);
+      }
+      const ia=g.index?.array||Uint32Array.from({length:gp.count},(_,i)=>i);for(const v of ia)keep.push(v+n);
+      for(let i=0;i<gp.count;i++){const j=n+i,w=Math.min(1,Math.max(0,(gp.getY(i)-cut-fitOffset+.013*H)/(.048*H)));height[j]=heights[i];
+        p.set([gp.getX(i),gp.getY(i),gp.getZ(i)],j*3);normal.set([gn.getX(i),gn.getY(i),gn.getZ(i)],j*3);uv.set([(fx+c01(gu.getX(i))*496)/2048,(fy+c01(gu.getY(i))*496)/2048],j*2);
+        si.set([head,neck,0,0],j*4);sw.set([w,1-w,0,0],j*4);
+      }
+      const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3));
+      // All ages/shapes based on one source head share topology, UV and
+      // skeleton weighting. Only positional/normals vary. This avoids
+      // allocating a new large immutable upload for each actor identity.
+      let shared=commonHeadBuffers.get(original);if(!shared){shared=new Map();commonHeadBuffers.set(original,shared);}
+      let attrs=shared.get(key);if(!attrs){
+        geo.setIndex(keep);attrs={index:geo.index,uv:new T.BufferAttribute(uv,2),skinIndex:new T.BufferAttribute(si,4),skinWeight:new T.BufferAttribute(sw,4),r98Head:new T.BufferAttribute(height,1)};shared.set(key,attrs);
+      }
+      geo.setIndex(attrs.index);for(const k of ['uv','skinIndex','skinWeight','r98Head'])geo.setAttribute(k,attrs[k]);
+      geo.userData.r98BodyY=[bb.min.y,H];geo.userData.r98Tris=keep.length/3;geo.computeBoundingBox();geo.computeBoundingSphere();g.dispose();
+      cached=geo;variants.set(tag,cached);
+    }
+    body.geometry=cached;body.userData.r94Face=key;body.userData.r98Atlas=true;body.userData.r98FaceTier=lite?'lite':'near';return peopleAtlas;
+  }
+  // Procedural signal-crossing/bridge actors keep their own original
+  // joint controller. A tiny shared photographic head replaces only the
+  // legacy face group, leaving hat, parasol, body and collision root intact.
+  const compactHeads=new Map(),compactMats=new Map();
+  function compactHead(key,tier='near',tone=0){
+    if(!peopleAtlas)return null;key=key.replace(/-head$/,'');const i=faceNames.indexOf(key),tag=key+'-'+tier;if(i<0)return null;
+    const src=faceModels.get(tag);if(!src)return null;let geo=compactHeads.get(tag);
+    if(!geo){geo=src.clone();const uv=geo.attributes.uv,x=1024+(i%2)*512+8,y=1024+Math.floor(i/2)*512+8;
+      for(let j=0;j<uv.count;j++)uv.setXY(j,(x+Math.min(1,Math.max(0,uv.getX(j)))*496)/2048,(y+Math.min(1,Math.max(0,uv.getY(j)))*496)/2048);
+      uv.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();compactHeads.set(tag,geo);}
+    let mat=compactMats.get(tone);if(!mat){mat=new T.MeshStandardMaterial({map:peopleAtlas,color:[0xfff8ef,0xfff2e5,0xf4e1d1,0xf8e8da,0xecd5c2,0xfff0de][tone%6],roughness:.88,metalness:0,envMapIntensity:.10});compactMats.set(tone,mat);}
+    const mesh=new T.Mesh(geo,mat);mesh.castShadow=false;mesh.receiveShadow=true;mesh.name='R98 compact civilian face';return mesh;
   }
   const stats={ready:false,errors:0,walkers:0,portraitVisitors:0,nearRigs:0,farRigs:0,behaviors:{},total:0,moving:0,gesturing:0,static:0,visible:0,visibleMoving:0,visibleGesturing:0,visibleStatic:0,avoided:0,overlaps:0,activeFeet:0,rigMissing:0};
   let started=false;
@@ -206,22 +242,16 @@ const gionCrowd=(()=>{
   }
   function load(){
     if(started||!context||!T.GLTFLoader)return;started=true;
-    const faces=Promise.all(faceNames.map(loadFace));
-    // Reuse three compact shared rig meshes; sequential decode avoids
-    // simultaneously allocating multiple skeletons/textures on mobile.
+    const faces=loadFaces();
+    // Both tiers share the atlased albedo with their face; model loads remain
+    // sequential and only complete once geometry/atlas or fallback settled.
     (async()=>{for(const k of kinds){
-      try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');
-        // Only the shared near rigs get the original 1024px albedo.
-        // All farther rigs retain their compact 640px textures.
-        try{
-          const map=await new T.TextureLoader().loadAsync(root+k.replace('-rig','')+'-r94-albedo.webp');
-          a.scene.traverse(o=>{if(o.isMesh&&o.material.map){const old=o.material.map;map.flipY=old.flipY;map.colorSpace=old.colorSpace;map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());map.needsUpdate=true;o.material.map=map;old.dispose();}});
-        }catch(e){console.warn('R94 near albedo fallback',k,e);}
-        await faces;models.set(k,a)}
+      try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');await faces;models.set(k,a)}
       catch(e){stats.errors++;console.warn('crowd rig fallback',k,e)}finally{nearSettled.add(k);}
     }})();
-    (async()=>{for(const k of kinds){try{const a=await new T.GLTFLoader().loadAsync(root+k+'-r10-lod.glb?v=1');liteModels.set(k,a)}catch(e){stats.errors++;console.warn('R10 lite rig fallback',k,e);}}})();
+    (async()=>{for(const k of kinds){try{const a=await new T.GLTFLoader().loadAsync(root+k+'-r10-lod.glb?v=1');await faces;liteModels.set(k,a)}catch(e){stats.errors++;console.warn('R10 lite rig fallback',k,e);}}})();
   }
+
   people.forEach(crowdAppearanceR12.dress);
   // Keep two children with their parent on an adjacent pavement lane.
   for(const [adult,child] of [[10,12],[11,13]]){
@@ -255,15 +285,19 @@ const gionCrowd=(()=>{
     const result=m.clone();result.map=tex;result.needsUpdate=true;clothesCache.set(key,result);return result;
   }
   function makePerson(rec,detail,originals,lite=false){
-    const a=lite?liteModels.get(rec.kind):detail?originals?.get(rec.kind)||models.get(rec.kind):models.get(rec.kind);if(!a)return null;
+    const a=lite?liteModels.get(rec.kind):models.get(rec.kind);if(!a)return null;
     const g=new T.Group(),orientation=new T.Group(),pivot=new T.Group(),model=T.cloneSkinned(a.scene);
     pivot.add(model);orientation.add(pivot);g.add(orientation);pivot.updateMatrixWorld(true);
     bounds.setFromObject(model);bounds.getSize(size);bounds.getCenter(center);
     const sy=rec.h/size.y,sx=sy*rec.w;
     pivot.scale.set(sx,sy,sy);pivot.position.set(-center.x*sx,-bounds.min.y*sy,-center.z*sy);
     orientation.rotation.y=Math.PI; // authored source faces +Z
-    const skins=[];model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;if(rec.appearance){o.material=crowdAppearanceR12.material(o.material,rec,o);crowdAppearanceR12.ageGeometry(o,rec.appearance);if(o.isSkinnedMesh)skins.push(o);}else o.material=clothingMaterial(o.material,rec,detail);}});
-    for(const body of skins)localFace(body,rec,lite);
+    const skins=[];model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;if(rec.appearance){
+      const atlas=localFace(o,rec,lite);
+      if(!atlas)crowdAppearanceR12.ageGeometry(o,rec.appearance);
+      o.material=crowdAppearanceR12.material(o.material,rec,o,atlas);
+      if(o.isSkinnedMesh)skins.push(o);
+    }else o.material=clothingMaterial(o.material,rec,detail);}});
     let mixer=null,clip=a.animations.find(x=>/^walk$/i.test(x.name))||a.animations.find(x=>/walk/i.test(x.name));
     if(clip){mixer=new T.AnimationMixer(model);mixer.clipAction(clip).play();}
     const head=model.getObjectByName('Head'),spine=model.getObjectByName('Spine02'),arm=model.getObjectByName('RightArm'),forearm=model.getObjectByName('RightForeArm');
@@ -406,5 +440,5 @@ const gionCrowd=(()=>{
     stats.visibleWardrobeCombos=new Set(inView.map(r=>{const p=r.appearance;return [p.kind,p.top,p.bottom,p.pattern,p.hair,p.accent,p.trim].join('/');})).size;
     stats.total=stats.walkers;stats.ready=models.size===3&&liteModels.size===3;stats.staticRatio=stats.walkers?stats.static/stats.walkers:0;
   }
-  return {update,stats,people,registerClerk,preloadShared:load,nearSettled:(kind)=>nearSettled.has(kind),sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
+  return {update,stats,people,registerClerk,compactHead,compactReady:()=>!!peopleAtlas,preloadShared:load,nearSettled:(kind)=>nearSettled.has(kind),sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
 })();

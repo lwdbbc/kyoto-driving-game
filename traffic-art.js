@@ -24,8 +24,8 @@ const trafficArt=(()=>{
       // rendered. Existing original brake/turn materials keep updating even
       // while the surrogate high shell hides their meshes.
       const wheels=sedan?car.wheels.map(w=>w.joint):car.wheels;
-      const originals=host.children.filter(o=>!wheels.includes(o)&&!(o.isMesh&&o.material===shade)).map(o=>[o,o.visible]);
-      records.push({kind,c,car,host,sedan,wheels,originals,
+      const originals=host.children.filter(o=>!wheels.includes(o)&&!(o.isMesh&&(o.material===shade||o.userData?.r98VehicleShadow))).map(o=>[o,o.visible]);
+      records.push({kind,c,car,host,sedan,wheels,originals,paletteSeed:records.filter(r=>r.kind===kind).length,
         originalWheelX:wheels.map(w=>w.position.x),active:false,node:null});
   }
   function initialize(){
@@ -103,23 +103,17 @@ const trafficArt=(()=>{
           *(1.0-smoothstep(${(span-.14).toFixed(3)},${span.toFixed(3)},abs(trafficP.z)))
           *(1.0-smoothstep(.06,.30,brightness))*neutral
           *(1.0-smoothstep(.78,.96,abs(normalize(trafficN).y)));
-        roughnessFactor=mix(roughnessFactor,${detailed?'.060':'.17'},tm*.92);
+        roughnessFactor=mix(roughnessFactor,${detailed?'.075':'.105'},tm*.94);
       `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
-        metalnessFactor=mix(metalnessFactor,.12,tm*.90);
-      `).replace('#include <opaque_fragment>',`
-        #ifdef USE_ENVMAP
-          vec3 eyeR8=normalize(vViewPosition);
-          float frR8=pow(1.0-clamp(dot(normal,eyeR8),0.0,1.0),3.0);
-          vec3 glR8=getIBLRadiance(eyeR8,normal,${detailed?'.065':'.18'});
-          // The reflected landscape moves with the vehicle/view, not with a
-          // painted stripe. A cool tint and a small dark base preserve depth.
-          outgoingLight=mix(outgoingLight,glR8*vec3(.68,.80,.93),tm*(${detailed?'.31+.55*frR8':'.18+.36*frR8'}));
-        #endif
-        #include <opaque_fragment>`);
+        metalnessFactor=mix(metalnessFactor,.22,tm*.92);
+        // Glazing tint and roughness act on the already scheduled IBL
+        // lookup, rather than doing a second expensive environment sample.
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.047,.071),tm*.54);
+      `);
     };
-    m.customProgramCacheKey=()=> 'trafficGlass-v3-'+category+'-'+(detailed?'high':'standard');
+    m.customProgramCacheKey=()=> 'trafficGlass-r98-'+category+'-'+(detailed?'high':'standard');
     if('clearcoat' in m&&detailed){m.clearcoat=.76;m.clearcoatRoughness=.11;}
-    m.envMapIntensity=detailed?1.48:.84;
+    m.envMapIntensity=detailed?1.45:1.12;
   }
   // Wheel faces are perspective-correct rotating meshes, not a screen HUD.
   // The existing wheel, tire, brake/suspension and spin transforms remain;
@@ -131,12 +125,12 @@ const trafficArt=(()=>{
     const steel=kind==='bus'||kind==='truck';
     const cv=canvas(256,256,(a,w,h)=>{
       a.translate(128,128);const circ=(r,fill)=>{a.beginPath();a.arc(0,0,r,0,Math.PI*2);a.fillStyle=fill;a.fill()};
-      circ(127,'#181b20');circ(122,'#c5cbd1');circ(116,'#60666e');circ(109,'#d6dbe0');circ(103,'#242a30');
+      circ(127,'#171a1e');circ(123,'#73797c');circ(120,'#d8e0e3');circ(116,'#555f69');circ(111,'#e5e9eb');circ(107,'#787e83');circ(103,'#171c22');
       let gr=a.createRadialGradient(0,0,5,0,0,103);gr.addColorStop(0,'#777d81');gr.addColorStop(.60,'#8c9396');gr.addColorStop(.80,'#55595b');gr.addColorStop(1,'#25292d');circ(92,gr);
       for(let i=0;i<spokes;i++){
         a.save();a.rotate(i*Math.PI*2/spokes);
         if(steel){a.fillStyle='#15191d';a.beginPath();a.ellipse(0,72,16,24,0,0,Math.PI*2);a.fill();a.strokeStyle='#b4bbc1';a.lineWidth=3;a.stroke();}
-        else {const sg=a.createLinearGradient(-14,0,16,0);sg.addColorStop(0,'#525b65');sg.addColorStop(.42,'#e4e8ec');sg.addColorStop(.72,'#a4adb6');sg.addColorStop(1,'#444a51');a.fillStyle=sg;a.beginPath();a.moveTo(-10,20);a.lineTo(12,20);a.lineTo(25,105);a.lineTo(-16,105);a.closePath();a.fill();}
+        else {const sg=a.createLinearGradient(-14,0,16,0);sg.addColorStop(0,'#3b454f');sg.addColorStop(.18,'#9da8b0');sg.addColorStop(.42,'#f0f4f6');sg.addColorStop(.68,'#b9c4c8');sg.addColorStop(.85,'#5e6875');sg.addColorStop(1,'#28333c');a.fillStyle=sg;a.beginPath();a.moveTo(-10,20);a.lineTo(12,20);a.lineTo(25,105);a.lineTo(-16,105);a.closePath();a.fill();}
         a.restore();
       }
       circ(40,'#666e77');circ(34,'#b2bac2');
@@ -245,11 +239,12 @@ const trafficArt=(()=>{
       // Share UV/color texture. Standard avoids clearcoat, normals and
       // roughness textures entirely; high activates them only nearby.
       const m=o.material.clone(),std=new T.MeshStandardMaterial({
-        name:m.name,map:m.map,color:m.color,roughness:.61,metalness:.14,
-        envMap:environment,envMapIntensity:.58,side:m.side,
+        name:m.name,map:m.map,color:m.color,roughness:m.name==='traffic_body'?.31:.47,metalness:m.name==='traffic_body'?.44:.20,
+        envMap:environment,envMapIntensity:.82,side:m.side,
         emissive:m.emissive,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity
       });
       m.envMap=environment;m.envMapIntensity=1.15;
+      if(m.map){const target=min(4,renderer.capabilities.getMaxAnisotropy());if(m.map.anisotropy!==target){m.map.anisotropy=target;m.map.needsUpdate=true;}}
       if(hasR14&&rec.kind==='opposite'){o.geometry=o.geometry.clone();o.userData.r14Base=o.geometry.attributes.position.array.slice();}
       rec.sourceMeshes.push(o);
       if(m.name==='traffic_body'){
@@ -346,6 +341,7 @@ const trafficArt=(()=>{
   function update(mode,cam){
     if(!context||!cam)return;
     initialize();
+    r98VehicleFinish.updatePolice();
     // Accept boolean callers for safe backward compatibility during a
     // mixed-cache reload; current integration always passes the quality id.
     mode=mode===true?'high':mode===false?'eco':mode;
@@ -373,7 +369,7 @@ const trafficArt=(()=>{
         const c=(extraTraffic.find(x=>x.mesh===rec.car)||r31Service(rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null));
         const serial=rec.kind==='opposite'?(trafficDriverState()?.passSerial||0):(c?.serial||0);
         const near=show&&nearCars.has(rec);
-        trafficR14.sync(rec,serial,near,c,trafficClock());
+        trafficR14.sync(rec,serial+rec.paletteSeed,near,c,trafficClock());
         if(show){fleet.push(rec.profile.name);if(near){cabinCount++;occupantCount+=rec.cabin.count;}if(rec.r14u.r14Door.value)openDoors++;}
         }
       }

@@ -83,9 +83,9 @@ for (let l = 0; l < 3; l++) {
   let cv = canvas(4096, 384, (a, w, h) => {
     // 柔润手绘质感京都东山连峰：柔和圆润林冠山脊 + 重叠远山雾层 + 无垂直折痕
     const palette = [
-      { top: '#789bb0', mid: '#92b2c2', low: '#cde2eb', hill: 'rgba(104,142,162,0.28)' },
-      { top: '#4a756b', mid: '#608876', low: '#b4d0da', hill: 'rgba(62,102,90,0.34)' },
-      { top: '#2e5542', mid: '#426b4e', low: '#8fb1b0', hill: 'rgba(38,76,56,0.38)' },
+      { top: '#64869e', mid: '#82a3b2', low: '#b8cdd3', hill: 'rgba(83,119,139,0.34)' },
+      { top: '#426b62', mid: '#5e8371', low: '#94b2b4', hill: 'rgba(48,83,69,0.39)' },
+      { top: '#274d3b', mid: '#426e48', low: '#829f8d', hill: 'rgba(28,66,42,0.41)' },
     ][l];
     const phases = Array.from({ length: 6 }, () => rand(0, tau));
     const freqs = [2, 3, 5, 8, 14, 24];
@@ -141,13 +141,18 @@ for (let l = 0; l < 3; l++) {
     // 山谷轻岚雾带
     let grad = a.createLinearGradient(0, h - 140, 0, h);
     grad.addColorStop(0, 'rgba(220,236,242,0)');
-    grad.addColorStop(0.66, 'rgba(220,236,242,0.27)');
-    grad.addColorStop(1, 'rgba(220,236,242,0.78)');
+    grad.addColorStop(0.66, 'rgba(211,227,230,0.11)');
+    grad.addColorStop(1, 'rgba(211,227,230,0.32)');
     a.fillStyle = grad;
     a.fillRect(0, h - 140, w, 140);
     a.restore();
   });
-  let m = ink(cv, true, { fog: false, transparent: true, depthWrite: false });
+  // This horizon panorama spans 180 degrees of view: the generic
+  // 768-wide canvas limit turned its outline into a blurred strip.
+  // Downsample once to a deliberate 2048x192 source, retain mipmaps.
+  const panorama=canvas(2048,192);panorama.getContext('2d').drawImage(cv,0,0,2048,192);
+  const m = ink(panorama, true, { fog: false, transparent: true, depthWrite: false });
+  m.map.userData.r49StaticTexture=true;cv.width=cv.height=1;
   m.map.repeat.x = 2;
   m.map.wrapT = T.ClampToEdgeWrapping;
   ridgeMats.push(m);
@@ -159,7 +164,11 @@ for (let l = 0; l < 3; l++) {
   ]);
   obj.renderOrder = -25 + l;
 }
+// Periodic value-noise source for the water shader. Hardware interpolation
+// substitutes for four hash/sine evaluations per noise octave per fragment.
+const r98WaterNoise=(()=>{const n=128,bytes=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const q=Math.sin(x*37.7+y*118.3)*4321.11,i=(y*n+x)*4;bytes[i]=bytes[i+1]=bytes[i+2]=Math.round((q-Math.floor(q))*255);bytes[i+3]=255;}const t=new T.DataTexture(bytes,n,n,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=t.magFilter=T.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;return t;})();
 const waterUniforms = {
+  r98Noise:{value:r98WaterNoise},
   clock: { value: 0 },
   sunDir: { value: new T.Vector3(-0.62, 0.56, -0.55).normalize() },
   deepCol: { value: new T.Color(0x1f5c54) },
@@ -177,9 +186,10 @@ const river = new T.ShaderMaterial({
     'varying vec3 w; void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
   fragmentShader: `varying vec3 w;
 uniform float clock, rainAmt, lanternAmt;
+uniform sampler2D r98Noise;
 uniform vec3 sunDir, deepCol, skyCol, zenithCol, fogCol, glintCol;
 float h(vec2 p){return fract(sin(dot(p,vec2(37.7,118.3)))*4321.11);}
-float n(vec2 p){vec2 a=floor(p),t=smoothstep(0.,1.,fract(p));return mix(mix(h(a),h(a+vec2(1,0)),t.x),mix(h(a+vec2(0,1)),h(a+1.),t.x),t.y);}
+float n(vec2 p){vec2 a=floor(p),t=smoothstep(0.,1.,fract(p));return texture2D(r98Noise,(a+t+.5)/128.).r;}
 void main(){
   vec3 v=normalize(cameraPosition-w);
   vec2 uv=w.xz;
@@ -240,7 +250,7 @@ void main(){
   float specSun=pow(sunAlign,128.)*1.95+pow(sunAlign,22.)*.36+pow(sunAlign,5.)*.10;
   float sparkle=smoothstep(.66,.84,a)*(.28+.72*sunAlign);
   base+=glintCol*(specSun+sparkle*.42);
-  float distFog=smoothstep(98.,460.,distance(cameraPosition,w));
+  float distFog=smoothstep(135.,550.,distance(cameraPosition,w));
   gl_FragColor=vec4(mix(base,fogCol,distFog),1.);
 }`,
 });
@@ -306,28 +316,69 @@ const glowHaloMat = new T.SpriteMaterial({
   depthWrite: false,
   blending: T.AdditiveBlending,
 });
-const r97GlowNodes=[];let r97GlowFrame=0,r97GlowBudget=-1;const r97GlowPoint=V();
-function addLanternGlow(parent, x, y, z, scale = 1.35) {
+const r97GlowNodes=[];let r97GlowFrame=0,r97GlowBudget=-1;const r97GlowPoint=V(),r98GlowScale=V();
+let r98GlowBatch=null,r98GlowMat=null,r98GlowCapacity=0,r98GlowsDark=false;const r98GlowMatrix=new T.Matrix4(),r98GlowColor=new T.Color();const r98GlowStats={visible:0,draws:0};
+function addLanternGlow(parent, x, y, z, scale = 1.35, dynamic=false) {
   if (!context) return null;
   const sp = new T.Sprite(glowHaloMat);
   sp.position.set(x, y, z);
   sp.scale.set(scale, scale, 1);
+  sp.userData.r98DynamicGlow=dynamic;sp.visible=dynamic&&glowHaloMat.opacity>.003;
   parent.add(sp);r97GlowNodes.push(sp);
   return sp;
+}
+function r98GlowParentVisible(o){
+  // Lazy street groups may exist off-scene or be hidden by distance LOD.
+  for(let p=o.parent;p;p=p.parent){if(!p.visible)return false;if(p===scene)return true;}
+  return false;
+}
+function r98MakeGlowBatch(n){
+  if(r98GlowBatch&&r98GlowCapacity>=n)return;
+  if(!r98GlowMat){
+    r98GlowMat=new T.MeshBasicMaterial({map:glowHaloMat.map,color:glowHaloMat.color.clone(),
+      transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:0,side:T.DoubleSide});
+    // True view-facing billboards in the same main or mirror camera. The
+    // hardware instance matrix supplies centre and scale; no per-sprite draw.
+    r98GlowMat.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0,0.0,0.0,1.0);
+      vec2 billboardScale = vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+      mvPosition.xy += transformed.xy * billboardScale;
+      gl_Position = projectionMatrix * mvPosition;`);
+    };
+    r98GlowMat.customProgramCacheKey=()=> 'r98-static-lantern-billboard';
+  }
+  const cap=Math.max(64,2**Math.ceil(Math.log2(Math.max(1,n))));
+  if(r98GlowBatch){scene.remove(r98GlowBatch);r98GlowBatch.geometry.dispose();r98GlowBatch.dispose?.();}
+  r98GlowCapacity=cap;r98GlowBatch=new T.InstancedMesh(new T.PlaneGeometry(1,1),r98GlowMat,cap);
+  r98GlowBatch.name='r98-static-lantern-glow-batch';r98GlowBatch.count=0;r98GlowBatch.frustumCulled=false;r98GlowBatch.castShadow=r98GlowBatch.receiveShadow=false;scene.add(r98GlowBatch);
 }
 function r97CullGlows(cam){
   if(!context||!cam)return;
   const budget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
-  if(r97GlowBudget===budget&&++r97GlowFrame%8!==0)return;
-  r97GlowBudget=budget;
+  const opacity=glowHaloMat.opacity;
+  if(r98GlowMat){r98GlowMat.opacity=opacity;r98GlowMat.color.copy(glowHaloMat.color);}
+  if(opacity<=.003){if(!r98GlowsDark){if(r98GlowBatch){r98GlowBatch.visible=false;r98GlowBatch.count=0;}r98GlowStats.visible=r98GlowStats.draws=0;
+    for(const o of r97GlowNodes)if(o.userData.r98DynamicGlow)o.visible=false;}r98GlowsDark=true;return;}r98GlowsDark=false;
+  // Static lamps are rebuilt into one transparent draw every fourth frame;
+  // the moving taxi light retains its original independently tracked sprite.
+  if(r97GlowBudget===budget&&r98GlowBatch?.visible&&++r97GlowFrame%4!==0)return;
+  r97GlowBudget=budget;r98MakeGlowBatch(r97GlowNodes.length);
+  r98GlowMat.opacity=opacity;r98GlowMat.color.copy(glowHaloMat.color);let n=0;
   for(const o of r97GlowNodes){
     if(!o.parent)continue;
-    if(budget===0){o.visible=true;continue;}
-    // Only cheap ornamental halo sprites are culled. Actual physical
-    // lamps, traffic indicators, patrol lamps and their logic remain.
-    o.getWorldPosition(r97GlowPoint);const range=(budget>=2?40:58)+o.scale.x*4;
-    o.visible=r97GlowPoint.distanceToSquared(cam.position)<range*range;
+    const dynamic=o.userData.r98DynamicGlow,range=(budget>=2?42:58)+o.scale.x*4;
+    let show=r98GlowParentVisible(o);
+    if(show){o.getWorldPosition(r97GlowPoint);show=budget===0||r97GlowPoint.distanceToSquared(cam.position)<range*range;}
+    if(dynamic){o.visible=show;continue;}o.visible=false;if(!show)continue;
+    // Respect streamed opacity and its parent scale, not a detached lamp.
+    const fade=sat((o.material?.opacity??opacity)/Math.max(.001,opacity));
+    if(fade<.015)continue;
+    o.getWorldScale(r98GlowScale);r98GlowMatrix.makeScale(Math.abs(r98GlowScale.x),Math.abs(r98GlowScale.y),1).setPosition(r97GlowPoint);
+    r98GlowBatch.setMatrixAt(n,r98GlowMatrix);r98GlowColor.setRGB(fade,fade,fade);r98GlowBatch.setColorAt(n,r98GlowColor);n++;
   }
+  r98GlowBatch.count=n;r98GlowBatch.visible=n>0;r98GlowBatch.instanceMatrix.needsUpdate=true;
+  if(r98GlowBatch.instanceColor)r98GlowBatch.instanceColor.needsUpdate=true;
+  r98GlowStats.visible=n;r98GlowStats.draws=n?1:0;
 }
 function updateAirMotes(p) {
   if (!airMotes) return;
@@ -1294,23 +1345,23 @@ const ATMOS_PRESETS = {
     sunDir: [-0.62, 0.54, -0.56],
     sunOffset: [-48, 66, -40],
     sunCol: 0xfff3df,
-    sunInt: 3.02,
+    sunInt: 2.77,
     hemiSky: 0xd6e8fa,
-    hemiGround: 0x747b67,
-    hemiInt: 0.86,
+    hemiGround: 0x646f5f,
+    hemiInt: 0.91,
     rimCol: 0x8ec4ec,
     rimInt: 0.43,
-    zenith: 0x397db9,
-    horizon: 0xd7e5ee,
+    zenith: 0x286ca6,
+    horizon: 0xc0d6e3,
     cloud: 0xfffef9,
     cloudShade: 0xb1c2ce,
     skySun: 0xffedd5,
     waterDeep: 0x145966,
     waterSky: 0x6daac9,
     waterGlint: 0xfff4de,
-    fog: 0xdcebf2,
-    fogDensity: 0.00165,
-    exposure: 1.07,
+    fog: 0xc4d7df,
+    fogDensity: 0.00104,
+    exposure: 1.04,
     ridgeTint: [0xffffff, 0xffffff, 0xffffff],
     leafTint: 0xffffff,
     litCol: 0xb0a79a,
@@ -1343,7 +1394,7 @@ const ATMOS_PRESETS = {
     waterSky: 0x9faab6,
     waterGlint: 0xffd7ad,
     fog: 0xcdbfb5,
-    fogDensity: 0.0025,
+    fogDensity: 0.00168,
     exposure: 1.05,
     ridgeTint: [0xc7b2a1, 0x99a1ab, 0x7b8990],
     leafTint: 0xffdfbc,
@@ -1377,8 +1428,8 @@ const ATMOS_PRESETS = {
     waterSky: 0x344b68,
     waterGlint: 0x9aaed3,
     fog: 0x34445e,
-    fogDensity: 0.0029,
-    exposure: 1.18,
+    fogDensity: 0.00205,
+    exposure: 1.12,
     ridgeTint: [0x35435e, 0x26364c, 0x1c283e],
     leafTint: 0xa4b1cb,
     litCol: 0xffd87a,

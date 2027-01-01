@@ -64,7 +64,7 @@ const crowdMotionR10=(()=>{
     n.look.roll=clamp(moveAngle(n.look.roll,goalRoll,dt,gazeLimits.rollRate),-gazeLimits.roll,gazeLimits.roll);
     // Anatomical axes use the actor's body, not glTF's arbitrary joint
     // local axes. Parent-space application preserves bind neck position.
-    n.g.updateWorldMatrix(true,true);n.g.getWorldQuaternion(rootQ);
+    n.g.updateWorldMatrix(true,false);n.g.getWorldQuaternion(rootQ);
     upAxis.copy(baseUp).applyQuaternion(rootQ);rightAxis.copy(baseRight).applyQuaternion(rootQ);frontAxis.copy(baseFront).applyQuaternion(rootQ);
     yawQ.setFromAxisAngle(upAxis,n.look.yaw);rightAxis.applyQuaternion(yawQ);frontAxis.applyQuaternion(yawQ);
     pitchQ.setFromAxisAngle(rightAxis,n.look.pitch);frontAxis.applyQuaternion(pitchQ);rollQ.setFromAxisAngle(frontAxis,n.look.roll);
@@ -109,7 +109,7 @@ const crowdMotionR10=(()=>{
     to.copy(world);bone.parent.worldToLocal(to);to.sub(bone.position).normalize();
     if(from.lengthSq()<.1||to.lengthSq()<.1)return;
     delta.setFromUnitVectors(from,to);rot.copy(bone.quaternion).premultiply(delta);
-    bone.quaternion.slerp(rot,clamp(weight,0,1));bone.updateWorldMatrix(false,true);
+    bone.quaternion.slerp(rot,clamp(weight,0,1));bone.updateWorldMatrix(false,false);
   }
   function prop(n,kind){
     if(n.props?.[kind])return n.props[kind];
@@ -131,7 +131,7 @@ const crowdMotionR10=(()=>{
     const alarm=action==='alarm',photo=action==='photograph',talk=['meet','pair','greet','shopping','browse'].includes(action),umb=action==='umbrella';
     for(const side of ['Left','Right']){
       const arm=bs[side+'Arm'],fore=bs[side+'ForeArm'],hand=bs[side+'Hand'];if(!arm||!fore||!hand)continue;
-      n.g.updateMatrixWorld(true);arm.getWorldPosition(base);const local=n.g.worldToLocal(base.clone());const sign=local.x<0?-1:1;
+      n.g.updateWorldMatrix(true,false);arm.getWorldPosition(base);const local=n.g.worldToLocal(base.clone());const sign=local.x<0?-1:1;
       let elbow=[local.x+sign*.035*s,local.y-.22*s,local.z-.025*s];
       let wrist=[local.x+sign*.015*s,local.y-.44*s,local.z-.06*s];
       if(alarm){elbow=[local.x+sign*.10*s,local.y-.16*s,local.z-.08*s];wrist=[local.x+sign*.05*s,local.y-.05*s,local.z-.27*s];}
@@ -168,13 +168,25 @@ const crowdMotionR10=(()=>{
 
     // These torso offsets are layered on the freshly sampled clip, not
     // the prior modifier. Small weight shift keeps the head coordinated.
-    if(bs.Spine02){bs.Spine02.rotateZ((n.appearance?.age==='elder'?.013:0)*n.walkWeight*Math.sin(phase*6.283));bs.Spine02.rotateY(.045*idle*Math.sin(f*.43));bs.Spine02.rotateZ(.017*idle*Math.sin(f*.39));}
-    n.g.position.y=baseY;n.g.updateMatrixWorld(true);
+    const gait=Math.sin(phase*2*Math.PI),weight=n.walkWeight;
+    const age=n.appearance?.age,child=age==='child',elder=age==='elder';
+    if(bs.Spine02){
+      // Hips and chest counterrotate gently with each stride. Tourists
+      // carry their own body weight; elders take a slightly quieter step,
+      // children keep a lighter bounce. Absolute clip sampling prevents accumulation.
+      bs.Spine02.rotateZ((elder?.016:child?.013:.008)*weight*gait);
+      bs.Spine02.rotateY((elder?.025:.040)*weight*gait+.045*idle*Math.sin(f*.43));
+      bs.Spine02.rotateZ(.017*idle*Math.sin(f*.39));
+    }
+    if(bs.Hips){bs.Hips.rotateY(-.024*weight*gait);bs.Hips.rotateZ(.010*weight*gait);}
+    if(action==='alarm'&&bs.Spine02)bs.Spine02.rotateX(-.055);
+
+    n.g.position.y=baseY;n.g.updateWorldMatrix(true,false);
     boundedGaze(n,time,dt,idle,action,partner);
     // Follow the lowest toe at the planted point with a bounded pelvis
     // correction. This is clip-based grounding, not full environment IK.
     const feet=[bs.LeftToeBase,bs.RightToeBase].filter(Boolean);
-    if(feet.length){const minY=Math.min(...feet.map(o=>o.getWorldPosition(V()).y));const adjust=clamp(n.footRest+baseY-minY,-.090,.090);n.ground=lerp(n.ground,adjust,Math.min(1,dt*12));n.g.position.y+=n.ground;n.g.updateMatrixWorld(true);}
+    if(feet.length){const minY=Math.min(...feet.map(o=>o.getWorldPosition(V()).y));const adjust=clamp(n.footRest+baseY-minY,-.090,.090);n.ground=lerp(n.ground,adjust,Math.min(1,dt*12));n.g.position.y+=n.ground;n.g.updateWorldMatrix(true,false);}
     if(gesture||partner){gest(n,action,time,action==='alarm'?.60:action==='umbrella'?.92:idle,partner);}else hide(n);
     return true;
   }
@@ -220,7 +232,13 @@ const crowdMotionR10=(()=>{
       if(ta){x=prev.x+dx*away*dt*1.55;z=prev.z+dz*away*dt*1.55;}else{x=prev.x;z=prev.z;}
       trafficStats.alarm++;
     }else n.r94Anchor=null;
-    const mx=x-prev.x,mz=z-prev.z,d=Math.hypot(mx,mz),cap=dt*(alarm?1.65:1.80);
+    const mx=x-prev.x,mz=z-prev.z,d=Math.hypot(mx,mz);
+    // Don't skate sideways while a body finishes a reversal. Keep a tiny
+    // advancing step so the target heading remains available to the caller,
+    // then accelerate naturally once the hips face the travel vector.
+    const turn=d>.001?Math.abs(Math.atan2(Math.sin(Math.atan2(-mx,-mz)-n.g.rotation.y),Math.cos(Math.atan2(-mx,-mz)-n.g.rotation.y))):0;
+    const facing=alarm?1:.20+.80*stance(1-clamp((turn-.55)/1.95,0,1));
+    const cap=dt*(alarm?1.65:1.80)*facing;
     if(d>cap){x=prev.x+mx/d*cap;z=prev.z+mz/d*cap;}
     // The ordinary target was checked by safeWalker immediately before
     // entering this function. A bounded point on that already-swept path

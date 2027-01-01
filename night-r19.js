@@ -10,9 +10,10 @@ const nightR19 = (() => {
     if(!mat) {
       const cv=canvas(128,128,(a,w,h)=>{
         const g=a.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
-        g.addColorStop(0,'rgba(255,228,179,0.86)');
-        g.addColorStop(.28,'rgba(255,205,132,0.74)');
-        g.addColorStop(.62,'rgba(255,170,91,0.30)');
+        g.addColorStop(0,'rgba(255,238,206,0.94)');
+        g.addColorStop(.22,'rgba(255,214,152,0.80)');
+        g.addColorStop(.53,'rgba(255,176,103,0.30)');
+        g.addColorStop(.84,'rgba(255,171,102,0.055)');
         g.addColorStop(1,'rgba(255,153,65,0)');
         a.fillStyle=g;a.fillRect(0,0,w,h);
       });

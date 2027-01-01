@@ -60,12 +60,18 @@ const crowdAppearanceR12=(()=>{
   }
   const matCache=new Map(),shapes=new WeakMap();
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=t=>t*t*(3-2*t);
-  function material(m,rec,mesh){
+  function material(m,rec,mesh,atlas=null){
     if(!m.map?.image||!mesh.geometry)return m;
-    const ap=rec.appearance,key=ap.lookID+':'+m.uuid;
+    const ap=rec.appearance,key=ap.lookID+':'+m.uuid+(atlas?':r98':'');
     if(matCache.has(key))return matCache.get(key);
-    mesh.geometry.computeBoundingBox();const bb=mesh.geometry.boundingBox,minY=bb.min.y,rangeY=Math.max(.1,bb.max.y-minY);
+    mesh.geometry.computeBoundingBox();const bb=mesh.geometry.boundingBox,bodyY=mesh.geometry.userData.r98BodyY,minY=bodyY?bodyY[0]:bb.min.y,rangeY=Math.max(.1,bodyY?bodyY[1]:bb.max.y-minY);
     const result=m.clone(), tone=c=>{const v=new T.Color(c);return new T.Vector3(Math.sqrt(v.r),Math.sqrt(v.g),Math.sqrt(v.b));};
+    if(atlas){
+      // The source maps already contain baked photographic shading. The
+      // unified atlas removes three heavy per-fragment texture fetches; one
+      // single rough diffuse surface is more appropriate to everyday fabric.
+      result.map=atlas;result.normalMap=null;result.roughnessMap=null;result.metalnessMap=null;result.aoMap=null;result.color.set(0xffffff);result.roughness=.88;result.metalness=0;result.envMapIntensity=.10;
+    }
     // Stable individual complexion: preserve the photographic eye, lip and
     // hair pixels; tint only skin, in linear space, never the whole head.
     const faceIndex=((Math.imul(ap.lookID+107,2654435761)>>>25)+ap.id*3)%8;
@@ -77,12 +83,17 @@ const crowdAppearanceR12=(()=>{
     };
     result.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,uniforms);
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vR12Rest;').replace('#include <begin_vertex>','#include <begin_vertex>\nvR12Rest=position;');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vR12Rest;\nuniform vec3 r12Top,r12Bottom,r12Hair,r94Skin;\nuniform float r94Face;\nuniform vec2 r12Y;\nuniform float r12Age,r12Pattern,r12Kind;').replace('#include <map_fragment>',[
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vR12Rest;'+(atlas?'\nattribute float r98Head; varying float vR98Head;':'')).replace('#include <begin_vertex>','#include <begin_vertex>\nvR12Rest=position;'+(atlas?'\nvR98Head=r98Head;':''));
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vR12Rest;\nuniform vec3 r12Top,r12Bottom,r12Hair,r94Skin;\nuniform float r94Face;\nuniform vec2 r12Y;\nuniform float r12Age,r12Pattern,r12Kind;'+(atlas?'\nvarying float vR98Head;':'')).replace('#include <map_fragment>',[
         '#include <map_fragment>',
         'float r12h=(vR12Rest.y-r12Y.x)/r12Y.y;',
         'vec3 c12=sqrt(max(diffuseColor.rgb,vec3(0.0)));',
         'float l12=dot(c12,vec3(.33,.34,.33));',
+        atlas?'if(vR98Head>.5){':'',
+        // Preserve eyes, lips, brows and hair. Only warm skin texels receive
+        // complexion variation. Gray/brown hair retains its source strands.
+        atlas?'float hf=clamp(vR98Head-1.,0.,1.); float skinMask=smoothstep(.015,.075,c12.r-c12.g)*smoothstep(-.015,.045,c12.g-c12.b)*smoothstep(.24,.53,l12); vec3 hT=mix(vec3(1.),r94Skin*r94Skin,.55); diffuseColor.rgb*=mix(vec3(1.),hT,skinMask);':'',
+        atlas?'float hi=smoothstep(.66,.86,hf)*(1.-smoothstep(.18,.49,l12)); float agemix=r12Age>.5?.86:.55; vec3 ht=r12Hair*mix(.48,1.15,clamp(l12*2.5,0.,1.)); diffuseColor.rgb=mix(diffuseColor.rgb,ht*ht,hi*agemix); }else {':'',
         'bool yellow12=(c12.r>c12.g+.10&&c12.g>c12.b+.15&&c12.r>.48);',
         'bool exposed12=abs(vR12Rest.x)>r12Y.y*.19||r12h>.77;',
         'bool skin12=exposed12&&(c12.r>c12.g+.055&&c12.g>c12.b+.028&&c12.r>.38&&!yellow12);',
@@ -114,10 +125,10 @@ const crowdAppearanceR12=(()=>{
         '}',
         'vec3 fabric12=clamp(hue12*shade12*weave12,0.,1.);',
         'diffuseColor.rgb=mix(diffuseColor.rgb,fabric12*fabric12,.91);',
-        '}'
+        '}',atlas?'}':''
       ].join('\n'));
     };
-    result.customProgramCacheKey=()=> 'r94-wardrobe-skin';
+    result.customProgramCacheKey=()=> atlas?'r98-single-atlas-skin':'r94-wardrobe-skin';
     matCache.set(key,result);return result;
   }
   // Integrated vertex reshaping of child/elder heads, feathered to neck.
@@ -154,7 +165,16 @@ const crowdAppearanceR12=(()=>{
     if(!head||!torso)return;
     n.g.updateMatrixWorld(true);
     const hr=head.getWorldPosition(new T.Vector3());n.g.worldToLocal(hr);
-    const cx=hr.x,cz=hr.z,centerY=h*.942;
+    let cx=hr.x,cz=hr.z,centerY=h*.942,actualHeadTop=h,actualHeadWidth=null;
+    if(n.integratedFace&&['sunhat','flatcap','basecap'].includes(ap.accent)){
+      const fit=new T.Box3(),v=new T.Vector3();
+      n.model.traverse(o=>{
+        const mask=o.geometry?.attributes.r98Head;if(!o.isSkinnedMesh||!mask)return;
+        o.skeleton.update();
+        for(let j=0;j<mask.count;j++)if(mask.getX(j)>.99){o.getVertexPosition(j,v);o.localToWorld(v);n.g.worldToLocal(v);fit.expandByPoint(v);}
+      });
+      if(!fit.isEmpty()){const c=fit.getCenter(v);cx=c.x;cz=c.z;centerY=c.y;actualHeadTop=fit.max.y;actualHeadWidth=(fit.max.x-fit.min.x)*.5;}
+    }
     function add(bone,geo,color,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1){
       const a=new T.Object3D();a.position.set(x,y,z);a.rotation.set(rx,ry,rz);a.scale.set(sx,sy,sz);a.updateMatrix();
       let g=geo.index?geo.toNonIndexed():geo;g.applyMatrix4(a.matrix);g.applyMatrix4(n.g.matrixWorld);g.applyMatrix4(bone.matrixWorld.clone().invert());
@@ -163,7 +183,7 @@ const crowdAppearanceR12=(()=>{
       for(let i=0;i<p.count;i++){list.p.push(p.getX(i),p.getY(i),p.getZ(i));list.n.push(nm.getX(i),nm.getY(i),nm.getZ(i));list.c.push(c.r,c.g,c.b);}
       sets.set(bone,list);geo.dispose();if(g!==geo)g.dispose();
     }
-    const k=h/1.7,hw=(ap.age==='child'?.108:.093)*k*w;
+    const k=h/1.7,hw=actualHeadWidth?Math.max(.060*k,actualHeadWidth):(ap.age==='child'?.108:.093)*k*w;
     const box=(b,c,x,y,z,dx,dy,dz,rz=0)=>add(b,new T.BoxGeometry(dx,dy,dz),c,x,y,z,0,0,rz);
     const oval=(b,c,x,y,z,dx,dy,dz)=>add(b,new T.SphereGeometry(1,9,6),c,x,y,z,0,0,0,dx,dy,dz);
     const cyl=(b,c,x,y,z,r1,r2,t)=>add(b,new T.CylinderGeometry(r1,r2,t,14,1),c,x,y,z);
@@ -172,17 +192,17 @@ const crowdAppearanceR12=(()=>{
       // A real low fabric collar conceals the junction of the new neck
       // and the existing coat. It shares the torso attachment batch.
       const collar=ap.accent==='scarf'?ap.trim:ap.kind==='business-rig'?0xd9cfc2:ap.top;
-      add(torso,new T.CylinderGeometry(.073*k*w,.100*k*w,.058*k,12,1,true),collar,0,h*.790,-.004*k);
+      add(torso,new T.CylinderGeometry(.074*k*w,.106*k*w,.083*k,12,1,true),collar,0,h*.794,-.004*k);
     }
-    if(!n.integratedFace&&(a==='sunhat'||a==='flatcap'||a==='basecap')){
+    if(a==='sunhat'||a==='flatcap'||a==='basecap'){
       const brim=a==='sunhat'?hw*1.65:hw*1.22;
       if(a==='sunhat'){
-        cyl(head,c,cx,h-.027*k,cz,brim,brim,.010*k);
-        cyl(head,c,cx,h+.009*k,cz,hw*1.02,hw*1.15,.064*k);
-        cyl(head,0x4e423b,cx,h-.01*k,cz,hw*1.18,hw*1.18,.013*k);
+        cyl(head,c,cx,actualHeadTop-.055*k,cz,brim,brim,.010*k);
+        cyl(head,c,cx,actualHeadTop-.015*k,cz,hw*1.03,hw*1.14,.081*k);
+        cyl(head,0x4e423b,cx,actualHeadTop-.040*k,cz,hw*1.15,hw*1.18,.013*k);
       }else{
-        oval(head,c,cx,h-.016*k,cz,hw*1.13,.062*k,hw*1.25);
-        oval(head,c,cx,h-.046*k,cz-.063*k,brim*.91,.009*k,hw*1.06);
+        oval(head,c,cx,actualHeadTop-.031*k,cz,hw*1.13,.062*k,hw*1.25);
+        oval(head,c,cx,actualHeadTop-.064*k,cz-.063*k,brim*.91,.009*k,hw*1.06);
       }
     }
     if(!n.integratedFace&&(a==='bun'||a==='pony')){
@@ -213,6 +233,17 @@ const crowdAppearanceR12=(()=>{
       box(torso,c,0,h*.71,front-.012*k,.18*k*w,.20*k,.024*k);
       box(torso,0xb9ad91,-.059*k,h*.575,front-.037*k,.103*k,.072*k,.010*k);
       for(const sign of [-1,1])box(torso,c,sign*.075*k,h*.75,front,.021*k,.20*k,.020*k);
+    }
+    if(ap.kind==='business-rig'&&ap.accent!=='apron'){
+      // Readable at driving distance: contrasting shirt collar and a tie.
+      // These join the existing torso batch instead of adding draw calls.
+      box(torso,0xdad7ce,-.034*k,h*.75,front-.015*k,.06*k,.105*k,.018*k,-.3);
+      box(torso,0xdad7ce,.034*k,h*.75,front-.015*k,.06*k,.105*k,.018*k,.3);
+      box(torso,ap.trim,0,h*.697,front-.036*k,.042*k,.15*k,.019*k);
+    }else if(ap.role.includes('学生')){
+      box(torso,0xe1ded2,-.038*k,h*.755,front-.019*k,.058*k,.09*k,.02*k,-.37);
+      box(torso,0xe1ded2,.038*k,h*.755,front-.019*k,.058*k,.09*k,.02*k,.37);
+      box(torso,0x913e44,0,h*.717,front-.029*k,.055*k,.064*k,.023*k);
     }
     for(const [bone,a] of sets){
       const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(a.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(a.n,3));g.setAttribute('color',new T.Float32BufferAttribute(a.c,3));g.computeBoundingSphere();

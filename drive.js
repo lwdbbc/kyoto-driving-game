@@ -1224,6 +1224,10 @@ function render(audioTime) {
   if(r61ReversePass)r43Budget.claim('reverse camera');
   else if(r43CabinPass)r43Budget.claim('cabin mirror');
   else if(touchDevice&&r43Budget.active&&external&&r40PoliceVisual.exteriorPreviewActive()&&frames%(Math.max(6,mirrorCadence*2)*2)===0)r43Budget.claim('exterior mirror');
+  // A permanent low-detail landscape must precede optional streamed
+  // shops; otherwise high-speed mobile driving can expose empty valleys
+  // while every construction slot is consumed by closer decorations.
+  if(startupR20.allowed&&typeof r95Scenery!=='undefined')r95Scenery.prime();
   streetAtmosR15.tick(p.time,driverCam);
   waterUniforms.clock.value = p.time;
   if (typeof foliageWind !== 'undefined') foliageWind.value = p.time;

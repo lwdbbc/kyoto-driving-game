@@ -20,20 +20,34 @@ const r95Scenery=(()=>{
     let rgb;
     if(kind==='forest'){
      // Crown-size clustered mottling, not a giant smeared color patch.
-     const crown=smooth((b+.28*c-.32)/.69),g=10+32*crown+13*a;
-     rgb=[103+g*.74,114+g,98+g*.68];
+     // Mix stand-size crowns and shaded faces at distinct scales. A
+     // darker blue-green valley and warm sunlit crowns read as a forest
+     // even in the mipmapped view, without extra distant tree meshes.
+     const crown=smooth((b+.30*c-.27)/.78),slopeLight=8*(a-.5),g=8+42*crown+slopeLight;
+     const ridge=9*noise(u*16,v*16,16);
+     rgb=[65+g*.82+ridge,91+g+ridge*.8,69+g*.71+ridge*.45];
     }else if(kind==='field'){
-     const row=.5+.5*Math.cos((v*16+Math.sin(u*Math.PI*2)*.13)*Math.PI*2);
-     const furrow=smooth((row-.30)/.53),grain=19*(q-.5);
-     // Irrigation/parcel edges remain visible at middle distance; avoid
-     // thin shimmering stripes through a broad meadow.
-     const edge=Math.min(u,1-u,v,1-v),bank=1-smooth((edge-.012)/.038),patch=.93+.18*a;
-     rgb=[(116+furrow*25+grain)*patch+bank*29,(132+furrow*35+grain)*patch+bank*7,(82+furrow*17+grain)*patch+bank*19];
+     // Four adjacent plots, each with a different crop, irrigation
+     // banks and wide soft furrows which survive distance filtering.
+     const cx=Math.floor(u*2),cy=Math.floor(v*2),ax=fract(u*2),ay=fract(v*2);
+     const seed=cx+cy*2,fieldPal=[[103,127,65],[83,115,57],[139,143,82],[91,126,75]][seed];
+     const local=seed%2?ax:ay,across=seed%2?ay:ax;
+     const wave=2*Math.PI*(local*11+Math.sin(across*Math.PI*2)*.08);
+     const furrow=smooth((.5+.5*Math.cos(wave)-.23)/.70);
+     const edge=Math.min(ax,1-ax,ay,1-ay);
+     const bank=1-smooth((edge-.015)/.032),ditch=smooth((edge-.009)/.014)*(1-smooth((edge-.030)/.012));
+     const grain=16*(q-.5),patch=.91+.19*a;
+     rgb=[(fieldPal[0]+furrow*20+grain)*patch+bank*28-ditch*22,
+          (fieldPal[1]+furrow*29+grain)*patch+bank*12-ditch*16,
+          (fieldPal[2]+furrow*13+grain*.55)*patch+bank*14-ditch*10];
     }else if(kind==='soil'){
      const n=35*q;rgb=[163+n,150+n,122+n];
     }else{
-     const blades=15*(b-.5)+15*(c-.5),t=36*(a-.5);
-     rgb=[135+t+blades,151+t+blades,96+t*.7+blades*.5];
+     // More realistic meadow: subtle clumps and fine dry/mossy
+     // variations instead of large bright blotches near the road.
+     const blade=14*(c-.5)+10*(b-.5),t=13*(a-.5);
+     const tuft=smooth((b*.55+c*.45-.24)/.65);
+     rgb=[101+t+blade+tuft*15,127+t+blade+tuft*16,77+t*.64+blade*.60+tuft*12];
     }
     let i=(y*w+x)*4;d[i]=rgb[0];d[i+1]=rgb[1];d[i+2]=rgb[2];d[i+3]=255;
    }ctx.putImageData(im,0,0);
@@ -50,14 +64,17 @@ const r95Scenery=(()=>{
   if(!walls)walls=new T.MeshLambertMaterial({color:0xffffff,side:T.DoubleSide,map:texture(canvas(768,256,(a,W,H)=>{
    for(let k=0;k<3;k++){
     a.save();a.translate(k*256,0);a.scale(1,256/192);
-    const c=['#c5bcaa','#ded1b5','#a59a87'][k],w=256,h=192;a.fillStyle=c;a.fillRect(0,0,w,h);
+    const c=['#b9ad97','#ded2b9','#a59a87'][k],w=256,h=192;a.fillStyle=c;a.fillRect(0,0,w,h);
     for(let y=0;y<h;y+=3){a.fillStyle='rgba(76,67,51,.045)';a.fillRect(0,y,w,1);}
-    a.fillStyle='#574b3c';a.fillRect(0,0,w,10);a.fillRect(0,88,w,8);a.fillRect(0,h-9,w,9);
+    // Baked eaves and timber corner contact: one map, not extra AO sampling.
+    for(const y of [0,88,h-13]){const shade=a.createLinearGradient(0,y,0,y+16);shade.addColorStop(0,'rgba(39,30,24,.65)');shade.addColorStop(1,'rgba(39,30,24,0)');a.fillStyle=shade;a.fillRect(0,y,w,16);}
+    a.fillStyle='#604b38';a.fillRect(0,0,w,7);a.fillRect(0,88,w,6);a.fillRect(0,h-8,w,8);
     for(let x=0;x<w;x+=64){a.fillStyle='#635441';a.fillRect(x,0,4,h);}
     for(const y of [22,113])for(let col=0;col<4;col++){
      const x=col*64+11;a.fillStyle='#453f36';a.fillRect(x-3,y-3,44,53);
-     a.fillStyle=k===1?'#526b71':'#344e5a';a.fillRect(x,y,38,46);
-     a.fillStyle='#82999a';a.fillRect(x+2,y+2,34,7);
+     const pane=a.createLinearGradient(x,y,x+38,y+46);pane.addColorStop(0,k===1?'#a5bec0':'#91acb4');pane.addColorStop(.38,'#5e7980');pane.addColorStop(.65,'#425459');pane.addColorStop(1,'#283a3e');a.fillStyle=pane;a.fillRect(x,y,38,46);
+     a.fillStyle='rgba(220,224,204,.35)';a.fillRect(x+2,y+2,34,4);
+     a.fillStyle=k===1?'#c8aa80':'#694b35';for(let n=0;n<3;n++)a.fillRect(x-5+n*16,y+36,3,9);
      a.fillStyle='#675947';a.fillRect(x+17,y,3,46);a.fillRect(x,y+21,38,3);
      a.fillStyle='#e5d8b7';a.fillRect(x-5,y+47,48,3);
      if(col%2===0){a.fillStyle='#69543d';a.fillRect(x-7,y-6,52,5);}
@@ -78,8 +95,8 @@ const r95Scenery=(()=>{
  }
  function roofMat(){
   if(!roof)roof=new T.MeshLambertMaterial({color:0xffffff,side:T.DoubleSide,map:texture(canvas(512,256,(a,w,h)=>{
-   a.scale(2,2);w=256;h=128;a.fillStyle='#58605c';a.fillRect(0,0,w,h);
-   for(let y=0;y<h;y+=16){const g=a.createLinearGradient(0,y,0,y+16);g.addColorStop(0,'#424c4b');g.addColorStop(.38,'#727c79');g.addColorStop(.84,'#535e5d');g.addColorStop(1,'#394241');a.fillStyle=g;a.fillRect(0,y,w,16);
+   a.scale(2,2);w=256;h=128;a.fillStyle='#495657';a.fillRect(0,0,w,h);
+   for(let y=0;y<h;y+=16){const g=a.createLinearGradient(0,y,0,y+16);g.addColorStop(0,'#424c4b');g.addColorStop(.28,'#85908b');g.addColorStop(.69,'#5d6864');g.addColorStop(1,'#303a39');a.fillStyle=g;a.fillRect(0,y,w,16);
     for(let x=-16;x<w;x+=24){a.fillStyle='#363e3c';a.fillRect(x+(y%32?12:0),y,2,16);}
    }
   }),2,1)});
@@ -89,11 +106,11 @@ const r95Scenery=(()=>{
   // Existing silhouette remains. Add overlapping terrain shoulders,
   // natural forest crowns and directional valley shadows at the scale
   // which survives mipmapping in an actual 736px driving view.
-  const pal=[['#698d9f','#9eb5bc'],['#39665b','#87a998'],['#2d5843','#809b72']][layer];
+  const pal=[['#63839a','#91adb7'],['#365e54','#7f9e86'],['#244c36','#78965e']][layer];
   for(let j=0;j<350;j++){
    const x=hash(j,layer+9)*w,y=h-heights[Math.min(w-1,Math.floor(x))]+7+hash(j,layer+12)*125;
    const r=18+hash(j,layer+16)*60,rY=8+hash(j,layer+22)*28;
-   a.globalAlpha=.12+.20*hash(j,layer+32);a.fillStyle=pal[j%2];a.beginPath();a.ellipse(x,y,r,rY,(hash(j,layer)-.5)*.65,0,Math.PI*2);a.fill();
+   a.globalAlpha=.17+.24*hash(j,layer+32);a.fillStyle=pal[j%2];a.beginPath();a.ellipse(x,y,r,rY,(hash(j,layer)-.5)*.65,0,Math.PI*2);a.fill();
   }
   // Fine irregular ridgeline tree crowns, not screen-space sharpening.
   for(let x=0;x<w;x+=6){
@@ -109,7 +126,7 @@ const r95Scenery=(()=>{
  }
  function buildBase(){
   if(ground)return;
-  baseMat=worldMat('field',0xffffff,16);forestMat=worldMat('forest',0xffffff,23);centralMat=worldMat('grass',0xffffff,14);
+  baseMat=worldMat('field',0xffffff,40);forestMat=worldMat('forest',0xffffff,23);centralMat=worldMat('grass',0xffffff,10);
   ground=group();ground.name='r95-continuous-field-backdrop';
   // 2 persistent low-detail strips. No texture or tile appears from a
   // blank sky when turning around. World-space UVs match adjacent tiles.
@@ -154,9 +171,16 @@ const r95Scenery=(()=>{
   }}
   bake(g);g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.userData.r79ShadowRole=true;o.userData.r97NoShadow=true;}});q.part=r79StreamFade.prepare(g,false);q.created=performance.now();parts.push(q);stats.sectors++;
  }
+ // Reserve the permanent terrain fill before lazy optional shop/hamlet
+ // builders can consume every mobile construction slot. One job only;
+ // the existing budget still defers other construction on this frame.
+ function prime(){
+  if(ground||!context||!startupR20.allowed)return;
+  if(r43Budget.claim('distant countryside base'))buildBase();
+ }
  function update(p){
   if(!p||!context||!startupR20.allowed)return;
-  if(!ground){if(!r43Budget.claim('distant countryside'))return;buildBase();}
+  if(!ground){prime();if(!ground)return;}
   ground.visible=true;tick++;
   // Nearest requests first, and a single small job under the existing
   // scene construction budget. No geometrical upgrades for distant rows.
@@ -171,5 +195,5 @@ const r95Scenery=(()=>{
   const s=typeof seasonR21!=='undefined'?seasonR21.id:'spring';
   if(s!==lastSeason){lastSeason=s;const colors={spring:[0xffffff,0xffffff],summer:[0xd1e1bb,0xcbd8b8],autumn:[0xf0d9ab,0xdac4a3],winter:[0xd6ddda,0xc4d2d1],rain:[0xd3d9c1,0xbfcbbd]}[s]||[0xffffff,0xffffff];baseMat.color.setHex(colors[0]);forestMat.color.setHex(colors[1]);centralMat.color.setHex(colors[0]);}
  }
- return {tile,worldMat,villageWall,wallUV,roofMat,ridgeArt,update,stats};
+ return {tile,worldMat,villageWall,wallUV,roofMat,ridgeArt,prime,update,stats};
 })();

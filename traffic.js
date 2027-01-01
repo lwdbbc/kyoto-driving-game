@@ -941,8 +941,7 @@ function addCabinOccupant(parent, x, y, z, shirtCol = 0x2c3640, capCol = 0) {
 function addTrafficWheel(parent, wheels, x, z, r, w) {
   const wg = group(parent, x, r, z);
   const sign = Math.sign(x);
-  rod(wg, rubber, [-w, 0, 0], [w, 0, 0], r, r, 18);
-  ring(wg, 0x17181b, sign * (w * 0.78), 0, 0, r * 0.82, r * 0.16, 0, PI / 2, 18);
+  r98VehicleFinish.sidewall(wg,sign,r,w,.59);
   rod(wg, silver, [sign * (w * 0.82), 0, 0], [sign * (w * 1.04), 0, 0], r * 0.58, r * 0.58, 16);
   for (let i = 0; i < 5; i++) {
     const a = (i * tau) / 5;
@@ -1027,7 +1026,7 @@ function buildKyotoBus() {
   box(body, 0x454d4c, 0, 2.76, -0.4, 1.2, 0.23, 0.94);
   bake(body);
   attachLightHalos(root, 0.86, 0.78, -3.9, 0.82, 3.9, 0.86, 0.72);
-  shadow(root, 0, 0, 3.3, 8.6, 0.036);
+  r98VehicleFinish.shadow(root,3.12,8.42,.036);
   return { root, wheels, brakeLamps, halfL: 4.1, halfW: 1.32 };
 }
 function buildKyotoTaxi() {
@@ -1060,7 +1059,7 @@ function buildKyotoTaxi() {
   // 标志性京都出租车发光顶灯 + 顶灯辉光 + 前挡绿光「空車」标牌 + 双后视镜 + 双面商业绿牌
   box(body, 0x2a2e2c, 0, 1.44, -0.08, 0.34, 0.06, 0.22);
   oval(body, lit, 0, 1.54, -0.08, 0.25, 0.13, 0.16, 0, 0, 12);
-  if (typeof addLanternGlow === 'function') addLanternGlow(root, 0, 1.56, -0.08, 0.85);
+  if (typeof addLanternGlow === 'function') addLanternGlow(root, 0, 1.56, -0.08, 0.85, true);
   box(body, unlit(0x2cf08c), -0.44, 0.96, -1.04, 0.26, 0.08, 0.04);
   const taxiPlate = label('京都500 あ10-28', '#1b5d3b', '#f8f6eb', 256, 96, 36, 'sans-serif');
   plane(body, taxiPlate, 0, 0.43, -2.26, 0.44, 0.16, PI);
@@ -1074,7 +1073,7 @@ function buildKyotoTaxi() {
   }
   bake(body);
   attachLightHalos(root, 0.66, 0.64, -2.3, 0.68, 2.3, 0.72, 0.62);
-  shadow(root, 0, 0, 2.6, 5.2, 0.036);
+  r98VehicleFinish.shadow(root,2.48,5.03,.036);
   return { root, wheels, brakeLamps, halfL: 2.55, halfW: 1.08 };
 }
 function buildKeiTruck() {
@@ -1111,7 +1110,7 @@ function buildKeiTruck() {
   }
   bake(body);
   attachLightHalos(root, 0.54, 0.66, -1.8, 0.52, 1.72, 0.64, 0.52);
-  shadow(root, 0, 0, 2.2, 4.2, 0.036);
+  r98VehicleFinish.shadow(root,2.12,4.02,.036);
   return { root, wheels, brakeLamps, halfL: 2.05, halfW: 0.95 };
 }
 const extraTraffic = [

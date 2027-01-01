@@ -39,8 +39,9 @@ const peopleArt=(()=>{
     stats.registered++;actors.push(rec);
   }
   function headFor(rec){
-    const asset=loaded.get(rec.key);if(!asset)return null;
-    const obj=asset.scene.clone(true),orient=new T.Group();
+    const compact=!rec.isPolice&&typeof gionCrowd!=='undefined'?gionCrowd.compactHead?.(rec.key,rec.dist<10?'near':'lite',rec.id%6):null;
+    const asset=loaded.get(rec.key);if(!compact&&!asset)return null;
+    const obj=compact||asset.scene.clone(true),orient=new T.Group();
     const b=new T.Box3().setFromObject(obj),size=b.getSize(new T.Vector3()),center=b.getCenter(new T.Vector3());
     if(size.y<.001)return null;
     const variant=rec.isPolice?(rec.id%3-1)*.025:[-.065,.04,-.025,.075,-.045,.015,.055,-.005][rec.id%8];
@@ -51,11 +52,11 @@ const peopleArt=(()=>{
     const depth=rec.isPolice?1:[.96,1.04,1.02,.94,1.055,.985][rec.id%6];
     obj.scale.set(s*(1+variant),s,s*depth);
     obj.position.set(-center.x*s*(1+variant),-.045-b.min.y*s,-center.z*s*depth);
-    if(!rec.isPolice){
+    if(!rec.isPolice&&!compact){
       const tint=[0xfff5ec,0xf4e1d1,0xe8cebf,0xffedda,0xf1dccb,0xe4cabb][rec.id%6];
       obj.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.multiply(new T.Color(tint));}});
     }
-    orient.rotation.y=Math.PI;orient.add(obj);
+    orient.rotation.y=Math.PI;orient.add(obj);orient.userData.r98Compact=!!compact;
     rec.head.add(orient);orient.visible=false;orient.updateWorldMatrix(true,true);
     return orient;
   }
@@ -222,12 +223,16 @@ const peopleArt=(()=>{
         }
         continue;
       }
-      if(enabled&&vis&&stats.policeReady&&Math.hypot(point.x,point.z)>1&&rec.dist<30)load(rec.key);
-      if(enabled&&vis&&rec.dist<(rec.newHead?.visible?15:12)&&loaded.has(rec.key))candidates.push(rec);
+      if(enabled&&vis&&stats.policeReady&&Math.hypot(point.x,point.z)>1&&rec.dist<30){
+        if(typeof gionCrowd!=='undefined'&&!gionCrowd.compactReady?.())load(rec.key);
+      }
+      const compact=typeof gionCrowd!=='undefined'&&gionCrowd.compactReady?.();
+      if(enabled&&vis&&rec.dist<(rec.newHead?.visible?23:20)&&(compact||loaded.has(rec.key)))candidates.push(rec);
     }
     candidates.sort((a,b)=>a.dist-b.dist);
     const constrained=typeof shadowRes==='number'&&shadowRes<=512;
-    const near=new Set(candidates.slice(0,constrained?4:6));
+    const shared=typeof gionCrowd!=='undefined'&&gionCrowd.compactReady?.();
+    const near=new Set(candidates.slice(0,shared?(constrained?10:14):(constrained?4:6)));
     for(const rec of actors){
       if(rec.isPolice)continue;
       if(near.has(rec)&&!rec.newHead)rec.newHead=headFor(rec);

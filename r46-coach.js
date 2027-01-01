@@ -8,17 +8,28 @@ const r46Coach=(()=>{
     return registerEnvMat(new T.MeshPhysicalMaterial({color:c,roughness:rough,metalness:metal,
       clearcoat:coat,clearcoatRoughness:.12,envMap:environment,envMapIntensity:.85,side:T.DoubleSide}));
   }
-  function diode(c){return new T.MeshBasicMaterial({color:c,side:T.DoubleSide,toneMapped:false});}
+  function diode(c){return new T.MeshBasicMaterial({color:c,side:T.DoubleSide,toneMapped:false,vertexColors:true});}
   function createMesh(parent,n,material){
     const d=r46CoachFit[n],g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(d.p,3));g.setIndex(d.i);g.computeVertexNormals();
+    // A baked optical gradient in the already-fitted LED triangles gives a
+    // bright diode channel and darker lens edge rather than a flat sticker.
+    // Color multipliers are shared by real brake/indicator materials.
+    if(['rearLED','centreBrake','amberL','amberR','frontDRL','frontProjector'].includes(n)||material.vertexColors){
+      const colors=[],period=n==='rearLED'?.062:.041;
+      for(let i=0;i<d.p.length;i+=3){
+        const x=d.p[i],y=d.p[i+1],z=d.p[i+2],fine=.88+.12*Math.cos((x+z*.17)*tau/period);
+        const lens=n==='rearLED'?(.83+.17*Math.cos((y-.71)*PI*17)): .9+.1*Math.cos((y+z*.1)*PI*12);
+        const v=max(.55,min(1,fine*lens));colors.push(v,v,v);
+      }g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    }
     const m=new T.Mesh(g,material);m.name='R46 fitted '+n;m.castShadow=false;m.receiveShadow=true;
     parent.add(m);stats.meshes++;stats.triangles+=d.i.length/3;return m;
   }
   function build(parent,bodyMaterials){
-    const smoked=mat(0x201b23,.23,.18,.85),frontSmoked=mat(0x15252c,.23,.21,.94);
+    const smoked=mat(0x27161d,.17,.19,.72),frontSmoked=mat(0x16252c,.16,.22,.72);
     const satin=mat(0x151c20,.48,.22,.28),metal=mat(0xc7d1d2,.26,.81,.42),hole=diode(0x080a0d);
-    const light={tail:diode(0xcd2632),brake:diode(0xff4b40),offRed:diode(0x4a1520),
+    const light={tail:diode(0xe0242f),brake:diode(0xff5a46),offRed:diode(0x4a1520),
       amber:diode(0xffb03b),offAmber:diode(0x663822),day:diode(0xdcecf8),
       head:diode(0xf7f3df),dimHead:mat(0x87969a,.18,.45,.85)};
     createMesh(parent,'rearHousing',smoked);createMesh(parent,'frontHousing',frontSmoked);
@@ -38,10 +49,13 @@ const r46Coach=(()=>{
     if(key!==f.previous){
       f.previous=key;
       for(const m of f.bodyMaterials){
-        m.roughness=wet?(high?.16:.21):(high?.26:.34);
-        m.metalness=.72;m.envMapIntensity=high?1.40:1.18;
-        if('clearcoat' in m){m.clearcoat=high?.96:.80;m.clearcoatRoughness=wet?.055:high?.09:.13;}
-        if(m.normalScale)m.normalScale.set(.72,.72);
+        // Show a deep green body tone and crisp grazing highlights, not
+        // grey chrome. Retain the existing texture and environment; no new
+        // reflection camera/render target. Less noisy body normals.
+        m.roughness=wet?(high?.18:.24):(high?.24:.34);
+        m.metalness=.38;m.envMapIntensity=high?1.32:1.12;
+        if('clearcoat' in m){m.clearcoat=high?.76:.62;m.clearcoatRoughness=wet?.07:high?.10:.14;}
+        if(m.normalScale)m.normalScale.set(.26,.26);
       }
       Object.assign(stats,{paintMode:key,wet,high});
     }

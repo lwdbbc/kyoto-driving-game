@@ -12,12 +12,17 @@ function patch(g,positions,mat){
  for(let y=0;y<15;y++)for(let x=0;x<21;x++){uv.push(x/20,y/14);if(x&&y){const i=y*21+x;ix.push(i-22,i-1,i-21,i-21,i-1,i);}}
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);geo.computeVertexNormals();
+ // A real rear glass tint darkens smoothly at the upper edge. Per-vertex
+ // colors on the already-existing patch: no texture or new geometry/pass.
+ if(mat.vertexColors){const tint=[];for(let y=0;y<15;y++)for(let x=0;x<21;x++){
+   const t=sat(y/14),v=.68+.32*ease(t);tint.push(v*.95,v*.99,min(1,v*1.04));
+ }geo.setAttribute('color',new T.Float32BufferAttribute(tint,3));}
  const m=new T.Mesh(geo,mat);m.castShadow=false;m.receiveShadow=true;g.add(m);return m;
 }
 function add(g){
  const rubber=new T.MeshStandardMaterial({color:0x242627,roughness:.74,metalness:.02,side:T.DoubleSide});
- const glass=registerEnvMat(new T.MeshPhysicalMaterial({color:0x243846,roughness:.16,metalness:.09,
-  clearcoat:1,clearcoatRoughness:.09,envMap:environment,envMapIntensity:1.20,side:T.DoubleSide}));
+ const glass=registerEnvMat(new T.MeshPhysicalMaterial({color:0x152b38,roughness:.095,metalness:.18,
+  clearcoat:.72,clearcoatRoughness:.075,envMap:environment,envMapIntensity:1.34,side:T.DoubleSide,vertexColors:true}));
  patch(g,gasketPos,rubber);patch(g,glassPos,glass);cinematicArt.stats.coach=true;
 }
 return {add};

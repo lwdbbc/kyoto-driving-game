@@ -34,17 +34,26 @@ const gionPilot = (() => {
       const m=o.material;
       o.castShadow=!m.transparent;o.receiveShadow=true;
       if(m.name==='green_coachwork'){
-        m.envMapIntensity=1.18;m.envMap=environment;registerEnvMat(m);bodyMaterials.push(m);
+        // The authored ORM atlas has near-zero metallic paint on this
+        // primitive and dark roughness; its G/B multiply scalar controls
+        // to near-mirror dielectric. Use measured scalar values on the
+        // actual green paint only. Keep color/door panel and normal atlas;
+        // trim/glass keep their own materials. Two texture samples removed.
+        m.roughnessMap=null;m.metalnessMap=null;m.envMapIntensity=1.28;m.envMap=environment;
+        m.needsUpdate=true;registerEnvMat(m);bodyMaterials.push(m);
       }else if(m.name==='rear_and_side_glazing'){
-        m.envMapIntensity=1.0;m.envMap=environment;m.color.setHex(0x142a31);m.opacity=1;m.transparent=false;m.depthWrite=true;m.roughness=.13;registerEnvMat(m);
+        m.envMapIntensity=1.34;m.envMap=environment;m.color.setHex(0x152b38);m.opacity=1;m.transparent=false;m.depthWrite=true;m.roughness=.095;m.metalness=.18;if('clearcoat' in m){m.clearcoat=.72;m.clearcoatRoughness=.075;}registerEnvMat(m);
       }
     });
     coachGlassR9.add(coach);
     // The rear and front trim are fitted to the original shell. Existing
     // light and fog projection controllers remain authoritative.
     const finish=r46Coach.build(coach,bodyMaterials);
-    box(coach,0x171f1c,0,.58,2.474,.52,.19,.016);
-    plane(coach,label('京  み  08·16','#f7f5dc','#184839',320,110,57,'sans-serif'),0,.58,2.485,.464,.154);
+    box(coach,0x171f1c,0,.58,2.474,.50,.214,.016);
+    const playerPlate=r98VehicleFinish.plate('京都 330|み 08-16');
+    plane(coach,playerPlate,0,.58,2.485,.454,.197);
+    box(coach,0x171f1c,0,.36,-2.462,.48,.182,.018);
+    plane(coach,playerPlate,0,.36,-2.476,.444,.170,PI);
     box(coach,unlit(0xfff3cf),0,.672,2.486,.13,.012,.012);
     disk(coach,silver,0,.981,2.482,.038,.009,24);
     disk(coach,0x173d31,0,.981,2.488,.027,.008,20);

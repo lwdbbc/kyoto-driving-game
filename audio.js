@@ -569,6 +569,7 @@ const r40PoliceAudio=(()=>{
     if(c&&!c.done&&typeof window.r40SupportPolicePose==='function'){
       try{const second=window.r40SupportPolicePose();if(second&&second.active!==false)poses.push(['support',second]);}catch{}
     }
+    if(c?.r65Chasing&&!c.done){const extra=r35Enforcement.r62ExtraPose();if(extra)poses.push(['reinforcement',extra]);}
     return poses.filter(([id,q])=>Number.isFinite(q.x)&&Number.isFinite(q.s))
       .map(([id,q])=>({id,dx:q.x-p.x,ds:q.s-p.s,d:Math.hypot(q.x-p.x,q.s-p.s)}));
   }

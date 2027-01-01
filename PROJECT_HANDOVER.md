@@ -1,6 +1,6 @@
 # 《京都兜风（kyoto-drive）》项目交接说明（PROJECT_HANDOVER.md）
 
-> 当前 R92 执法三级规则、及时出警、逃逸证据及回归见 [R92 交接](R92-HANDOVER.md)。R91 巡航提速、危险驾驶分级、真实输入及回归、发布指纹见 [R91 交接](R91-HANDOVER.md)。R90 根因及历史连续输入记录见 [R90 交接](R90-HANDOVER.md)。早期 R89 真机未通过，部署责任最新由 Claude 承担。近期测试分支的停车、相册、追捕及发布记录见 [R89 交接](R89-HANDOVER.md)、[R88 交接](R88-HANDOVER.md)、[R87 交接](R87-HANDOVER.md)、[R86 交接](R86-HANDOVER.md) 与 [R85 交接](R85-HANDOVER.md)。下文保留早期架构和部署背景。
+> 当前 R93 追逐力度与协同专项见 [R93 交接](R93-HANDOVER.md)。R92 执法三级规则、及时出警、逃逸证据及回归见 [R92 交接](R92-HANDOVER.md)。R91 巡航提速、危险驾驶分级、真实输入及回归、发布指纹见 [R91 交接](R91-HANDOVER.md)。R90 根因及历史连续输入记录见 [R90 交接](R90-HANDOVER.md)。早期 R89 真机未通过，部署责任最新由 Claude 承担。近期测试分支的停车、相册、追捕及发布记录见 [R89 交接](R89-HANDOVER.md)、[R88 交接](R88-HANDOVER.md)、[R87 交接](R87-HANDOVER.md)、[R86 交接](R86-HANDOVER.md) 与 [R85 交接](R85-HANDOVER.md)。下文保留早期架构和部署背景。
 
 > **交接日期**：2026-12-18  
 > **当前最新线上可用版本**：`v20261217n`  

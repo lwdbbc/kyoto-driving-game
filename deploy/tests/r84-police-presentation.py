@@ -1,6 +1,7 @@
 """Chromium replay of a controlled arrival on an existing road.
 The test exposes private functions through the browser request handler.
-Nothing is installed in the shipped game."""
+Nothing is installed in the shipped game. R93 updates the deliberate
+arrival duration while retaining R84 reveal, collision, parking and mix tests."""
 import json
 import os
 from pathlib import Path
@@ -34,7 +35,7 @@ with sync_playwright() as playwright:
           render:renderSupport,
         };
         """
-        pointer = ' return {audit,validateResponse,activeChase,activeFlight,r83Surrender,'
+        pointer = ' return {audit,r92PoliceImpact,validateResponse,activeChase,activeFlight,r83Surrender,'
         assert pointer in original
         route.fulfill(response=response, body=original.replace(pointer, insertion + pointer, 1))
 
@@ -71,7 +72,9 @@ with sync_playwright() as playwright:
     }""")
     print('ARRIVALS', json.dumps(rows, ensure_ascii=False), flush=True)
     assert [row['level'] for row in rows] == [1, 2, 3], rows
-    assert [row['duration'] for row in rows] == [5.5, 4.5, 3.7], rows
+    # R93 intentionally shortens these authored scene animations only.
+    for row, ceiling in zip(rows, [5.0, 4.1, 3.25]):
+        assert 2.7 < row['duration'] < ceiling, row
     for row in rows:
         assert row['created'] and row['far'] and not row['near'], row
         assert row['distance'] >= 87.5 and row['travel'] > 10, row
@@ -105,9 +108,18 @@ with sync_playwright() as playwright:
     assert 0 < inside['totalTarget'] < outside['totalTarget'] <= .062
     assert inside['sources'][0]['cutoff'] < outside['sources'][0]['cutoff']
     assert inside['bgmVolume'] == outside['bgmVolume'] == .47
+    # Controlled mixer-only diagnostic: three known independent virtual
+    # source poses. This does not count as full driving chain evidence.
+    page.evaluate("""()=>{window.r40SupportPolicePose=()=>({x:state.x+5,s:state.s+3,v:3,active:true});
+      r35Enforcement.r62ExtraPose=()=>({x:state.x-5,s:state.s-3,v:3});
+      trip.flags.r35Case.r65Chasing=true;external=true;soundMix(state,false,true)}""")
+    page.wait_for_timeout(500)
+    triple=page.evaluate('r40PoliceAudio.stats()')
+    assert triple['voices']==3 and triple['totalTarget']<=.0620001 and triple['bgmVolume']==.47,triple
+    assert {q['id'] for q in triple['sources']}=={'primary','support','reinforcement'},triple
     assert not errors, errors
     (proof / 'results.json').write_text(json.dumps(
-        {'arrivals': rows, 'mirror': box, 'outside': outside, 'inside': inside, 'errors': errors},
+        {'arrivals': rows, 'mirror': box, 'outside': outside, 'inside': inside, 'triple': triple, 'errors': errors},
         ensure_ascii=False, indent=2))
     print('PRESENTATION PASS', outside['totalTarget'], inside['totalTarget'], flush=True)
     browser.close()

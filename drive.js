@@ -1,9 +1,9 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const qualityModes = {
-  eco: { ratio: 0.85, shadow: 0, mirror: 6 },
-  standard: { ratio: 1.25, shadow: 1024, mirror: 4 },
-  high: { ratio: 1.85, shadow: 2048, mirror: 3 },
+  eco: { ratio: 1.0, shadow: 0, mirror: 6 },
+  standard: { ratio: 1.50, shadow: 1024, mirror: 4 },
+  high: { ratio: Infinity, shadow: 2048, mirror: 3 },
 };
 const qualityKey = 'kyoto.graphics.quality';
 const touchDevice = _isCoarsePointer || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -15,7 +15,7 @@ try {
 } catch {}
 // traffic.js uses high to decide whether to refresh sunlight shadows.
 let appliedQuality;
-let r43BRenderZone=false,r43BeforeRatio=null,r43ZoneRatio=null;
+let r43BRenderZone=false,r43BeforeRatio=null,r43ZoneRatio=null,r96ChaseCap=false;
 let r61SnapPending=null,r61SnapBlobURL='';
 function r61ClearSnapshot(){
   r61SnapPending=null;
@@ -52,11 +52,19 @@ function r61ImpoundSnapshot(p){
     },'image/jpeg',.70);
   }catch{cleanup();}
 }
-const r43RatioCap=()=>r49Memory.apple?(qualityMode==='high'?1.15:qualityMode==='standard'?.95:.85):(qualityMode==='high'?1.45:qualityMode==='standard'?1.15:.85);
+const r43RatioCap=()=>{
+  // Preserve the accepted, conservative memory cap during real pursuit.
+  // Outside pursuit a quiet B approach can use a clearer native budget.
+  const chase=r49Memory.chaseBudget||(typeof r35Enforcement!=='undefined'&&typeof trip!=='undefined'&&trip?.flags&&r35Enforcement.activeChase());
+  if(chase)return r49Memory.apple?(qualityMode==='high'?1.15:qualityMode==='standard'?.95:.85):(qualityMode==='high'?1.45:qualityMode==='standard'?1.15:.85);
+  return qualityMode==='high'?Math.min(devicePixelRatio||1,1.65):qualityMode==='standard'?1.25:1;
+};
 function r43ApproachBudget(p){
   if(!context||!touchDevice)return;
   const distance=Math.hypot(p.x+700,p.s-270);
-  const chase=r49Memory.chaseBudget||(typeof r35Enforcement!=='undefined'&&r35Enforcement.activeChase());
+  const chase=r49Memory.chaseBudget||(typeof r35Enforcement!=='undefined'&&typeof trip!=='undefined'&&trip?.flags&&r35Enforcement.activeChase());
+  const changedChase=chase!==r96ChaseCap;r96ChaseCap=chase;
+  if(r43BRenderZone&&changedChase&&typeof r79Perf!=='undefined')r79Perf.apply();
   if(!r43BRenderZone&&(chase||distance<(r49Memory.apple?330:235))){
     r43BRenderZone=true;r43BeforeRatio=renderer.getPixelRatio();
     r43ZoneRatio=min(r43BeforeRatio,r43RatioCap());
@@ -96,7 +104,7 @@ let baseFov = 60;
 // R90: restore R87 adaptive pixel budget; never allocate a lifted B canvas
 // from idle-time frame intervals. Maintain the user-accepted quality profile.
 const r79Perf=(()=>{
-  const factors=[1,.88,.77,.68];
+  const factors=[1,.84,.65,.46];
   let pressure=0,mode=null,ema=16.7,lowSince=null,goodSince=null,lastChange=-Infinity,seen=0,slow=0;
   const stats={samples:0,changes:0,downs:0,ups:0,pressure:0,frameMs:0,fpsEstimate:0,ratio:0,requested:0,zoneCap:false};
   function requested(){
@@ -113,6 +121,7 @@ const r79Perf=(()=>{
       applyShadowResolution(size);
     }
     if(context&&cinema.setBudget)cinema.setBudget(pressure);
+    r96ResolutionInfo();
     if(r43BRenderZone){r43BeforeRatio=min(devicePixelRatio||1,qualityModes[qualityMode].ratio);r43ZoneRatio=ratio;}
     return ratio;
   }
@@ -145,7 +154,7 @@ const r79Perf=(()=>{
       change(pressure-1,now);
   }
   function mirrorCadence(reversing=false){
-    const chasing=typeof r35Enforcement!=='undefined'&&r35Enforcement.activeChase();
+    const chasing=typeof r35Enforcement!=='undefined'&&typeof trip!=='undefined'&&trip?.flags&&r35Enforcement.activeChase();
     return qualityModes[qualityMode].mirror+(reversing||chasing?0:pressure*2);
   }
   return {stats,apply,refresh,observe,suspend,mirrorCadence,get pressure(){return pressure;}};
@@ -163,6 +172,12 @@ function r79OldFade(g,enabled,d,range){
   if(!layer&&alpha>.998){g.visible=true;return;}
   if(!layer){layer=r79StreamFade.prepare(g);r79OldFadeLayers.set(g,layer);}
   r79StreamFade.set(layer,0,alpha);
+}
+function r96ResolutionInfo(){
+  const el=document.getElementById('r96ResolutionInfo');if(!el||!context)return;
+  const actual=renderer.getPixelRatio(),dpr=devicePixelRatio||1,desired=min(dpr,qualityModes[qualityMode].ratio);
+  const capped=actual+0.01<desired,sz=typeof kyotoLogicalSize==='function'?kyotoLogicalSize():{w:innerWidth,h:innerHeight};
+  el.textContent='实际渲染 '+context.drawingBufferWidth+' × '+context.drawingBufferHeight+' · '+actual.toFixed(2)+'× / 设备 '+dpr.toFixed(2)+'×'+(capped?'（流畅保护）':'');
 }
 function resize() {
   const sz = typeof kyotoLogicalSize === 'function' ? kyotoLogicalSize() : { w: innerWidth, h: innerHeight };
@@ -190,7 +205,7 @@ function resize() {
     appliedQuality = qualityMode;
   }
   if(context)r79Perf.apply();else renderer.setPixelRatio(min(devicePixelRatio,mode.ratio));
-  renderer.setSize(sz.w, sz.h, false);
+  renderer.setSize(sz.w, sz.h, false);r96ResolutionInfo();
   for (const id of Object.keys(qualityModes)) {
     $(id).classList.toggle('active', id === qualityMode);
     $(id).setAttribute('aria-pressed', String(id === qualityMode));

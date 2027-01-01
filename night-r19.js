@@ -11,8 +11,8 @@ const nightR19 = (() => {
       const cv=canvas(128,128,(a,w,h)=>{
         const g=a.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
         g.addColorStop(0,'rgba(255,228,179,0.86)');
-        g.addColorStop(.28,'rgba(255,205,132,0.63)');
-        g.addColorStop(.62,'rgba(255,170,91,0.24)');
+        g.addColorStop(.28,'rgba(255,205,132,0.74)');
+        g.addColorStop(.62,'rgba(255,170,91,0.30)');
         g.addColorStop(1,'rgba(255,153,65,0)');
         a.fillStyle=g;a.fillRect(0,0,w,h);
       });
@@ -30,7 +30,7 @@ const nightR19 = (() => {
     if(!context||!mat)return;
     const level=streetAtmosR15.brightness();
     const power=smooth((level-.06)/.94);
-    mat.opacity=power*(mode==='eco'?.62:.92);
+    mat.opacity=power*(mode==='eco'?.62:1.0);
     // No expensive lighting shader or additional shadow pass. Keep only
     // visible-area pools; lowest tier still keeps the nearest lamps.
     const range=mode==='high'?90:mode==='standard'?73:55;

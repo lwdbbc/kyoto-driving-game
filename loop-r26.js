@@ -36,10 +36,10 @@ const r79StreamFade=(()=>{
     // still authoritative, and the nearby player's view is unchanged.
     shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
      #ifdef USE_FOG
-       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,${rec.clearVista?'0.31*smoothstep(116.0,330.0,vFogDepth)':'0.82*smoothstep(82.0,248.0,vFogDepth)'});
+       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,${rec.clearVista?'0.31*(1.0-smoothstep(0.55,0.998,r79LodHi-r79LodLo))*smoothstep(116.0,330.0,vFogDepth)':'0.82*smoothstep(82.0,248.0,vFogDepth)'});
      #endif`);
    };
-   mat.customProgramCacheKey=()=>shaderKey+'|r79-opaque-fade-1|'+(rec.clearVista?'clear':'original');
+   mat.customProgramCacheKey=()=>shaderKey+'|r96-opaque-fade-2|'+(rec.clearVista?'clear':'original');
   }
   rec.variant=mat;stats.variants++;return mat;
  }

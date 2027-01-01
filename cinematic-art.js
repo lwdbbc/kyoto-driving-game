@@ -8,33 +8,62 @@ const cinematicArt=(()=>{
   const stats={surfaceReady:false,upperReady:false,foliageReady:false,skyReady:false,materials:0,faces:0,coach:false,errors:0,mode:'eco'};
   const surfaces=[],foliage=[],textures={};
   let upperMat=null,woodMat=null,started=false,active=false;
-  const maxAniso=()=>Math.min(4,renderer.capabilities?.getMaxAnisotropy?.()||1);
+  const occlusionMaps=new Map();
+  const maxAniso=()=>Math.min(8,renderer.capabilities?.getMaxAnisotropy?.()||1);
   function image(name,srgb=true){
     return new T.TextureLoader().loadAsync(root+name+'?v=R9').then(t=>{
       t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=maxAniso();return t;
     });
   }
   function fail(name,e){stats.errors++;console.warn('R9 optional art fallback',name,e);}
-  function split(t,i,srgb=true){
+  function split(t,i,srgb=true,detail=false){
     const im=t.image,n=im.width/2,h=im.height/2;
     const cv=document.createElement('canvas');cv.width=n;cv.height=h;
     const ctx=cv.getContext('2d');ctx.drawImage(im,(i%2)*n,Math.floor(i/2)*h,n,h,0,0,n,h);
+    if(detail&&srgb){const p=ctx.getImageData(0,0,n,h),d=p.data,old=new Uint8ClampedArray(d);
+      for(let y=1;y<h-1;y++)for(let x=1;x<n-1;x++)for(let k=0;k<3;k++){const j=(y*n+x)*4+k;let hi=old[j]-(old[j-4]+old[j+4]+old[j-n*4]+old[j+n*4])*.25;d[j]=old[j]+Math.max(-11,Math.min(11,hi*.22));}
+      ctx.putImageData(p,0,0);
+    }
     const m=new T.CanvasTexture(cv);m.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;
     m.wrapS=m.wrapT=T.MirroredRepeatWrapping;m.anisotropy=maxAniso();return m;
+  }
+  // Bake low-frequency facade crevice shading into the existing source
+  // atlas. A single same-size GPU image; not a screen-space effect.
+  function enhanceUpper(original){
+    const im=original.image,w=im.width,h=im.height,cv=canvas(w,h),a=cv.getContext('2d');a.drawImage(im,0,0);
+    const rgba=a.getImageData(0,0,w,h),p=rgba.data;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const u=(x/w*2)%1,v=(y/h*2)%1,edge=Math.min(u,1-u),eave=Math.exp(-v*8),corner=Math.exp(-edge*17);
+      const dark=1-.23*eave-.11*corner,off=(y*w+x)*4,lum=.299*p[off]+.587*p[off+1]+.114*p[off+2];
+      for(let k=0;k<3;k++)p[off+k]=Math.max(0,Math.min(255,(lum+(p[off+k]-lum)*1.12)*dark));
+    }a.putImageData(rgba,0,0);
+    const tex=new T.CanvasTexture(cv);tex.colorSpace=original.colorSpace;tex.flipY=original.flipY;tex.anisotropy=maxAniso();tex.needsUpdate=true;original.dispose();return tex;
   }
   function tile(t,rx,ry){
     const m=t.clone();m.wrapS=m.wrapT=T.MirroredRepeatWrapping;m.repeat.set(rx,ry);
     m.anisotropy=maxAniso();m.needsUpdate=true;return m;
   }
+  function facadeAO(atlas=false){
+    const key=atlas?'atlas':'wall';if(occlusionMaps.has(key))return occlusionMaps.get(key);
+    const n=atlas?2:1,cv=canvas(256,256,(a,w,h)=>{
+      const im=a.createImageData(w,h);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const u=(x/w*n)%1,v=(y/h*n)%1,edge=Math.min(u,1-u),side=Math.exp(-edge*21),eave=Math.exp(-v*10),foot=Math.exp(-(1-v)*15);
+        const c=Math.max(90,Math.min(255,255*(1-.21*side-.38*eave-.17*foot)));
+        const i=(y*w+x)*4;im.data[i]=im.data[i+1]=im.data[i+2]=c;im.data[i+3]=255;
+      }a.putImageData(im,0,0);
+    });
+    const m=texture(cv,1,1);m.colorSpace=T.NoColorSpace;m.channel=0;m.wrapS=m.wrapT=T.ClampToEdgeWrapping;occlusionMaps.set(key,m);return m;
+  }
   function getUpperMat(){
     if(!context)return null;
     return upperMat??=new T.MeshStandardMaterial({color:0xffffff,roughness:.91,
-      metalness:0,envMapIntensity:.14,side:T.DoubleSide,visible:false,emissive:0xfbe6c7,emissiveIntensity:.035});
+      metalness:0,envMapIntensity:.14,side:T.DoubleSide,aoMap:facadeAO(true),aoMapIntensity:.92,visible:false,emissive:0xfbe6c7,emissiveIntensity:.035});
   }
   function getWoodMat(){
     if(!context)return null;
     return woodMat??=new T.MeshStandardMaterial({color:0xffffff,roughness:.82,
-      metalness:.02,envMapIntensity:.16,side:T.DoubleSide,visible:false});
+      metalness:.02,envMapIntensity:.16,side:T.DoubleSide,aoMap:facadeAO(false),aoMapIntensity:.74,visible:false});
   }
   function addUpper(parent,x,y,z,w,h,id,ry=0){
     if(!context||w<.4||h<.38)return;
@@ -73,14 +102,14 @@ const cinematicArt=(()=>{
     try{
       const [a,b]=await Promise.all([image('surfaces-r9.webp'),image('surface-normal-r9.webp',false)]);
       textures.surface=[];textures.normal=[];
-      for(let i=0;i<4;i++){textures.surface.push(split(a,i));textures.normal.push(split(b,i,false));}
+      for(let i=0;i<4;i++){textures.surface.push(split(a,i,true,true));textures.normal.push(split(b,i,false));}
       // The decoded atlases are just source crops; release unused GL texture.
       a.dispose();b.dispose();stats.surfaceReady=true;
       const wm=getWoodMat();wm.map=tile(textures.surface[2],3.2,1.4);wm.normalMap=tile(textures.normal[2],3.2,1.4);
       wm.normalScale.set(.42,.42);wm.needsUpdate=true;
     }catch(e){fail('surfaces',e);}
     try{
-      const a=await image('machiya-upper-r9.webp');textures.upper=a;
+      const a=enhanceUpper(await image('machiya-upper-r9.webp'));textures.upper=a;
       const m=getUpperMat();m.map=a;m.emissiveMap=a;m.needsUpdate=true;stats.upperReady=true;
     }catch(e){fail('upper',e);}
     try{
@@ -99,8 +128,8 @@ const cinematicArt=(()=>{
     if(on){
       const idx={asphalt:0,stone:1,wood:2,tile:3}[r.kind];
       if(!r.newMap){r.newMap=tile(textures.surface[idx],r.rx,r.ry);r.newNormal=tile(textures.normal[idx],r.rx,r.ry);}
-      m.map=r.newMap;m.normalMap=r.newNormal;m.roughnessMap=null;
-      m.normalScale?.set(r.kind==='asphalt'?.34:r.kind==='stone'?.65:.50,r.kind==='asphalt'?.34:r.kind==='stone'?.65:.50);
+      m.map=r.newMap;m.normalMap=r.newNormal;m.roughnessMap=r.kind==='asphalt'?r.original.roughnessMap:null;
+      m.normalScale?.set(r.kind==='asphalt'?.44:r.kind==='stone'?.72:.62,r.kind==='asphalt'?.44:r.kind==='stone'?.72:.62);
     }else{
       m.map=r.original.map;m.normalMap=r.original.normalMap;m.roughnessMap=r.original.roughnessMap;
       if(r.original.normalScale)m.normalScale?.copy(r.original.normalScale);
@@ -134,5 +163,5 @@ const cinematicArt=(()=>{
       if(stats.skyReady)skyUniforms.r9Cloud.value=textures.cloud;
     }
   }
-  return {registerSurface,registerFoliage,addUpper,addSide,update,stats};
+  return {registerSurface,registerFoliage,addUpper,addSide,update,stats,facadeAO};
 })();

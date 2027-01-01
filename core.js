@@ -492,7 +492,8 @@ function texture(cv, s = 1, t = 1) {
   m.wrapS = m.wrapT = T.RepeatWrapping;
   m.repeat.set(s, t);
   const maxAniso = context && renderer.capabilities?.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
-  m.anisotropy = location.hash === '#capture' ? 1 : min(12, maxAniso);
+  m.anisotropy = min(8, maxAniso);
+  m.minFilter=T.LinearMipmapLinearFilter;m.magFilter=T.LinearFilter;
   return m;
 }
 const _normCvCache = new WeakMap();

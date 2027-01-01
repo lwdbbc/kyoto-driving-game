@@ -293,8 +293,8 @@ const glowHaloMat = new T.SpriteMaterial({
     canvas(128, 128, (a) => {
       const g = a.createRadialGradient(64, 64, 4, 64, 64, 62);
       g.addColorStop(0, 'rgba(255,240,185,0.95)');
-      g.addColorStop(0.32, 'rgba(255,210,122,0.52)');
-      g.addColorStop(0.7, 'rgba(255,172,78,0.14)');
+      g.addColorStop(0.32, 'rgba(255,210,122,0.60)');
+      g.addColorStop(0.7, 'rgba(255,172,78,0.19)');
       g.addColorStop(1, 'rgba(255,155,65,0)');
       a.fillStyle = g;
       a.fillRect(0, 0, 128, 128);
@@ -1279,19 +1279,19 @@ const ATMOS_PRESETS = {
     sunDir: [-0.62, 0.54, -0.56],
     sunOffset: [-48, 66, -40],
     sunCol: 0xfff3df,
-    sunInt: 2.72,
-    hemiSky: 0xc9dcea,
-    hemiGround: 0x60645a,
-    hemiInt: 1.00,
+    sunInt: 3.02,
+    hemiSky: 0xd6e8fa,
+    hemiGround: 0x747b67,
+    hemiInt: 0.86,
     rimCol: 0x8ec4ec,
-    rimInt: 0.58,
-    zenith: 0x4d88bd,
-    horizon: 0xdce7ec,
+    rimInt: 0.43,
+    zenith: 0x397db9,
+    horizon: 0xd7e5ee,
     cloud: 0xfffef9,
     cloudShade: 0xb1c2ce,
     skySun: 0xffedd5,
-    waterDeep: 0x164e58,
-    waterSky: 0x7dacc7,
+    waterDeep: 0x145966,
+    waterSky: 0x6daac9,
     waterGlint: 0xfff4de,
     fog: 0xdcebf2,
     fogDensity: 0.00165,
@@ -1316,9 +1316,9 @@ const ATMOS_PRESETS = {
     sunInt: 1.95,
     hemiSky: 0xb9cee3,
     hemiGround: 0x756354,
-    hemiInt: 1.04,
+    hemiInt: 0.88,
     rimCol: 0xadbfdc,
-    rimInt: 0.50,
+    rimInt: 0.43,
     zenith: 0x70598d,
     horizon: 0xffad72,
     cloud: 0xf2bea1,
@@ -1350,7 +1350,7 @@ const ATMOS_PRESETS = {
     sunInt: 0.42,
     hemiSky: 0x94accf,
     hemiGround: 0x79736d,
-    hemiInt: 1.18,
+    hemiInt: 1.03,
     rimCol: 0xffbe7d,
     rimInt: 0.60,
     zenith: 0x111a34,
@@ -1371,7 +1371,7 @@ const ATMOS_PRESETS = {
     moteSize: 0.23,
     moteOpacity: 0.72,
     beamOpacity: 1.0,
-    glowOpacity: 0.86,
+    glowOpacity: 0.94,
     wetRoad: false,
   },
   rain: {
@@ -1530,8 +1530,8 @@ const skylineMats = [
 ].map(({ base, style, trim }) =>
   material(0xffffff, {
     map: texture(
-      canvas(192, 256, (a, w, h) => {
-        a.fillStyle = base;
+      canvas(384, 512, (a, w, h) => {
+        a.scale(2,2);w=192;h=256;a.fillStyle = base;
         a.fillRect(0, 0, w, h);
         const gr = a.createLinearGradient(0, 0, 0, h);
         gr.addColorStop(0, 'rgba(255,250,238,0.14)');

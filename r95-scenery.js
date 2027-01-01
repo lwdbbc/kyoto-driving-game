@@ -6,12 +6,13 @@ const r95Scenery=(()=>{
  const hash=(x,y=0)=>{let n=Math.sin(x*127.1+y*311.7)*43758.5453123;return n-Math.floor(n);};
  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
  const fract=x=>x-Math.floor(x);
- const noise=(x,y,n)=>{let X=Math.floor(x),Y=Math.floor(y),u=smooth(fract(x)),v=smooth(fract(y));const h=(a,b)=>hash(((a%n)+n)%n,((b%n)+n)%n);
+ const noiseGrids=new Map();
+ const noise=(x,y,n)=>{let X=Math.floor(x),Y=Math.floor(y),u=smooth(fract(x)),v=smooth(fract(y));let grid=noiseGrids.get(n);if(!grid){grid=new Float32Array(n*n);for(let yy=0;yy<n;yy++)for(let xx=0;xx<n;xx++)grid[yy*n+xx]=hash(xx,yy);noiseGrids.set(n,grid);}const h=(a,b)=>grid[((b%n)+n)%n*n+((a%n)+n)%n];
   return (h(X,Y)*(1-u)+h(X+1,Y)*u)*(1-v)+(h(X,Y+1)*(1-u)+h(X+1,Y+1)*u)*v;};
  const maps=new Map();let walls=null,roof=null,baseMat=null,forestMat=null,centralMat=null,ground=null,queue=[],parts=[],lastSeason='';
  function tile(kind){
   if(maps.has(kind))return maps.get(kind);
-  const size=256,cv=canvas(size,size,(ctx,w,h)=>{
+  const size=512,cv=canvas(size,size,(ctx,w,h)=>{
    let im=ctx.createImageData(w,h),d=im.data;
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     let u=x/w,v=y/h,a=noise(u*8,v*8,8),b=noise(u*24,v*24,24),c=noise(u*64,v*64,64),
@@ -24,7 +25,10 @@ const r95Scenery=(()=>{
     }else if(kind==='field'){
      const row=.5+.5*Math.cos((v*16+Math.sin(u*Math.PI*2)*.13)*Math.PI*2);
      const furrow=smooth((row-.30)/.53),grain=19*(q-.5);
-     rgb=[116+furrow*25+grain,132+furrow*35+grain,82+furrow*17+grain];
+     // Irrigation/parcel edges remain visible at middle distance; avoid
+     // thin shimmering stripes through a broad meadow.
+     const edge=Math.min(u,1-u,v,1-v),bank=1-smooth((edge-.012)/.038),patch=.93+.18*a;
+     rgb=[(116+furrow*25+grain)*patch+bank*29,(132+furrow*35+grain)*patch+bank*7,(82+furrow*17+grain)*patch+bank*19];
     }else if(kind==='soil'){
      const n=35*q;rgb=[163+n,150+n,122+n];
     }else{
@@ -34,15 +38,15 @@ const r95Scenery=(()=>{
     let i=(y*w+x)*4;d[i]=rgb[0];d[i+1]=rgb[1];d[i+2]=rgb[2];d[i+3]=255;
    }ctx.putImageData(im,0,0);
   });
-  const tex=texture(cv,1,1);tex.anisotropy=context?Math.min(4,renderer.capabilities.getMaxAnisotropy()):1;maps.set(kind,tex);stats.assets++;return tex;
+  const tex=texture(cv,1,1);tex.anisotropy=context?Math.min(8,renderer.capabilities.getMaxAnisotropy()):1;maps.set(kind,tex);stats.assets++;return tex;
  }
  function worldMat(kind,color=0xffffff,metres=14){
   const m=material(color,{map:tile(kind),roughness:.96,metalness:0,envMapIntensity:.08});
   m.userData.r95WorldUV=metres;return m;
  }
  function villageWall(i=0){
-  if(!walls)walls=['#c5bcaa','#ded1b5','#a59a87'].map((c,k)=>material(0xffffff,{roughness:.87,metalness:0,envMapIntensity:.12,map:texture(canvas(256,192,(a,w,h)=>{
-   a.fillStyle=c;a.fillRect(0,0,w,h);
+  if(!walls)walls=['#c5bcaa','#ded1b5','#a59a87'].map((c,k)=>material(0xffffff,{roughness:.87,metalness:0,envMapIntensity:.12,map:texture(canvas(512,512,(a,w,h)=>{
+   a.scale(2,512/192);w=256;h=192;a.fillStyle=c;a.fillRect(0,0,w,h);
    for(let y=0;y<h;y+=3){a.fillStyle='rgba(76,67,51,.045)';a.fillRect(0,y,w,1);}
    a.fillStyle='#574b3c';a.fillRect(0,0,w,10);a.fillRect(0,88,w,8);a.fillRect(0,h-9,w,9);
    for(let x=0;x<w;x+=64){a.fillStyle='#635441';a.fillRect(x,0,4,h);}
@@ -58,8 +62,8 @@ const r95Scenery=(()=>{
   return walls[((i%3)+3)%3];
  }
  function roofMat(){
-  if(!roof)roof=material(0xffffff,{map:texture(canvas(256,128,(a,w,h)=>{
-   a.fillStyle='#58605c';a.fillRect(0,0,w,h);
+  if(!roof)roof=material(0xffffff,{map:texture(canvas(512,256,(a,w,h)=>{
+   a.scale(2,2);w=256;h=128;a.fillStyle='#58605c';a.fillRect(0,0,w,h);
    for(let y=0;y<h;y+=16){const g=a.createLinearGradient(0,y,0,y+16);g.addColorStop(0,'#424c4b');g.addColorStop(.38,'#727c79');g.addColorStop(.84,'#535e5d');g.addColorStop(1,'#394241');a.fillStyle=g;a.fillRect(0,y,w,16);
     for(let x=-16;x<w;x+=24){a.fillStyle='#363e3c';a.fillRect(x+(y%32?12:0),y,2,16);}
    }
@@ -101,7 +105,7 @@ const r95Scenery=(()=>{
   // Continuous low supporting land behind the existing road shoulders;
   // x<-125 excludes the mall excavation. Summit falls into the existing
   // valley panorama instead of covering its town.
-  grid(ground,centralMat,84,14,(u,v)=>{const x=mix(-1090,-125,u),s=mix(185,365,v);return [x,gradeY(-x)-1.35-34*smooth((-x-895)/55),-s];});
+  for(const [x0,x1,m] of [[-1090,-710,centralMat],[-710,-235,baseMat],[-235,-125,centralMat]])grid(ground,m,Math.ceil((x1-x0)/11.5),14,(u,v)=>{const x=mix(x0,x1,u),s=mix(185,365,v);return [x,gradeY(-x)-1.35-34*smooth((-x-895)/55),-s];});
   bake(ground);
   for(const side of [-1,1])for(let k=0;k<7;k++)queue.push({x:-180-k*135,side,s:side<0?132:433,part:null});
   // Sparse road-facing mountain hamlets on the actual hillside, well

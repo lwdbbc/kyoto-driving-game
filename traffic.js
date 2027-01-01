@@ -1289,17 +1289,24 @@ function updateExtraTraffic(p,dt){
 }
 // 移动端优先降阴影分辨率以保帧率，不删除场景内容
 let shadowRes = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
+let r96ShadowActual=shadowRes,r96ShadowRange=38;
 let shadowAnchor = { x: 1e9, z: 1e9 };
 const sunOffset = V(-52, 74, -36);
 function applyShadowResolution(size) {
-  if (!context || !renderer.shadowMap?.enabled || shadowRes === size) return;
-  shadowRes = size;
-  if (sun.shadow.map) {
-    sun.shadow.map.dispose();
-    sun.shadow.map = null;
-  }
-  sun.shadow.mapSize.set(size, size);
-  renderer.shadowMap.needsUpdate = true;
+  if (!context || !renderer.shadowMap?.enabled) return;
+  // Keep shadowRes as the R94 crowd-budget input, which must not change.
+  // The explicitly measured physical map size is separate.
+  const pressure=typeof r79Perf==='undefined'?0:r79Perf.pressure;
+  const chasing=r49Memory.chaseBudget||(typeof r35Enforcement!=='undefined'&&typeof trip!=='undefined'&&trip?.flags&&r35Enforcement.activeChase());
+  const protectedMode=pressure>=2||chasing;
+  const actual=protectedMode?size:pressure===1?Math.max(512,size):Math.min(renderer.capabilities.maxTextureSize, size<=512?768:size<=1024?1536:2048);
+  const range=protectedMode?38:qualityMode==='high'?48:43;
+  if(shadowRes===size&&r96ShadowActual===actual&&r96ShadowRange===range)return;
+  shadowRes=size;r96ShadowActual=actual;r96ShadowRange=range;
+  if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
+  sun.shadow.mapSize.set(actual,actual);
+  Object.assign(sun.shadow.camera,{left:-range,right:range,top:range,bottom:-range});sun.shadow.camera.updateProjectionMatrix();
+  renderer.shadowMap.needsUpdate=true;
 }
 function setupSunlight(on) {
   if (!renderer.shadowMap) return;
@@ -1311,18 +1318,18 @@ function setupSunlight(on) {
   sun.castShadow = true;
   if (!sun.target.parent) scene.add(sun.target);
   Object.assign(sun.shadow.camera, {
-    left: -38,
-    right: 38,
-    top: 38,
-    bottom: -38,
+    left: -r96ShadowRange,
+    right: r96ShadowRange,
+    top: r96ShadowRange,
+    bottom: -r96ShadowRange,
     near: 1,
     far: 220,
   });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.mapSize.set(shadowRes, shadowRes);
-  sun.shadow.radius = 2.2;
-  sun.shadow.normalBias = 0.028;
-  sun.shadow.bias = -0.00018;
+  sun.shadow.mapSize.set(r96ShadowActual,r96ShadowActual);
+  sun.shadow.radius = 1.8;
+  sun.shadow.normalBias = 0.018;
+  sun.shadow.bias = -0.00013;
   scene.traverse((o) => {
     if (!o.isMesh) return;
     if (
@@ -1340,7 +1347,7 @@ function setupSunlight(on) {
     });
   for (let grp of [
     typeof props !== 'undefined' ? props : null,
-    typeof mark !== 'undefined' ? mark : null,
+    // Flat lane paint never casts a real shadow.
     typeof boards !== 'undefined' ? boards : null,
     typeof kawadoko !== 'undefined' ? kawadoko : null,
     typeof willows !== 'undefined' ? willows : null,
@@ -1354,7 +1361,7 @@ function setupSunlight(on) {
   if (typeof hillParts !== 'undefined') {
     for (let { g } of hillParts)
       g.traverse((o) => {
-        if (o.isMesh && !o.userData.r79ShadowRole && !o.material.transparent && !o.material.alphaTest) o.castShadow = true;
+        if (o.isMesh && !o.userData.r79ShadowRole && !o.material.transparent && !o.material.alphaTest && o.material!==greenGround && o.material!==laneMat && o.material!==sideMat) o.castShadow = true;
       });
   }
   for (let car of [player, lead, opposite]) {
@@ -1373,8 +1380,9 @@ function setupSunlight(on) {
 const _isCoarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 function updateSunShadow(p, force = false) {
   if (!context || !high || !renderer.shadowMap?.enabled) return;
-  const tx = Math.round(p.x * 2) * 0.5;
-  const tz = Math.round(-p.s * 2) * 0.5;
+  const texel=2*r96ShadowRange/Math.max(512,r96ShadowActual);
+  const tx=Math.round(p.x/texel)*texel;
+  const tz=Math.round(-p.s/texel)*texel;
   const ty = gradeY(-p.x);
   const moved = Math.hypot(tx - shadowAnchor.x, tz - shadowAnchor.z);
   const moving = abs(p.v || 0) > 0.12;

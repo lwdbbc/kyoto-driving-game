@@ -78,7 +78,7 @@ const streetAtmosR15=(()=>{
     glowTex=texture(canvas(96,96,(a,w,h)=>{
       const g=a.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
       g.addColorStop(0,'rgba(255,235,184,1)');g.addColorStop(.15,'rgba(255,191,102,0.80)');
-      g.addColorStop(.42,'rgba(255,151,62,0.44)');g.addColorStop(.78,'rgba(255,115,34,0.08)');g.addColorStop(1,'rgba(255,115,34,0)');
+      g.addColorStop(.42,'rgba(255,151,62,0.52)');g.addColorStop(.78,'rgba(255,115,34,0.12)');g.addColorStop(1,'rgba(255,115,34,0)');
       a.fillStyle=g;a.fillRect(0,0,w,h);
     }));
     steamTex=texture(canvas(96,96,(a,w,h)=>{

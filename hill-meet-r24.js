@@ -15,7 +15,7 @@ const hillMeetR24=(()=>{
   function reset(p){
     owner=p;active=false;used.clear();met=false;lastStopped=false;blend=0;
     Object.assign(stats,{spawned:0,passed:0,stops:0,minClearance:Infinity});
-    if(car){car.pending=true;car.mesh.root.visible=false;}
+    if(car){car.pending=true;car.mesh.root.visible=false;r99CivilianTraffic.reset(car);}
   }
   function current(){return active?car:null;}
   function cue(p){
@@ -53,7 +53,7 @@ const hillMeetR24=(()=>{
             trafficArt.registerHill(car.mesh);
           }
           const initial=poseAt(start,-dir);if(!r74MotionClear(p,car,{...initial,mesh:car.mesh},initial,true))return;
-          used.add(dir+':'+gate);active=true;met=false;lastStopped=false;
+          used.add(dir+':'+gate);active=true;met=false;lastStopped=false;r99CivilianTraffic.reset(car);
           Object.assign(car,{d:start,dir:-dir,v:3.25,pending:false,braking:false,signalSide:0,serial:stats.spawned+1});
           stats.spawned++;
           Object.assign(car,poseAt(car.d,car.dir));
@@ -69,7 +69,11 @@ const hillMeetR24=(()=>{
     const lat=sameRoad?lateral(d,p.s):99;
     const clearance=abs(lat+car.dir*1.45)-(.98+car.mesh.halfW);
     const conflict=sameRoad&&clearance<.23&&forward>-3.8;
-    let wanted=min(4.1,legacyHillSpeed(car.d)*.84);
+    // Space is tight on the old hill road: only the actual remaining
+    // road width can be used as an NPC's small outward yield.
+    const room=r99CivilianTraffic.nearby(p).length&&car.d>260&&car.d<890?max(0,min(.28,roadHalf(car.d)-1.45-.47*bWiden(car.d)-car.mesh.halfW-.15)):0;
+    const reactive=r99CivilianTraffic.intent(p,car,dt,room);
+    let wanted=min(4.1,legacyHillSpeed(car.d)*.84,reactive.speed);
     if(sameRoad&&abs(forward)<26)wanted=min(wanted,mix(1.85,3.55,ease((abs(forward)-7)/18)));
     let limit=Infinity;
     if(conflict&&forward>0&&forward<28){
@@ -82,14 +86,15 @@ const hillMeetR24=(()=>{
     if(dt>0&&travel<v*dt)v=travel/dt;
     const nextD=sat(car.d+car.dir*travel/Math.hypot(1,slope(car.d)),245,906);
     if(dt>0&&abs(nextD-car.d)<.00001)v=0;
-    const q=poseAt(nextD,car.dir);
+    const motion=r99CivilianTraffic.pose(car,poseAt(nextD,car.dir),reactive,dt);
+    const q=motion?.q||car;
     // Prevent the moving NPC from driving into a stationary car. Check
     // the proposed position in its own local coordinate frame.
     const loc=carLocalOffset(p.x,p.s,q);
-    if(!r74MotionClear(p,car,car,q)||sameRoad&&abs(loc.fwd)<4.65&&abs(loc.lat)<1.94&&!r72Separation(p,car,q)||r57PriorityUnits().some(u=>carContactDepth(q,u)>-.08)){
+    if(!motion||!r74MotionClear(p,car,car,q)||sameRoad&&abs(loc.fwd)<4.65&&abs(loc.lat)<1.94&&!r72Separation(p,car,q)||r57PriorityUnits().some(u=>carContactDepth(q,u)>-.08)){
       v=0;
     }else{
-      car.d=nextD;Object.assign(car,q);
+      car.d=nextD;Object.assign(car,q);r99CivilianTraffic.commit(car,reactive,motion.pull);
     }
     car.braking=v<car.v-.025||v<.14;car.v=v;
     const stopped=conflict&&forward>0&&forward<18&&v<.12;

@@ -665,7 +665,7 @@ const loopR26=(()=>{
  // The same 3D traffic body/physics hooks as the accepted R24/R23
  // fleet, with actual independent left-hand lanes in the new corridor.
  const cars=[],trafficStats={spawned:0,passed:0,stops:0,northTurns:0,minClearance:Infinity};
- let owner=null,spawned=false;
+ let owner=null,spawned=false,densityRetry=-1;
  const northM=project(-702,northStop).m;
  function npcPose(m,dir){let q=point(m);if(dir>0)return q;return {x:q.x+laneSeparation*cos(q.a),s:q.s+laneSeparation*sin(q.a),a:q.a+PI};}
  const northPath=[];let n0=npcPose(northM,-1);
@@ -686,7 +686,7 @@ const loopR26=(()=>{
   return best;
  }
  function updateTraffic(p,dt){
-  if(owner!==p){owner=p;spawned=false;for(const c of cars){c.pending=true;c.mesh.root.visible=false;}Object.assign(trafficStats,{spawned:0,passed:0,stops:0,northTurns:0,minClearance:Infinity});}
+  if(owner!==p){owner=p;spawned=false;densityRetry=-1;for(const c of cars){c.pending=true;c.mesh.root.visible=false;r99CivilianTraffic.reset(c);if(c.r99Density)c.phase='density';}Object.assign(trafficStats,{spawned:0,passed:0,stops:0,northTurns:0,minClearance:Infinity});}
   if(!spawned&&p.go&&(branch(p)||trip.leg===1&&-p.x>700&&-p.x<758&&sin(p.a)<-.5)){
    spawned=true;
    for(let dir of [1,-1]){let idx=dir>0?0:1,c=cars[idx];if(!c){c=createCar(dir);cars[idx]=c;}else Object.assign(c,{dir,m:dir>0?115:length-65,v:6.2,pending:false,signalSide:0,phase:'lane',commitNorth:false,turned:false,met:false,stopped:false});
@@ -694,26 +694,45 @@ const loopR26=(()=>{
     Object.assign(c,npcPose(c.m,c.dir));if(dir>0){c.pending=true;c.phase='spawn';c.mesh.root.visible=false;}else if(!r74MotionClear(p,c,c,c,true)){c.pending=true;c.phase='end';c.mesh.root.visible=false;}else trafficStats.spawned++;
    }
   }
+  // R99 adds one pooled civilian on the long ring only. Choose the
+  // oncoming authored lane at an entry portal far outside the visibility
+  // radius. Keep >38m to peers and retain all collisions/traffic signals.
+  // No new download, no increasing fleet count or spawning in sight.
+  if(spawned&&branch(p)&&(!cars[2]||cars[2].pending)&&p.time>=densityRetry){
+   densityRetry=p.time+.72;
+   const f=project(p.x,p.s,true),dir=f&&alongReturn(p,f)?-1:1;
+   const m=dir>0?45:length-65,q=npcPose(m,dir),old=cars[2];
+   if(f&&Math.hypot(p.x-q.x,p.s-q.s)>136&&cars.every(o=>o===old||o.pending||Math.hypot(o.x-q.x,o.s-q.s)>38)
+      &&r74MotionClear(p,old||'r99-density',old||{...q,mesh:{halfL:2.05,halfW:.95}},q,true)){
+    const c=old||{...createCar(-1),r99Density:true};cars[2]=c;
+    r99CivilianTraffic.reset(c);
+    Object.assign(c,q,{m,dir,v:5.2,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0,serial:(c.serial||0)+1});
+    trafficStats.spawned++;r99CivilianTraffic.stats.addedCars++;
+   }
+  }
   for(const c of cars){
-   if(c.pending&&c.phase==='spawn'&&branch(p)){
+   if(!c.r99Density&&c.pending&&c.phase==='spawn'&&branch(p)){
     const f=project(p.x,p.s,true);
     if(f&&(alongReturn(p,f)?f.m<length-130:f.m>110)){const m=alongReturn(p,f)?f.m+65:f.m-65,pt=npcPose(m,1);
      // Start around the next bend only when the driver has entered. The
      // car is then a real visible leader, not always far out of view.
-     if(Math.hypot(p.x-pt.x,p.s-pt.s)>46&&r74MotionClear(p,c,{...pt,mesh:c.mesh},pt,true)){Object.assign(c,pt,{m,v:5.5,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0});trafficStats.spawned++;}
+     if(Math.hypot(p.x-pt.x,p.s-pt.s)>46&&r74MotionClear(p,c,{...pt,mesh:c.mesh},pt,true)){r99CivilianTraffic.reset(c);Object.assign(c,pt,{m,v:5.5,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0});trafficStats.spawned++;}
     }
    }
-   if(c.pending&&c.phase!=='spawn'&&spawned&&branch(p)){
+   if(!c.r99Density&&c.pending&&c.phase!=='spawn'&&spawned&&branch(p)){
     const m=c.dir>0?45:length-65,q=npcPose(m,c.dir);
     if(Math.hypot(p.x-q.x,p.s-q.s)>128&&r74MotionClear(p,c,{...q,mesh:c.mesh},q,true)&&cars.every(o=>o===c||o.pending||Math.hypot(o.x-q.x,o.s-q.s)>18)){
-     Object.assign(c,q,{m,v:5,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0});trafficStats.spawned++;
+     r99CivilianTraffic.reset(c);Object.assign(c,q,{m,v:5,phase:'lane',pending:false,commitNorth:false,met:false,stopped:false,signalSide:0});trafficStats.spawned++;
     }
    }
    if(c.pending)continue;
    if(r72HoldTraffic(p,c)){c.v=0;c.stopped=true;syncExtraTrafficVisual(c,p,dt,true);continue;}
    let want=0,q,next,prevV=c.v,oldM=c.m,oldN=c.n,oldPhase=c.phase;
+   const room=r99CivilianTraffic.nearby(p).length&&c.phase==='lane'&&c.m>northM+36&&c.m<length-135
+      &&abs(angleDiff(point(c.m+8).a,point(c.m-8).a))<.18?.78:0;
+   const reactive=r99CivilianTraffic.intent(p,c,dt,room);
    if(c.phase==='lane'){
-    let f=point(c.m);want=min(c.dir>0?7.0:7.5,routeSpeed({m:c.m}));
+    let f=point(c.m);want=min(c.dir>0?7.0:7.5,routeSpeed({m:c.m}),reactive.speed);
     if(c.dir<0){
      const gap=c.m-northM;
      const open=canEnterB(p,2,c);
@@ -732,6 +751,16 @@ const loopR26=(()=>{
      }
      const old=[...extraTraffic.filter(o=>!o.pending)];if((p.unit??106)>-31&&p.s<212)old.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27});if(!p.passPending)old.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62});
      for(const o of old){let dx=o.x-c.x,ds=o.s-c.s,fwd=ds*cos(c.a)-dx*sin(c.a),lat=dx*cos(c.a)+ds*sin(c.a);let gap=fwd-(o.mesh?.halfL??2.47)-c.mesh.halfL;if(fwd>0&&abs(lat)<2.1&&gap<33)want=min(want,max(0,(gap-2)*.6)+max(0,(o.v||0)*cos(angleDiff(o.a??PI,c.a))));}
+    }
+    // Peer traffic follows bumper gaps along its actual authored lane.
+    // With the extra pooled car, never let the following pair race into
+    // the same turn or a red-light queue.
+    for(const o of cars){
+     if(o===c||o.pending||o.phase!=='lane'||o.dir!==c.dir)continue;
+     const ahead=(o.m-c.m)*c.dir;
+     if(ahead<=0||ahead>42)continue;
+     const free=max(0,ahead-c.mesh.halfL-o.mesh.halfL-2.6);
+     want=min(want,sqrt(max(0,o.v*o.v+3.5*free)),max(0,o.v+(free-max(2,c.v*.8))*.62));
     }
     // Actual player obstacle, not a scripted pass. Stop if the player
     // invades the lane; normal opposing lanes give ~2m clearance.
@@ -767,6 +796,9 @@ const loopR26=(()=>{
    }
    else{c.v=0;if(Math.hypot(c.x-p.x,c.s-p.s)>95){c.pending=true;c.mesh.root.visible=false;}continue;}
    if(q){
+    const move=oldPhase==='lane'?r99CivilianTraffic.pose(c,q,reactive,dt):{q,pull:0};
+    if(!move){c.v=0;c.m=oldM;c.n=oldN;c.phase=oldPhase;syncExtraTrafficVisual(c,p,dt,true);continue;}
+    q=move.q;
     let dx=p.x-q.x,ds=p.s-q.s;
     const b=typeof r31Stops!=='undefined'?r31Stops.current():null;
     const busConflict=b&&abs((b.s-q.s)*cos(q.a)-(b.x-q.x)*sin(q.a))<c.mesh.halfL+4.1+.38&&abs((b.x-q.x)*cos(q.a)+(b.s-q.s)*sin(q.a))<c.mesh.halfW+1.32+.20;
@@ -775,7 +807,7 @@ const loopR26=(()=>{
      return abs(f)<c.mesh.halfL+2.45*abs(cos(da))+1.02*abs(sin(da))+.20&&abs(l)<c.mesh.halfW+1.02*abs(cos(da))+2.45*abs(sin(da))+.16;
     });
     const playerConflict=carContactDepth(p,{...q,mesh:c.mesh})>1e-6;
-    if(!r74MotionClear(p,c,c,q)||policeConflict||busConflict||playerConflict&&!r72Separation(p,c,q)){c.v=0;c.m=oldM;c.n=oldN;c.phase=oldPhase;}else Object.assign(c,q);
+    if(!r74MotionClear(p,c,c,q)||policeConflict||busConflict||playerConflict&&!r72Separation(p,c,q)){c.v=0;c.m=oldM;c.n=oldN;c.phase=oldPhase;}else {Object.assign(c,q);r99CivilianTraffic.commit(c,reactive,move.pull);}
    }
    if(!c.stopped&&c.v<.07&&prevV>.15)trafficStats.stops++;c.stopped=c.v<.07;
    syncExtraTrafficVisual(c,p,dt,c.v<prevV-.025||c.v<.07);

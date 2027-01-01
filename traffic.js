@@ -774,6 +774,76 @@ const signalState = { phase: 0, crossPhase:2, walk: false, time: 0, cycle: 0, pr
 // This is a game-only intersection scheduler. Emergency vehicles are
 // independent of the ordinary red light; actual scene occupancy still matters.
 function r57PriorityUnits(){return typeof r35Enforcement==='undefined'?[]:r35Enforcement.priorityUnits();}
+// R99: ordinary game traffic keeps its own lanes/paths. It reacts only to
+// nearby moving, dispatched scene cars, not to a wanted flag or an unrelated
+// parked patrol. A small outward lane offset leaves room without inventing
+// shoulder geometry; slow rather than block when that offset is impossible.
+const r99CivilianTraffic=(()=>{
+ const stats={alerts:0,resumed:0,pullSteps:0,maxPull:0,rejectedPulls:0,addedCars:0};
+ let owner=null,stamp=-1,units=[];
+ function nearby(p){
+  if(owner!==p){owner=p;stamp=-1;units=[];Object.assign(stats,{alerts:0,resumed:0,pullSteps:0,maxPull:0,rejectedPulls:0,addedCars:0});}
+  if(stamp!==p.time){stamp=p.time;units=r57PriorityUnits();}
+  return units;
+ }
+ function intent(p,c,dt,room=0){
+  const prev=c.r99Pull||0;
+  const local=nearby(p);let alert=false;
+  for(const u of local){
+   const dx=u.x-c.x,ds=u.s-c.s,d2=dx*dx+ds*ds;
+   if(d2>32*32||abs(u.v||0)<.5||abs(gradeY(-u.x)-gradeY(-c.x))>1.25)continue;
+   const f=ds*cos(c.a)-dx*sin(c.a),l=dx*cos(c.a)+ds*sin(c.a);
+   const heading=cos(angleDiff(u.a,c.a));
+   // Fictional NPC proximity response. No panic lane changes at crossings.
+   if(abs(l)<5.0&&(heading>.45&&f<4&&f>-32||heading<-.45&&f>0&&f<24||d2<12*12&&abs(heading)<.7)){alert=true;break;}
+  }
+  if(alert)c.r99Until=p.time+.65;
+  else if(local.length&&p.time<(c.r99Until??-1))alert=true;
+  if(alert&&!c.r99Yielding)stats.alerts++;
+  if(!alert&&c.r99Yielding)stats.resumed++;
+  c.r99Yielding=alert;
+  const target=alert?room:0, pull=toward(prev,target,dt*(alert?.56:.42)*min(1,abs(c.v||0)/1.35));
+  return {alert,prev,pull,speed:alert?3.65:Infinity};
+ }
+ function shifted(c,q,pull,dt){
+  const n={x:q.x-pull*cos(q.a),s:q.s-pull*sin(q.a),a:q.a,mesh:c.mesh};
+  if(!pull&&!(c.r99Pull>0))return n;
+  // The body follows the actual offset trajectory; avoid a visually
+  // sliding sideways vehicle even if the police are just beside it.
+  const dx=n.x-c.x,ds=n.s-c.s;
+  if(Math.hypot(dx,ds)>.004){
+   const yaw=Math.atan2(-dx,ds);
+   n.a+=sat(angleDiff(yaw,n.a),-.16,.16);
+  }
+  const hw=c.mesh.halfW,hl=c.mesh.halfL;
+  for(const l of [-hl,0,hl])for(const w of [-hw,hw])
+   if(!roadPointClear(n.x+w*cos(n.a)-l*sin(n.a),n.s+w*sin(n.a)+l*cos(n.a)))return null;
+  // Roadside obstacles use the same actual fixture roster and the NPC's
+  // own real dimensions, not nominal player dimensions.
+  const y=gradeY(-n.x)+garageDepth(-n.x,n.s)+loopR26.deckOffset(n.x,n.s);
+  for(const f of r45Solid.near(n.x,n.s,y,hl+1.8)){
+   if(f.r){
+    const o=carLocalOffset(f.x,f.s,n);
+    if(Math.hypot(max(0,abs(o.fwd)-hl),max(0,abs(o.lat)-hw))<f.r+.06)return null;
+   }else if(f.w>0&&f.d>0&&carContactDepth(n,{...f,mesh:{halfL:f.d*.5,halfW:f.w*.5}})>-.06)return null;
+  }
+  return n;
+ }
+ function pose(c,q,plan,dt){
+  if(!plan.pull&&!plan.prev)return {q,pull:0};
+  let n=shifted(c,q,plan.pull,dt);
+  if(n)return {q:n,pull:plan.pull};
+  stats.rejectedPulls++;
+  n=shifted(c,q,plan.prev,dt);
+  return n?{q:n,pull:plan.prev}:null;
+ }
+ function commit(c,plan,pull){
+  if(pull>0||plan.prev>0){if(abs(pull-plan.prev)>.0001)stats.pullSteps++;stats.maxPull=max(stats.maxPull,pull);}
+  c.r99Pull=pull;
+ }
+ function reset(c){c.r99Pull=0;c.r99Yielding=false;c.r99Until=-1;}
+ return {stats,intent,pose,commit,reset,nearby};
+})();
 function r57APriority(){
  return r57PriorityUnits().some(q=>{
   const dx=-q.x,ds=232-q.s,dist=Math.hypot(dx,ds);
@@ -1154,6 +1224,12 @@ function flowPlan(axis,halfL,speed,desired){
   return {follow,stopAt,step};
 }
 function bridgeFlowPlan(p,s,halfL,speed,desired,kind){
+  // Older rigid-lane actors still slow for a real approaching scene
+  // unit, without silently moving their collision geometry sideways.
+  if(kind==='opposite'||kind==='r31-bus'){
+   const alert=r99CivilianTraffic.nearby(p).some(u=>u.v>.5&&abs(u.x-2.15)<4.0&&u.s>s-4&&u.s<s+30&&cos(angleDiff(u.a,PI))>.45);
+   if(alert)desired=min(desired,3.65);
+  }
   const plan=flowPlan(-s,halfL,speed,desired);
   // Both the blue sedan and the bus now see the same lane vehicles. The
   // patrol is normally ahead and leaves the south end, never made to yield
@@ -1171,7 +1247,7 @@ function bridgeFlowPlan(p,s,halfL,speed,desired,kind){
       plan.follow(-c.s,c.mesh.halfL,c.v);
   if((p.unit??106)>-31&&p.s<212&&p.x>-80)plan.follow(-(p.unit??106),2.47,p.unitSpeed??8.27);
   if(abs(p.x-2.15)<2.45)plan.follow(-p.s,2.45,max(0,-(p.v||0)*cos(p.a||0)));
-  for(const u of r74Fleet(p).filter(o=>['primary','support','reinforcement'].includes(o.key)).map(o=>o.c))if(abs(u.x-2.15)<2.45)plan.follow(-u.s,2.45,max(0,-u.v*cos(u.a)));
+  for(const u of r74Fleet(p).filter(o=>o.c.isPolice).map(o=>o.c))if(abs(u.x-2.15)<2.45)plan.follow(-u.s,2.45,max(0,-u.v*cos(u.a)));
   if(signalState.phase!==0)plan.stopAt(-(kind==='bus'?245.5:249));
   // A vehicle already inside the junction must yield at the zebra too.
   if(crossingBusy()&&s>228.5+halfL)plan.stopAt(-(228.5+halfL));
@@ -1218,8 +1294,8 @@ function updateExtraTraffic(p,dt){
   if(extraTrafficOwner!==p){
     extraTrafficOwner=p;trafficFlowStats.hardStops=trafficFlowStats.heldSpawns=0;trafficFlowStats.minimumClearance=Infinity;
     for(const c of extraTraffic){
-      c.x=c.initialX;c.s=c.initialS;c.v=c.baseV;c.pending=Math.hypot(c.x-p.x,c.s-p.s)<9;
-      c.spawnHold=false;c.serial=0;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';c.serviceDepartTime=null;
+      c.x=c.initialX;c.s=c.initialS;c.a=c.lane==='bridge'?PI:-PI/2;c.v=c.baseV;c.pending=Math.hypot(c.x-p.x,c.s-p.s)<9;
+      r99CivilianTraffic.reset(c);c.spawnHold=false;c.serial=0;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';c.serviceDepartTime=null;
     }
   }
   for(const c of extraTraffic){
@@ -1233,12 +1309,15 @@ function updateExtraTraffic(p,dt){
         syncExtraTrafficVisual(c,p,0,false);continue;
       }
       if(c.lane==='bridge')c.s=-spawn;else c.x=spawn;
-      c.v=c.baseV*.82;c.pending=false;c.spawnHold=false;c.serial=(c.serial||0)+1;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';c.serviceDepartTime=null;if(c.kind==='bus')c.x=2.15;if(c.kind==='taxi')c.s=234.4;
+      r99CivilianTraffic.reset(c);c.a=c.lane==='bridge'?PI:-PI/2;c.v=c.baseV*.82;c.pending=false;c.spawnHold=false;c.serial=(c.serial||0)+1;c.serviceDone=false;c.dwell=0;c.doorOpen=0;c.signalSide=0;c.stopPhase='cruise';c.serviceDepartTime=null;if(c.kind==='bus')c.x=2.15;if(c.kind==='taxi')c.s=234.4;
     }
     // Small smooth differences in road speed avoid mechanically synchronized
     // cars. Bus slowest, commercial sedan fastest; no random sudden braking.
+    const awayA=c.lane==='bridge'?c.s>16&&c.s<156:c.x<-24||c.x>21&&c.x<26;
+    const cruise=c.stopPhase==='cruise'&&(c.kind==='truck'||c.serviceDone);
+    const reactive=r99CivilianTraffic.intent(p,c,dt,awayA&&cruise?.74:0);
     const old={...c};
-    const desired=c.baseV*(.965+.035*sin(p.time*.24+c.phase));
+    const desired=min(c.baseV*(.965+.035*sin(p.time*.24+c.phase)),reactive.speed);
     let next;
     if(c.lane==='bridge'){
       const plan=bridgeFlowPlan(p,c.s,c.mesh.halfL,c.v,desired,c.kind);
@@ -1265,7 +1344,7 @@ function updateExtraTraffic(p,dt){
       const plan=flowPlan(c.x,c.mesh.halfL,c.v,desired);
       for(const o of extraTraffic)if(o!==c&&o.lane==='cross'&&!o.pending)plan.follow(o.x,o.mesh.halfL,o.v);
       if(abs(p.s-c.s)<2.45)plan.follow(p.x,2.45,max(0,-(p.v||0)*sin(p.a||0)));
-      for(const u of r74Fleet(p).filter(o=>['primary','support','reinforcement'].includes(o.key)).map(o=>o.c))if(abs(u.s-c.s)<2.45)plan.follow(u.x,2.45,max(0,-u.v*sin(u.a)));
+      for(const u of r74Fleet(p).filter(o=>o.c.isPolice).map(o=>o.c))if(abs(u.s-c.s)<2.45)plan.follow(u.x,2.45,max(0,-u.v*sin(u.a)));
       const crossGreen=signalState.crossPhase===0;
       if(!crossGreen)plan.stopAt(-13.75-c.mesh.halfL);
       if(typeof trafficR14!=='undefined'&&c.kind==='taxi'&&!c.serviceDone&&c.x>-111&&c.x<-98.0){
@@ -1282,7 +1361,19 @@ function updateExtraTraffic(p,dt){
       c.x=next.axis;c.v=next.v;
       if(c.x>46){c.pending=true;c.v=0;}
     }
+    // The regular service/bus approach geometry remains authoritative.
+    // On an open cruising segment, ease the actual body toward its own
+    // curb and back, with the same swept SAT check as normal traffic.
+    let pull=reactive.prev;
+    if((reactive.pull||reactive.prev)&&cruise){
+      const base={x:c.lane==='bridge'?2.15:c.x,s:c.lane==='cross'?234.4:c.s,a:c.lane==='cross'?-PI/2:PI};
+      const move=r99CivilianTraffic.pose(old,base,reactive,dt);
+      if(move){Object.assign(c,{x:move.q.x,s:move.q.s,a:move.q.a});pull=move.pull;}
+      else{Object.assign(c,old,{v:0});next.braking=true;}
+    }
+    else {if(!cruise)pull=0;c.a=c.lane==='bridge'?PI:-PI/2;}
     if(!r74MotionClear(p,c,old,c)){Object.assign(c,old,{v:0});next.braking=true;}
+    else r99CivilianTraffic.commit(c,reactive,pull);
     syncExtraTrafficVisual(c,p,dt,next.braking);
   }
 }

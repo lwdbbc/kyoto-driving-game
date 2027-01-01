@@ -112,7 +112,7 @@ const r31Stops=(()=>{
   for(const c of extraTraffic)if(!c.pending)list.push(c);
   if(!p.passPending)list.push({x:2.15,s:passingS(p),a:PI,v:p.passSpeed??8.62,mesh:sedanDimensions});
   if((p.unit??106)>-31&&p.s<212&&p.x>-80)list.push({x:2.17,s:p.unit??106,a:PI,v:p.unitSpeed??8.27,mesh:sedanDimensions});
-  list.push(...r74Fleet(p).filter(o=>['primary','support','reinforcement','lead'].includes(o.key)).map(o=>o.c));
+  list.push(...r74Fleet(p).filter(o=>o.c.isPolice||o.key==='lead').map(o=>o.c));
   return list;
  }
  function conflict(q,obs,margin=.55){return obs.some(c=>{const dx=c.x-q.x,ds=c.s-q.s;return abs(ds*cos(q.a)-dx*sin(q.a))<4.1+(c.mesh?.halfL??2.47)+margin&&abs(dx*cos(q.a)+ds*sin(q.a))<1.32+(c.mesh?.halfW??.98)+margin;});}
@@ -158,7 +158,7 @@ const r31Stops=(()=>{
  }
  function current(){return bus&&!bus.pending?bus:null;}
  function tick(p,dt,cars){
-  if(owner!==p){owner=p;lastDeparture.clear();if(bus){bus.pending=true;bus.mesh.root.visible=false;}Object.assign(stats,{stops:0,boarded:0,alighted:0,departed:0,mergeWait:0,spawned:0,roadViolations:0,minClearance:Infinity,stations:[],obstacleScans:0,boardUpdates:0});}
+  if(owner!==p){owner=p;lastDeparture.clear();if(bus){bus.pending=true;bus.mesh.root.visible=false;r99CivilianTraffic.reset(bus);}Object.assign(stats,{stops:0,boarded:0,alighted:0,departed:0,mergeWait:0,spawned:0,roadViolations:0,minClearance:Infinity,stations:[],obstacleScans:0,boardUpdates:0});}
   if(!p.go||!startupR20.allowed)return;
   const os=stops();let obs=null;
   if(!bus||bus.pending){
@@ -170,7 +170,7 @@ const r31Stops=(()=>{
    const m=max(36,first.m-73),q=routePose(m);if(Math.hypot(q.x-p.x,q.s-p.s)<48)return;obs=obstacles(p,cars);if(conflict(q,obs,2)||!roadFitsBus(q))return;
    if(!bus){const mesh=buildKyotoBus();trafficArt.registerStopBus(mesh);bus={kind:'bus',mesh,serial:0};}
    if(!r74MotionClear(p,bus,{...q,mesh:bus.mesh},q,true))return;
-   Object.assign(bus,q,{m,v:5,phase:'lane',pending:false,dir:1,signalSide:0,doorOpen:0,dwell:0,serviceDone:false,served:new Set(),serial:bus.serial+1,stop:null});
+   r99CivilianTraffic.reset(bus);Object.assign(bus,q,{m,v:5,phase:'lane',pending:false,dir:1,signalSide:0,doorOpen:0,dwell:0,serviceDone:false,served:new Set(),serial:bus.serial+1,stop:null});
    stats.spawned++;
   }
   const b=bus;if(b.pending)return;
@@ -179,7 +179,10 @@ const r31Stops=(()=>{
   const stop=os.find(o=>!b.served.has(o.id)&&o.m>=b.m-.30);
   let q,next,oldV=b.v;
   if(b.phase==='lane'){
-   let target=min(6.3,loopR26.routeSpeed({m:b.m})),signalM=Infinity;
+   // Bus-stop approaches/dwells retain their authored path.
+   const room=r99CivilianTraffic.nearby(p).length&&b.m>92&&b.m<loopR26.length-135&&os.every(o=>abs(o.m-b.m)>36)?.45:0;
+   const reactive=r99CivilianTraffic.intent(p,b,dt,room);
+   let target=min(6.3,loopR26.routeSpeed({m:b.m}),reactive.speed),signalM=Infinity;
    cachedSignals??=[loopR26.project(2.15,249.6).m,loopR26.project(2.15,233.0).m];
    for(const r of loopR26.commercialRanges)if(b.m<r.lo)target=min(target,sqrt(5.25*5.25+3.2*max(0,r.lo-b.m-2)));
    // A's existing signal and zebra remain authoritative, including for
@@ -198,10 +201,12 @@ const r31Stops=(()=>{
    b.v=toward(b.v,target,dt*(target<b.v?4.5:1.65));
    next=min(loopR26.length,b.m+b.v*dt,stop?.m??Infinity,signalM);
    const arrived=stop&&stop.m-next<.025&&b.v<.20;
-   q=routePose(next);
+   const move=r99CivilianTraffic.pose(b,routePose(next),reactive,dt);
+   q=move?.q;
+   if(!move){b.v=0;syncExtraTrafficVisual(b,p,dt,true);return;}
    if(!roadFitsBus(q)){stats.roadViolations++;b.v=0;syncExtraTrafficVisual(b,p,dt,true);return;}
    if(!r74MotionClear(p,b,b,q)||motionConflict(b,q,obs)&&!(r72Separation(p,b,q)&&!motionConflict(b,q,obs.slice(1)))){b.v=0;syncExtraTrafficVisual(b,p,dt,true);return;}
-   Object.assign(b,q,{m:next});
+   Object.assign(b,q,{m:next});r99CivilianTraffic.commit(b,reactive,move.pull);
    if(arrived){b.phase='dwell';b.stop=stop;b.dwell=0;b.v=0;b.doorOpen=0;b.signalSide=0;stats.stops++;stats.stations.push(stop.id);}
    if(b.m>=loopR26.length-.05){b.phase='bridge';b.signalSide=0;}
   }else if(b.phase==='dwell'){

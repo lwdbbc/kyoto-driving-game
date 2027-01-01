@@ -15,7 +15,23 @@
   const saveBtn=document.createElement('button');saveBtn.type='button';saveBtn.textContent='保存JSON';saveBtn.disabled=true;
   const status=document.createElement('p');status.setAttribute('role','status');status.style.cssText='font-size:12px;margin:5px 0';
   const fallback=document.createElement('textarea');fallback.hidden=true;fallback.readOnly=true;fallback.style.cssText='width:100%;height:80px;font-size:11px;user-select:text';
-  panel.append(title,hint,startBtn,copyBtn,saveBtn,status,fallback);host.appendChild(panel);
+  const pursuitBtn=document.createElement('button');pursuitBtn.type='button';pursuitBtn.textContent='保存驾驶检查日志';
+  panel.append(title,hint,startBtn,copyBtn,saveBtn,pursuitBtn,status,fallback);host.appendChild(panel);
+  // R99: on-demand local event export. Existing bounded audit only; no
+  // extra animation callback, telemetry, or game-state writes.
+  const resultPursuitBtn=pursuitBtn.cloneNode(true);
+  resultPursuitBtn.style.cssText='display:block;margin:8px auto;padding:7px 12px';
+  document.querySelector('#impoundModal .im-card')?.appendChild(resultPursuitBtn);
+  function exportPursuit(){
+    const c=trip.flags.r35Case;
+    const result={format:'kyoto-mobile-qa-pursuit-v1',release:release(),created:new Date().toISOString(),engine:navigator.userAgent,
+      gameSeconds:round(trip.time),route:getRoute(),stage:c?.stage||null,flight:!!c?.r65Chasing,ended:!!trip.ended,
+      units:r74Fleet(state).filter(o=>['primary','support','reinforcement'].includes(o.key)).map(o=>({id:o.key,x:round(o.c.x),s:round(o.c.s),speedKmh:round(Math.abs(o.c.v||0)*3.6),role:o.c.role||o.c.r93Role||null})),
+      officer:!!impoundOfficer.root.visible,driverOutside:r62Incident.driverOutside(),trafficEvents:trip.infractions,audit:trip.flags.r86Audit||[],pursuit:trip.flags.r38Pursuit||null};
+    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+    a.href=url;a.download='Kyoto-Pursuit-'+result.release+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  }
+  pursuitBtn.addEventListener('click',exportPursuit);resultPursuitBtn.addEventListener('click',exportPursuit);
   let active=false,report=null,original=null,rendered=0,rafId=0,startAt=0,lastAt=null,startInfo=null,startGraphics=null,elapsedMs=0;
   let frames=[],missed=0,callbacks=0,submissionCount=0,ratios=[],qualities=new Set(),viewportMin=null,viewportMax=null,routeStart=null,minSpeed=Infinity,maxSpeed=0;
   const round=(x,n=2)=>Number(x.toFixed(n));

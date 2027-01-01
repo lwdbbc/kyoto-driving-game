@@ -229,9 +229,9 @@ const streetAtmosR15=(()=>{
     const activeGion=gionShopLife.state.r12Active;
     const seenRoute=new Set();
     for(const z of routeLife.zones.values())if(z.built?.visible)for(const r of z.shops)seenRoute.add(r);
-    const candidates=mode==='eco'?[]:entries.filter(e=>(e.source==='gion'?activeGion:e.source==='river'?routeShopR13.state.riverActive:seenRoute.has(e.rec))&&
-      Math.hypot(e.rec.x-cam.position.x,e.rec.z-cam.position.z)<(mode==='high'?39:29))
-      .map(e=>({e,d:Math.hypot(e.rec.x-cam.position.x,e.rec.z-cam.position.z)})).sort((a,b)=>a.d-b.d).slice(0,mode==='high'?9:5);
+    const pressure=typeof r97SceneBudget==='function'?r97SceneBudget():0;const candidates=mode==='eco'?[]:entries.filter(e=>(e.source==='gion'?activeGion:e.source==='river'?routeShopR13.state.riverActive:seenRoute.has(e.rec))&&
+      Math.hypot(e.rec.x-cam.position.x,e.rec.z-cam.position.z)<(mode==='high'&&pressure===0?36:27))
+      .map(e=>({e,d:Math.hypot(e.rec.x-cam.position.x,e.rec.z-cam.position.z)})).sort((a,b)=>a.d-b.d).slice(0,mode==='high'&&pressure===0?6:pressure>=2?3:4);
     const chosen=new Set(candidates.map(c=>c.e));let budget=2;
     for(const e of entries)if(e.node)e.node.g.visible=chosen.has(e);
     if(glassMat&&reflectMood!==environment){reflectMood=environment;glassMat.envMap=environment;glassMat.needsUpdate=true;}
@@ -239,17 +239,17 @@ const streetAtmosR15=(()=>{
       if(!e.node){if(budget<=0)continue;budget--;e.node=build(e);}
       const n=e.node;n.g.visible=true;stats.active++;
       const light=brightness(e.seed*2.6),fade=1-smooth((d-22)/17),a=light*fade;
-      for(const h of n.halo){h.material.opacity=a*.98;h.visible=a>.025;if(h.visible)stats.glow++;}
+      for(const h of n.halo){h.material.opacity=a*.88;h.visible=a>.025;if(h.visible)stats.glow++;}
       if(n.sign){n.sign.material.opacity=a*.52;n.sign.visible=a>.08;}
       if(n.bar){n.bar.material.emissiveIntensity=.09+light*2.1;n.barGlow.material.opacity=a*.56;n.barGlow.visible=a>.05;}
       if(n.open)n.open.material.emissiveIntensity=.08+light*.90;
       if(n.spill){n.spill.material.opacity=a*(isRainR21()?.86:.48);n.spill.scale.set(isRainR21()?2.18:2.35,isRainR21()?3.2:2.55,1);n.spill.visible=a>.07;}
-      if(n.glass){n.glass.visible=d<25;if(n.glass.visible)stats.glass++;}
+      if(n.glass){n.glass.visible=pressure===0&&currentAtmos!=='dusk'&&d<22;if(n.glass.visible)stats.glass++;}
       for(let j=0;j<n.vapour.length;j++){
         const h=n.vapour[j],q=((time*.25+j/3+e.seed)%1+1)%1;
         h.position.set(e.steamX+.14*Math.sin(q*5+e.seed*8),2.03+q*1.72,e.steamZ+.42+q*.44);
         h.scale.set(.37+q*.82,.45+q*.74,1);h.material.opacity=Math.sin(q*Math.PI)*(.84+light*.13)*(1-smooth((d-13)/12));
-        h.material.rotation=.23*Math.sin(q*4+j+e.seed);h.visible=mode==='high'&&h.material.opacity>.025;
+        h.material.rotation=.23*Math.sin(q*4+j+e.seed);h.visible=mode==='high'&&pressure===0&&currentAtmos!=='dusk'&&h.material.opacity>.025;
         if(h.visible)stats.steam++;
       }
     }

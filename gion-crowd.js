@@ -309,7 +309,8 @@ const gionCrowd=(()=>{
     const highTier=qualityMode==='high';
     // High: up to 12 near-body rigs plus compact 2610-triangle far meshes.
     // On slow phones use fewer full rigs before losing crowd density.
-    const nearLimit=mobile?(weak?7:highTier?12:10):14;
+    const visualBudget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
+    const nearLimit=mobile?(visualBudget>=2?5:visualBudget>=1?7:weak?7:highTier?12:10):14;
     const limit=mobile?(weak?50:highTier?56:52):64;
     const chosen=eligible.slice(0,limit),visible=new Set(chosen);
     let budget=4;

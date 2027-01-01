@@ -400,7 +400,8 @@ const gionPilot = (() => {
   function updateShop(rec,enabled,cam){
     if(!enabled){swap(rec,null);return}
     const dist=Math.hypot(cam.position.x-rec.x,cam.position.z-rec.z);
-    const near=dist<(rec.active==='near'?32:27);
+    const budget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
+    const near=dist<(budget>=1?(rec.active==='near'?24:19):(rec.active==='near'?32:27));
     // When the map completes after the meshes, replace only the visible
     // shop decoration. Existing collision and standard art remain intact.
     if(facadeAtlas&&rec.near&&(!rec.nearPhoto||photoAtlas2&&rec.nearRevision<2)){rec.parent.remove(rec.near);rec.near=null;rec.active=null;}
@@ -415,7 +416,8 @@ const gionPilot = (() => {
   function updateTree(rec,enabled,cam){
     const dist=Math.hypot(cam.position.x-rec.x,cam.position.z-rec.z);
     const springCherry=seasonR21.id==='spring'&&Math.abs(Math.round(rec.z/7.8))%3===0;
-    const show=enabled&&seasonR21.id!=='winter'&&!springCherry&&dist<(rec.active?44:39)&&!!leafMat;
+    const budget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
+    const show=enabled&&seasonR21.id!=='winter'&&!springCherry&&dist<(budget>=1?(rec.active?34:29):(rec.active?44:39))&&!!leafMat;
     if(leafMat)seasonR21.photoTree(leafMat,leafAtlas);
     if(leafMat&&rec.near&&!rec.leafPhoto){rec.parent.remove(rec.near);rec.near=null;rec.active=false;}
     if(show&&leafMat&&!rec.near){
@@ -448,7 +450,8 @@ const gionPilot = (() => {
   function updateActor(rec,enabled,cam){
     const p=rec.item,root=p.m.root;
     const dist=Math.hypot(root.position.x-cam.position.x,root.position.z-cam.position.z);
-    const show=enabled&&root.visible&&dist<(rec.active?24:19)&&loaded.has(rec.key)&&rec.key.endsWith('-rig');
+    const budget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
+    const show=enabled&&root.visible&&dist<(budget>=2?(rec.active?16:13):(rec.active?24:19))&&loaded.has(rec.key)&&rec.key.endsWith('-rig');
     if(show&&highActorKeys.has(rec.key)&&dist<11&&!requested.has(rec.key+'-hi'))model(rec.key+'-hi');
     const detailKey=show&&dist<(rec.selected===rec.key+'-hi'?10:8)&&loaded.has(rec.key+'-hi')?rec.key+'-hi':rec.key;
     if(show&&rec.selected!==detailKey&&rec.node){
@@ -498,7 +501,7 @@ const gionPilot = (() => {
           envMapIntensity:.2});
       }
       const len=62.4,z=-192.2;
-      if(road){road.highMat=mat(9.6,len);cinematicArt.registerSurface(road.highMat,'asphalt',9.6/3,len/3);}
+      if(road){road.highMat=mat(9.6,len);cinematicArt.registerSurface(road.highMat,'asphalt',9.6/3.25,len/3.25);if(!roadSurfaceMats.includes(road.highMat))roadSurfaceMats.push(road.highMat);}
       for(let d of [-1,1]){const m=mat(3.02,len);cinematicArt.registerSurface(m,'stone',3.02/1.9,len/1.9);floor(g,m,d*6.34,.156,z,3.02,len);}
       for(const o of g.children){o.receiveShadow=true;o.castShadow=false;}
       ground=g;g.updateWorldMatrix(true,true);

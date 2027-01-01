@@ -9,7 +9,23 @@ const cinematicArt=(()=>{
   const surfaces=[],foliage=[],textures={};
   let upperMat=null,woodMat=null,started=false,active=false;
   const occlusionMaps=new Map();
-  const maxAniso=()=>Math.min(8,renderer.capabilities?.getMaxAnisotropy?.()||1);
+  const maxAniso=()=>Math.min(4,renderer.capabilities?.getMaxAnisotropy?.()||1);
+  const roadAniso=()=>Math.min(8,renderer.capabilities?.getMaxAnisotropy?.()||1);
+  let roadLoading=false;
+  function loadRoad(){
+    if(roadLoading||!context)return;roadLoading=true;
+    image('road-r97.webp').then(t=>{
+      t.name='r97-asphalt-1024';t.anisotropy=roadAniso();t.wrapS=t.wrapT=T.RepeatWrapping;
+      t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;
+      t.needsUpdate=true;textures.road=t;stats.roadReady=true;
+    }).catch(e=>fail('R97 road',e));
+  }
+  function roadTile(r){
+    // One source image shared by clones; UV repeat is a separate transform,
+    // not a new decoded/GPU image. No pressure tier replaces it with 512px.
+    const m=textures.road.clone();m.name='r97-asphalt-1024';m.wrapS=m.wrapT=T.RepeatWrapping;
+    m.repeat.set(r.rx,r.ry);m.anisotropy=roadAniso();m.needsUpdate=true;return m;
+  }
   function image(name,srgb=true){
     return new T.TextureLoader().loadAsync(root+name+'?v=R9').then(t=>{
       t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=maxAniso();return t;
@@ -58,12 +74,12 @@ const cinematicArt=(()=>{
   function getUpperMat(){
     if(!context)return null;
     return upperMat??=new T.MeshStandardMaterial({color:0xffffff,roughness:.91,
-      metalness:0,envMapIntensity:.14,side:T.DoubleSide,aoMap:facadeAO(true),aoMapIntensity:.92,visible:false,emissive:0xfbe6c7,emissiveIntensity:.035});
+      metalness:0,envMapIntensity:.14,side:T.DoubleSide,visible:false,emissive:0xfbe6c7,emissiveIntensity:.035});
   }
   function getWoodMat(){
     if(!context)return null;
     return woodMat??=new T.MeshStandardMaterial({color:0xffffff,roughness:.82,
-      metalness:.02,envMapIntensity:.16,side:T.DoubleSide,aoMap:facadeAO(false),aoMapIntensity:.74,visible:false});
+      metalness:.02,envMapIntensity:.16,side:T.DoubleSide,visible:false});
   }
   function addUpper(parent,x,y,z,w,h,id,ry=0){
     if(!context||w<.4||h<.38)return;
@@ -88,6 +104,7 @@ const cinematicArt=(()=>{
   function registerSurface(mat,kind,rx=1,ry=1){
     if(!context||!mat?.isMaterial)return mat;
     if(surfaces.some(r=>r.mat===mat))return mat;
+    if(kind==='asphalt'){mat.roughnessMap=null;mat.normalScale?.set(.27,.27);if(mat.normalMap){mat.normalMap.anisotropy=Math.min(2,renderer.capabilities.getMaxAnisotropy());mat.normalMap.needsUpdate=true;}loadRoad();}
     surfaces.push({mat,kind,rx,ry,original:{map:mat.map,normalMap:mat.normalMap,roughnessMap:mat.roughnessMap,
       normalScale:mat.normalScale?.clone(),roughness:mat.roughness,metalness:mat.metalness,envMapIntensity:mat.envMapIntensity},on:false,newMap:null,newNormal:null});
     return mat;
@@ -123,12 +140,17 @@ const cinematicArt=(()=>{
     }catch(e){fail('sky',e);}
   }
   function swapSurface(r,on){
-    if(r.on===on)return;r.on=on;
     const m=r.mat;
+    if(r.kind!=='asphalt'&&r.on===on)return;r.on=on;
+    if(r.kind==='asphalt'){
+      // Preserve the dedicated high-resolution road through every quality.
+      if(textures.road&&!r.newMap){r.newMap=roadTile(r);m.map=r.newMap;m.needsUpdate=true;}
+      return;
+    }
     if(on){
       const idx={asphalt:0,stone:1,wood:2,tile:3}[r.kind];
       if(!r.newMap){r.newMap=tile(textures.surface[idx],r.rx,r.ry);r.newNormal=tile(textures.normal[idx],r.rx,r.ry);}
-      m.map=r.newMap;m.normalMap=r.newNormal;m.roughnessMap=r.kind==='asphalt'?r.original.roughnessMap:null;
+      m.map=r.newMap;m.normalMap=r.newNormal;m.roughnessMap=null;
       m.normalScale?.set(r.kind==='asphalt'?.44:r.kind==='stone'?.72:.62,r.kind==='asphalt'?.44:r.kind==='stone'?.72:.62);
     }else{
       m.map=r.original.map;m.normalMap=r.original.normalMap;m.roughnessMap=r.original.roughnessMap;
@@ -150,7 +172,7 @@ const cinematicArt=(()=>{
       const show=enabled&&stats.surfaceReady;swapSurface(r,show);if(show)count++;
       if(r.kind==='tile')seasonR21.surface(r.mat,show?r.newMap:r.original.map);
       // This is a dry/wet response, not a screen-space filter.
-      if(show&&r.kind==='asphalt'){
+      if(r.kind==='asphalt'){
         const wet=isRainR21();r.mat.roughness=wet?.34:.88;r.mat.metalness=wet?.07:.015;r.mat.envMapIntensity=wet?.88:.23;
       }else if(show&&r.kind==='stone'){const wet=isRainR21();r.mat.roughness=wet?.55:.91;r.mat.metalness=.015;r.mat.envMapIntensity=wet?.28:.10;}
     }

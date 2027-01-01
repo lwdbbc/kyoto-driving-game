@@ -56,8 +56,10 @@ const r79StreamFade=(()=>{
  function set(layer,lo,hi){
   if(!layer)return;
   lo=sat(lo);hi=sat(hi);const amount=max(0,hi-lo),show=amount>.002;
+  const stableOriginal=!layer.alwaysFog&&lo<.002&&hi>.998&&layer.lastLo>=0&&layer.lastLo<.002&&layer.lastHi>.998&&layer.g.visible;
   layer.interval.lo.value=lo;layer.interval.hi.value=hi;
   layer.lastLo=lo;layer.lastHi=hi;
+  if(stableOriginal)return;
   if(!show){layer.g.visible=false;return;}
   layer.g.visible=true;
   const useOriginal=!context||(!layer.alwaysFog&&lo<.002&&hi>.998);

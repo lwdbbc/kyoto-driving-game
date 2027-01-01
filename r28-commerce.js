@@ -627,7 +627,7 @@ const r28Commerce=(()=>{
  }
  function update(p,dt){
   if(!lampAmber)return;
-  stats.r32ActiveZones=0;stats.r32ActiveShops=0;const maxDist=typeof qualityMode!=='undefined'&&qualityMode==='high'?46:32;
+  stats.r32ActiveZones=0;stats.r32ActiveShops=0;const budget=typeof r97SceneBudget==='function'?r97SceneBudget():0;const maxDist=typeof qualityMode!=='undefined'&&qualityMode==='high'&&budget===0?46:budget>=2?25:32;
   for(const [z,d] of nearDetail){const dist=Math.hypot(p.x-z.mid.x,p.s-z.mid.s),alpha=(z.full?ease(z.reveal):0)*ease((maxDist+11-dist)/19);
    r79StreamFade.set(d.fade,0,alpha);if(d.g.visible){stats.r32ActiveZones++;stats.r32ActiveShops+=d.count;}}
   if(!stockBound&&typeof gionShopLife!=='undefined'){

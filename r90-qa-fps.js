@@ -16,7 +16,7 @@
   const status=document.createElement('p');status.setAttribute('role','status');status.style.cssText='font-size:12px;margin:5px 0';
   const fallback=document.createElement('textarea');fallback.hidden=true;fallback.readOnly=true;fallback.style.cssText='width:100%;height:80px;font-size:11px;user-select:text';
   panel.append(title,hint,startBtn,copyBtn,saveBtn,status,fallback);host.appendChild(panel);
-  let active=false,report=null,original=null,rendered=0,rafId=0,startAt=0,lastAt=null,startInfo=null,elapsedMs=0;
+  let active=false,report=null,original=null,rendered=0,rafId=0,startAt=0,lastAt=null,startInfo=null,startGraphics=null,elapsedMs=0;
   let frames=[],missed=0,callbacks=0,submissionCount=0,ratios=[],qualities=new Set(),viewportMin=null,viewportMax=null;
   const round=(x,n=2)=>Number(x.toFixed(n));
   const getViewport=()=>({width:round(visualViewport?.width??innerWidth),height:round(visualViewport?.height??innerHeight),scale:visualViewport?.scale??1,dpr:devicePixelRatio||1});
@@ -32,16 +32,16 @@
     active=false;cancelAnimationFrame(rafId);
     if(original){render=original;original=null;}
     startBtn.disabled=false;
-    const end=getInfo();
+    const end=getInfo(),endGraphics=typeof r97GraphicsEvidence==='function'?r97GraphicsEvidence(true):null;
     const mean=frames.length?frames.reduce((a,b)=>a+b,0)/frames.length:null;
-    report={format:'kyoto-mobile-qa-fps-v1',release:release(),created:new Date().toISOString(),engine:navigator.userAgent,
+    report={format:'kyoto-mobile-qa-fps-v2',release:release(),created:new Date().toISOString(),engine:navigator.userAgent,
       valid:reason==='10秒采样完成'&&elapsedMs>=10000&&frames.length>=2&&qualities.size===1,
       reason,measuredMs:round(elapsedMs),callbackCount:callbacks,renderSubmissions:submissionCount,
       renderedFrames:frames.length+(lastAt===null?0:1),framesWithoutSceneRender:missed,
       meanFrameIntervalMs:mean===null?null:round(mean),
       p50FrameIntervalMs:quantile(frames,.5),p90FrameIntervalMs:quantile(frames,.9),
       meanDeliveredFps:elapsedMs>0?round((frames.length+(lastAt===null?0:1))*1000/elapsedMs):null,
-      start:startInfo,end,viewportMin,viewportMax,
+      start:startInfo,end,startGraphics,endGraphics,viewportMin,viewportMax,
       renderRatioMin:ratios.length?Math.min(...ratios):null,renderRatioMax:ratios.length?Math.max(...ratios):null,
       testedQualities:[...qualities],frameIntervalsMs:frames.map(v=>round(v))};
     copyBtn.disabled=saveBtn.disabled=false;
@@ -73,7 +73,7 @@
       status.textContent='请先开始驾驶，再从菜单启动测试。';startBtn.disabled=false;return;
     }
     report=null;copyBtn.disabled=saveBtn.disabled=true;fallback.hidden=true;
-    startInfo=getInfo();viewportMin={...startInfo.viewport};viewportMax={...startInfo.viewport};
+    startInfo=getInfo();startGraphics=typeof r97GraphicsEvidence==='function'?r97GraphicsEvidence(true):null;viewportMin={...startInfo.viewport};viewportMax={...startInfo.viewport};
     frames=[];ratios=[];qualities=new Set();missed=callbacks=submissionCount=rendered=0;
     lastAt=null;elapsedMs=0;startAt=performance.now();active=true;
     original=render;

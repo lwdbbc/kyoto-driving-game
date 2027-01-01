@@ -246,6 +246,8 @@ const crowdMotionR10=(()=>{
     // Keep close facial/limb motion live; reduce expensive IK evaluations
     // for distant bodies. No increase to the near/far geometry budget.
     if(act==='alarm'||act==='umbrella')return d<18?0:.067;
+    const budget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
+    if(budget>=1&&d>12)return n.lite?(d>25?.12:.085):.067;
     return d<9?0:n.lite?(d>25?.095:.067):.032;
   }
   return {capture,stride,pose,hide,gazeLimits,sidewalkTarget,carClear,threatened,interval,trafficStats};

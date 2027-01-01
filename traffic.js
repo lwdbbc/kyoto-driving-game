@@ -1289,18 +1289,17 @@ function updateExtraTraffic(p,dt){
 }
 // 移动端优先降阴影分辨率以保帧率，不删除场景内容
 let shadowRes = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
-let r96ShadowActual=shadowRes,r96ShadowRange=38;
+let r96ShadowActual=shadowRes,r96ShadowRange=38,r97ShadowNight=false;
 let shadowAnchor = { x: 1e9, z: 1e9 };
 const sunOffset = V(-52, 74, -36);
 function applyShadowResolution(size) {
   if (!context || !renderer.shadowMap?.enabled) return;
   // Keep shadowRes as the R94 crowd-budget input, which must not change.
   // The explicitly measured physical map size is separate.
-  const pressure=typeof r79Perf==='undefined'?0:r79Perf.pressure;
-  const chasing=r49Memory.chaseBudget||(typeof r35Enforcement!=='undefined'&&typeof trip!=='undefined'&&trip?.flags&&r35Enforcement.activeChase());
-  const protectedMode=pressure>=2||chasing;
-  const actual=protectedMode?size:pressure===1?Math.max(512,size):Math.min(renderer.capabilities.maxTextureSize, size<=512?768:size<=1024?1536:2048);
-  const range=protectedMode?38:qualityMode==='high'?48:43;
+  const pressure=typeof r97SceneBudget==='function'&&typeof qualityMode!=='undefined'?r97SceneBudget():0;
+  const night=typeof currentAtmos!=='undefined'&&currentAtmos==='dusk';r97ShadowNight=night;
+  const actual=Math.min(renderer.capabilities.maxTextureSize,night?Math.min(size,256):pressure>=3?Math.min(size,256):pressure>=1?Math.min(size,512):size);
+  const range=night?28:38;
   if(shadowRes===size&&r96ShadowActual===actual&&r96ShadowRange===range)return;
   shadowRes=size;r96ShadowActual=actual;r96ShadowRange=range;
   if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
@@ -1327,11 +1326,12 @@ function setupSunlight(on) {
   });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.mapSize.set(r96ShadowActual,r96ShadowActual);
-  sun.shadow.radius = 1.8;
+  sun.shadow.radius = 2.0;
   sun.shadow.normalBias = 0.018;
   sun.shadow.bias = -0.00013;
   scene.traverse((o) => {
     if (!o.isMesh) return;
+    if(o.userData.r97NoShadow){o.castShadow=false;o.receiveShadow=false;return;}
     if (
       o.material?.isMeshLambertMaterial ||
       o.material?.isMeshStandardMaterial ||
@@ -1380,16 +1380,20 @@ function setupSunlight(on) {
 const _isCoarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 function updateSunShadow(p, force = false) {
   if (!context || !high || !renderer.shadowMap?.enabled) return;
-  const texel=2*r96ShadowRange/Math.max(512,r96ShadowActual);
+  const night=typeof currentAtmos!=='undefined'&&currentAtmos==='dusk';
+  // Changing time of day switches only the map allocation, not lighting
+  // topology; avoid shader recompilation on every pressure transition.
+  if(night!==r97ShadowNight)applyShadowResolution(shadowRes);
+  const texel=2*r96ShadowRange/Math.max(256,r96ShadowActual);
   const tx=Math.round(p.x/texel)*texel;
   const tz=Math.round(-p.s/texel)*texel;
   const ty = gradeY(-p.x);
   const moved = Math.hypot(tx - shadowAnchor.x, tz - shadowAnchor.z);
   const moving = abs(p.v || 0) > 0.12;
-  const pressure = typeof r79Perf === 'undefined' ? 0 : r79Perf.pressure;
-  const stride = (_isCoarsePointer ? (qualityMode === 'high' ? 4 : 6) : (qualityMode === 'high' ? 2 : 3)) + pressure * 3;
+  const pressure = typeof r97SceneBudget==='function'?r97SceneBudget():0;
+  const stride = (_isCoarsePointer ? (qualityMode === 'high' ? 4 : 6) : (qualityMode === 'high' ? 2 : 3)) + pressure * 3 + (night?8:0);
   const walkersNearby = p.s > 148 && p.s < 231 && abs(p.x) < 18;
-  const movedThreshold = 2.2 + pressure * 0.55;
+  const movedThreshold = (night?4.8:2.2) + pressure * 0.55;
   if (!force && !(walkersNearby && pressure < 2 && frames % (stride * 2) === 0) && moved < movedThreshold && (!moving || typeof frames === 'undefined' || frames % stride !== 0)) return;
   shadowAnchor = { x: tx, z: tz };
   sun.target.position.set(tx, ty, tz);

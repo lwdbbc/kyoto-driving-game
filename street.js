@@ -94,7 +94,7 @@ const asphaltCanvas = (function () {
     });
     const map = texture(cv, 1, 4);
     return context
-      ? new T.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.72, metalness: 0.03, emissive:0x9a927a, emissiveIntensity:.50, side: T.DoubleSide })
+      ? new T.MeshLambertMaterial({ color: 0xf2eee3, emissive:0x8a8376, emissiveIntensity:.48, side:T.DoubleSide, polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2 })
       : material(0xf4eee0);
   })(),
   yellowStripe = (function () {
@@ -108,7 +108,7 @@ const asphaltCanvas = (function () {
     });
     const map = texture(cv, 1, 2);
     return context
-      ? new T.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.68, metalness: 0.04, side: T.DoubleSide })
+      ? new T.MeshLambertMaterial({ color:0xeab449, emissive:0x70521c, emissiveIntensity:.25, side:T.DoubleSide, polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2 })
       : material(0xffb04c);
   })();
 // 分块风化京都花岗岩路沿石材质（告别死白平涂路沿）
@@ -178,10 +178,12 @@ const roadRoughCv = canvas(512, 512, (a, w, h) => {
     a.fill();
   }
 });
-function stretch(cv, w, h, sz, isRoad = false) {
-  const rx = w / sz,
-    ry = h / sz;
+function stretch(cv, w, h, sz, isRoad = false,worldRoad=false) {
+  const period=isRoad?3.25:sz;
+  const rx = worldRoad?1:w/period,
+    ry = worldRoad?1:h/period;
   const map = texture(cv, rx, ry);
+  if(isRoad&&context)map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   if (context) {
     const nMap = normalMapFromCanvas(cv, isRoad ? 2.4 : 3.2, rx, ry);
     const m = registerEnvMat(
@@ -189,7 +191,7 @@ function stretch(cv, w, h, sz, isRoad = false) {
         color: 0xffffff,
         map,
         normalMap: nMap,
-        normalScale: new T.Vector2(isRoad ? 0.38 : 1.05, isRoad ? 0.38 : 1.05),
+        normalScale: new T.Vector2(isRoad ? 0.27 : 1.05, isRoad ? 0.27 : 1.05),
         roughnessMap: null, // R39: avoid repeated wet-looking specular tiles on dry asphalt
         roughness: isRoad ? 0.91 : 0.76,
         metalness: isRoad ? 0.015 : 0.05,
@@ -198,8 +200,8 @@ function stretch(cv, w, h, sz, isRoad = false) {
         side: T.DoubleSide,
       }),
     );
-    if (isRoad) roadSurfaceMats.push(m);
-    if(isRoad||cv===stoneCv)cinematicArt.registerSurface(m,isRoad?'asphalt':'stone',w/(isRoad?3.0:1.9),h/(isRoad?3.0:1.9));
+    if (isRoad){roadSurfaceMats.push(m);if(worldRoad)m.userData.r97RoadWorld=3.25;}
+    if(isRoad||cv===stoneCv)cinematicArt.registerSurface(m,isRoad?'asphalt':'stone',isRoad?rx:w/1.9,isRoad?ry:h/1.9);
     return m;
   }
   return material(0xffffff, { map });
@@ -676,7 +678,7 @@ function wallMat(hex) {
               map,
               normalMap: normalMapFromCanvas(cv, 1.8, 2, 1),
               normalScale: new T.Vector2(0.72, 0.72),
-              aoMap: cinematicArt.facadeAO(false), aoMapIntensity: .80,
+              // R97: facade shading baked into the albedo; no extra AO sampler.
               roughness: 0.86,
               metalness: 0.02,
               envMap: environment,

@@ -406,7 +406,7 @@ const r37BJunction=(()=>{
   // glints at this small conflict area. Weather still controls road tint,
   // wetness and illumination through the existing registry.
   bMat=laneMat.clone();
-  if(context){bMat.roughnessMap=null;bMat.normalScale?.set(.36,.36);bMat.roughness=.93;bMat.metalness=.015;bMat.envMapIntensity=.18;registerEnvMat(bMat);roadSurfaceMats.push(bMat);}
+  if(context){bMat.roughnessMap=null;bMat.normalScale?.set(.36,.36);bMat.roughness=.93;bMat.metalness=.015;bMat.envMapIntensity=.18;registerEnvMat(bMat);roadSurfaceMats.push(bMat);cinematicArt.registerSurface(bMat,'asphalt',1,1);}
   return bMat;
  }
  function reserveBoard(parent){

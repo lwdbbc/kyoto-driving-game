@@ -142,7 +142,8 @@ const sceneDetails = (() => {
         if (!item.world) item.world = item.parent.localToWorld(item.pos.clone());
         point.copy(item.world);
       }
-      const radius = item.range + (item.node?.visible ? 4 : 0);
+      const budget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
+      const radius = item.range*(budget>=2?.55:budget>=1?.75:1) + (item.node?.visible ? 4 : 0);
       const near = !(item.key.startsWith('shop') && shops.some(s=>s.parent===item.parent && s.active)) &&
         (!item.key.startsWith('silk') || maps) && point.distanceToSquared(camera.position) < radius * radius;
       if (near && !item.node) {

@@ -141,7 +141,10 @@ const r43Budget=(()=>{
  const stats={frames:0,claimed:0,deferred:0,byKind:{},maxInFrame:0,frameJobs:0};
  function begin(p){active=r49Memory.chaseBudget||Math.hypot(p.x+700,p.s-270)<(r49Memory.apple?330:225);used=false;kind=null;stats.frameJobs=0;if(active)stats.frames++;}
  function claim(job){
-  if(!active)return true;
+  // Under mobile load, also serialize optional lazy geometry outside B.
+  // The active flag/physical junction scheduler are not changed.
+  const globalVisual=r49Memory.apple&&typeof r97SceneBudget==='function'&&r97SceneBudget()>=1;
+  if(!active&&!globalVisual)return true;
   if(used){stats.deferred++;return false;}
   used=true;kind=job;stats.claimed++;stats.frameJobs++;stats.maxInFrame=Math.max(stats.maxInFrame,stats.frameJobs);
   stats.byKind[job]=(stats.byKind[job]||0)+1;return true;
@@ -370,7 +373,7 @@ function grid(p, c, n, m, at) {
       let a = i / n,
         b = j / m;
       const xyz=at(a, b, i, j);pos.push(...xyz);
-      const metre=c?.userData?.r95WorldUV;
+      const metre=c?.userData?.r97RoadWorld||c?.userData?.r95WorldUV;
       if(metre)uv.push(xyz[0]/metre,-xyz[2]/metre);else uv.push(a,b);
       let t = j * (n + 1) + i;
       if (i * j) ix.push(t - n - 2, t - n - 1, t, t - n - 2, t, t - 1);
@@ -492,7 +495,7 @@ function texture(cv, s = 1, t = 1) {
   m.wrapS = m.wrapT = T.RepeatWrapping;
   m.repeat.set(s, t);
   const maxAniso = context && renderer.capabilities?.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
-  m.anisotropy = min(8, maxAniso);
+  m.anisotropy = min(4, maxAniso);
   m.minFilter=T.LinearMipmapLinearFilter;m.magFilter=T.LinearFilter;
   return m;
 }
@@ -550,7 +553,7 @@ function normalMapFromCanvas(srcCv, strength = 2.2, sx = 1, sy = 1) {
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.repeat.set(sx, sy);
   const maxAniso = renderer.capabilities?.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
-  tex.anisotropy = location.hash === '#capture' ? 1 : min(12, maxAniso);
+  tex.anisotropy = min(2, maxAniso);
   return tex;
 }
 function ink(cv, light = false, props = {}) {

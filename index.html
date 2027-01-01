@@ -4,15 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>京都兜风｜鸭川到东山</title>
-    <link rel="stylesheet" href="./style.css?v=20270101r96" />
-    <link rel="stylesheet" href="./travel.css?v=20270101r96" />
+    <link rel="stylesheet" href="./style.css?v=20270101r97" />
+    <link rel="stylesheet" href="./travel.css?v=20270101r97" />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./r29-tour.css?v=20270101r96" />
-    <link rel="stylesheet" href="./r33-tour-ui.css?v=20270101r96" />
-      <link rel="stylesheet" href="./tour-r17.css?v=20270101r96">
-      <link rel="stylesheet" href="./tour-r18.css?v=20270101r96">
-      <link rel="stylesheet" href="./r36-hud.css?v=20270101r96">
-      <link rel="stylesheet" href="./r40-police-visual.css?v=20270101r96">
+    <link rel="stylesheet" href="./r29-tour.css?v=20270101r97" />
+    <link rel="stylesheet" href="./r33-tour-ui.css?v=20270101r97" />
+      <link rel="stylesheet" href="./tour-r17.css?v=20270101r97">
+      <link rel="stylesheet" href="./tour-r18.css?v=20270101r97">
+      <link rel="stylesheet" href="./r36-hud.css?v=20270101r97">
+      <link rel="stylesheet" href="./r40-police-visual.css?v=20270101r97">
 </head>
   <body>
     <canvas id="view" aria-label="右舵驾驶，按 W 起步"></canvas>
@@ -255,8 +255,9 @@
       <div class="cap">鸭川到东山　 /　 全程驾驶</div>
       <h1>京都兜风</h1>
       <div class="choose quality-row">
-        <b id="quality">画质</b><button id="eco" type="button" title="轻量渲染，优先流畅">流畅</button><button id="standard" type="button" title="均衡像素倍率与动态阴影（推荐）">均衡</button><button id="high" type="button" title="设备原生像素倍率（高负荷自动保护）">精美</button>
+        <b id="quality">画质</b><button id="eco" type="button" title="轻量渲染，优先流畅">流畅</button><button id="standard" type="button" title="均衡像素倍率与动态阴影（推荐）">均衡</button><button id="high" type="button" title="精美像素优先：iPhone 保底1.50×，场景自动减载">精美</button>
       </div>
+      <div id="r96ResolutionInfo" aria-live="off" style="font-size:12px;line-height:1.45;color:#28564b;background:#e0ebe1;border-radius:7px;padding:5px 8px;margin:5px 0 8px;overflow-wrap:anywhere"></div>
       <label class="assist r50-camera-row">车外镜头
         <select id="r50ExteriorCamera" aria-describedby="r50ExteriorHint"><option value="classic" selected>全景跟随</option><option value="sport">运动低机位</option></select>
         <span id="r50ExteriorHint">低机位固定跟随；路口、窄路与倒车自动恢复全景。</span>
@@ -315,7 +316,7 @@
         <select id="r42DriveSound" aria-describedby="r42DriveSoundHint"><option value="off">关闭</option><option value="soft">轻柔</option><option value="normal" selected>自然</option><option value="sport">运动</option></select>
         <span id="r42DriveSoundHint">发动机、换挡、轮胎与制动；背景音乐及警笛独立。</span>
       </label>
-      <div id="r96ResolutionInfo" aria-live="off" style="font-size:11px;color:#d6e3ec;margin:5px 0 8px"></div><div id="menuExtra"></div>
+      <div id="menuExtra"></div>
       <div class="actions">
         <button id="resume">继续驾驶</button><button id="reset">重新出发</button
         ><button id="watch">示范驾驶</button>
@@ -479,7 +480,7 @@
         "./r37-b-junction.js", "./r37-b-shops.js", "./r39-sport.js", "./r40-police-visual.js",
         "./r41-road-feedback.js", "./r48-grip.js", "./r50-camera.js", "./r62-incident.js",
         "./drive.js", "./getout.js"
-        ], version='20270101r96', boot=window.kyotoBoot, cursor=0, prefetched=new Set(), links=new Map();
+        ], version='20270101r97', boot=window.kyotoBoot, cursor=0, prefetched=new Set(), links=new Map();
         boot.scriptLoads={total:assets.length,loaded:0,retries:0,failed:0};
         function url(file,retry){return file+'?v='+version+(retry?'&bootretry=1':'');}
         function prefetch(){

@@ -164,7 +164,7 @@ const pondMat = registerEnvMat(
 );
 const r95OldGroundSeed=grain('6d7c42',128,128,22); // preserve established seeded scene layout
 const greenGround = r95Scenery.worldMat('grass',0xffffff,12);r95OldGroundSeed.width=r95OldGroundSeed.height=1;
-const laneMat = stretch(asphaltCanvas, 7, 10, 5.2, true),
+const laneMat = stretch(asphaltCanvas, 7, 10, 5.2, true,true),
   sideMat = stretch(stoneCv, 1.4, 10, 2.5, false);
 const hanamikojiSetts = stretch(stoneCv, 7, 10, 5.2, true);
 const sandArt = canvas(512, 512, (a, w, h) => {
@@ -744,7 +744,7 @@ for (let i = 0; i < 106; i++) {
   let x = rand(-98, 98),
     z = rand(-106, -38),
     h = rand(4.4, 12.7);
-  const tone=pick([0xb8ad94,0xcdc6b3,0x978778]);box(vista,r95Scenery.villageWall(i%3),x,-12.3-h*.5,z,7.5,h,5.6);
+  const tone=pick([0xb8ad94,0xcdc6b3,0x978778]);r95Scenery.wallUV(box(vista,r95Scenery.villageWall(),x,-12.3-h*.5,z,7.5,h,5.6),i%3);
   const rh=1.25+(i%4)*.21;
   for(const side of [-1,1])grid(vista,tileMat,1,1,(u,v)=>[x+(u-.5)*8,-12.04+rh*v,z+side*3.15*(1-v)]);
   box(vista,0x535453,x,-12.04+rh,z,8,.10,.14);

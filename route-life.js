@@ -266,7 +266,8 @@ const routeLife=(()=>{
     frame++;const dt=lastT===null||t<lastT||t-lastT>.6?.18:Math.max(0,t-lastT);lastT=t;
     const weak=typeof shadowRes==='number'&&shadowRes<=512;
     const seam=(gionCrowd.stats.total||0)>25,mainLimit=touchDevice?(weak?26:mode==='high'?38:32):44;
-    const limit=seam?Math.min(mainLimit,24):mainLimit,nearLimit=touchDevice?(weak?4:mode==='high'?8:6):10;
+    const visualBudget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
+    const limit=seam?Math.min(mainLimit,24):mainLimit,nearLimit=touchDevice?(visualBudget>=1?4:weak?4:mode==='high'?8:6):10;
     const poolLimit=limit+10;cam.updateMatrixWorld(true);view.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     const onR28Loop=typeof state!=='undefined'&&loopR26.branch(state)&&state.x<-47&&state.s>centerS(-state.x)+8;
     const visibleRegion=a=>{const newStreet=a.region==='r28Pottery'||a.region==='r28Tea';return onR28Loop?newStreet:!newStreet;};

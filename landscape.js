@@ -306,13 +306,28 @@ const glowHaloMat = new T.SpriteMaterial({
   depthWrite: false,
   blending: T.AdditiveBlending,
 });
+const r97GlowNodes=[];let r97GlowFrame=0,r97GlowBudget=-1;const r97GlowPoint=V();
 function addLanternGlow(parent, x, y, z, scale = 1.35) {
   if (!context) return null;
   const sp = new T.Sprite(glowHaloMat);
   sp.position.set(x, y, z);
   sp.scale.set(scale, scale, 1);
-  parent.add(sp);
+  parent.add(sp);r97GlowNodes.push(sp);
   return sp;
+}
+function r97CullGlows(cam){
+  if(!context||!cam)return;
+  const budget=typeof r97SceneBudget==='function'?r97SceneBudget():0;
+  if(r97GlowBudget===budget&&++r97GlowFrame%8!==0)return;
+  r97GlowBudget=budget;
+  for(const o of r97GlowNodes){
+    if(!o.parent)continue;
+    if(budget===0){o.visible=true;continue;}
+    // Only cheap ornamental halo sprites are culled. Actual physical
+    // lamps, traffic indicators, patrol lamps and their logic remain.
+    o.getWorldPosition(r97GlowPoint);const range=(budget>=2?40:58)+o.scale.x*4;
+    o.visible=r97GlowPoint.distanceToSquared(cam.position)<range*range;
+  }
 }
 function updateAirMotes(p) {
   if (!airMotes) return;

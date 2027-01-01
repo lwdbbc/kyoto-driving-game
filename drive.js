@@ -1,9 +1,9 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const qualityModes = {
-  eco: { ratio: 1.0, shadow: 0, mirror: 6 },
-  standard: { ratio: 1.50, shadow: 1024, mirror: 4 },
-  high: { ratio: Infinity, shadow: 2048, mirror: 3 },
+  eco: { ratio: 0.85, shadow: 0, mirror: 6 },
+  standard: { ratio: r49Memory.apple ? 1.20 : 1.25, shadow: 1024, mirror: 4 },
+  high: { ratio: r49Memory.apple ? 1.65 : 1.85, shadow: 2048, mirror: 3 },
 };
 const qualityKey = 'kyoto.graphics.quality';
 const touchDevice = _isCoarsePointer || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -52,13 +52,9 @@ function r61ImpoundSnapshot(p){
     },'image/jpeg',.70);
   }catch{cleanup();}
 }
-const r43RatioCap=()=>{
-  // Preserve the accepted, conservative memory cap during real pursuit.
-  // Outside pursuit a quiet B approach can use a clearer native budget.
-  const chase=r49Memory.chaseBudget||(typeof r35Enforcement!=='undefined'&&typeof trip!=='undefined'&&trip?.flags&&r35Enforcement.activeChase());
-  if(chase)return r49Memory.apple?(qualityMode==='high'?1.15:qualityMode==='standard'?.95:.85):(qualityMode==='high'?1.45:qualityMode==='standard'?1.15:.85);
-  return qualityMode==='high'?Math.min(devicePixelRatio||1,1.65):qualityMode==='standard'?1.25:1;
-};
+// R97 true-device acceptance: high must retain at least 1.50x even at B.
+// Dedicate the B/pursuit guard to visual complexity and shadow budgets.
+const r43RatioCap=()=>r49Memory.apple?(qualityMode==='high'?1.50:qualityMode==='standard'?.95:.85):(qualityMode==='high'?1.45:qualityMode==='standard'?1.15:.85);
 function r43ApproachBudget(p){
   if(!context||!touchDevice)return;
   const distance=Math.hypot(p.x+700,p.s-270);
@@ -104,16 +100,22 @@ let baseFov = 60;
 // R90: restore R87 adaptive pixel budget; never allocate a lifted B canvas
 // from idle-time frame intervals. Maintain the user-accepted quality profile.
 const r79Perf=(()=>{
-  const factors=[1,.84,.65,.46];
-  let pressure=0,mode=null,ema=16.7,lowSince=null,goodSince=null,lastChange=-Infinity,seen=0,slow=0;
-  const stats={samples:0,changes:0,downs:0,ups:0,pressure:0,frameMs:0,fpsEstimate:0,ratio:0,requested:0,zoneCap:false};
+  const factors=[1,.88,.76,.68];
+  let pressure=0,mode=null,ema=16.7,lowSince=null,goodSince=null,lastChange=-Infinity,seen=0,slow=0,hard=0,skipNext=true;
+  const history=[];let lastBudgetKey='';
+  const stats={samples:0,changes:0,downs:0,ups:0,pressure:0,frameMs:0,fpsEstimate:0,ratio:0,requested:0,zoneCap:false,reason:"预设上限",deviceDpr:devicePixelRatio||1};
   function requested(){
     const q=min(devicePixelRatio||1,qualityModes[qualityMode].ratio);
     return r43BRenderZone?min(q,r43RatioCap()):q;
   }
   function apply(){
-    const target=requested(),ratio=Math.min(target,Math.max(.60,target*factors[pressure]));
-    stats.requested=target;stats.ratio=ratio;stats.pressure=pressure;stats.zoneCap=r43BRenderZone;
+    const target=requested(),hiFloor=r49Memory.apple&&qualityMode==='high'?Math.min(target,1.50):.60;
+    // Preserve high pixels: pressure 1 reduces scene costs only, 2/3
+    // cap the ratio at 1.50 (never 0.6 or even 1.38 on DPR>=1.5).
+    const factor=r49Memory.apple&&qualityMode==='high'?(pressure<2?1:1.50/qualityModes.high.ratio):factors[pressure];
+    const ratio=Math.min(target,Math.max(hiFloor,target*factor));
+    stats.requested=target;stats.ratio=ratio;stats.pressure=pressure;stats.zoneCap=r43BRenderZone;stats.deviceDpr=devicePixelRatio||1;
+    stats.reason=[r43BRenderZone?'路口/追捕场景保护':'预设上限',r49Memory.apple&&qualityMode==='high'?'精美保底1.50×':'',pressure?'场景减载 '+pressure+'/3':''].filter(Boolean).join(' · ');
     if(context&&Math.abs(renderer.getPixelRatio()-ratio)>.001)renderer.setPixelRatio(ratio);
     if(context&&qualityMode!=='eco'&&renderer.shadowMap?.enabled){
       const base=(touchDevice?qualityModes[qualityMode].shadow/2:qualityModes[qualityMode].shadow);
@@ -121,11 +123,24 @@ const r79Perf=(()=>{
       applyShadowResolution(size);
     }
     if(context&&cinema.setBudget)cinema.setBudget(pressure);
+    const k=[qualityMode,ratio,pressure,r43BRenderZone].join('/');
+    if(k!==lastBudgetKey){lastBudgetKey=k;history.push({ms:Math.round(performance.now()),quality:qualityMode,ratio,requested:target,pressure,reason:stats.reason,deviceDpr:stats.deviceDpr,canvas:[context?.drawingBufferWidth,context?.drawingBufferHeight],frameMs:stats.frameMs});if(history.length>40)history.shift();}
     r96ResolutionInfo();
     if(r43BRenderZone){r43BeforeRatio=min(devicePixelRatio||1,qualityModes[qualityMode].ratio);r43ZoneRatio=ratio;}
     return ratio;
   }
-  function suspend(){lowSince=goodSince=null;seen=slow=0;ema=16.7;}
+  function viewportReady(){
+    // apply() can run before setSize() during boot/rotation. Capture the
+    // final drawable viewport separately so the startup history cannot be
+    // mistaken for the temporary 300x150 element dimensions.
+    const e=history.at(-1);if(!context||!e)return;
+    const actual=[context.drawingBufferWidth,context.drawingBufferHeight];
+    if(e.canvas[0]!==actual[0]||e.canvas[1]!==actual[1]){
+      history.push({...e,ms:Math.round(performance.now()),canvas:actual,reason:e.reason+' · 视口已设置'});
+      if(history.length>40)history.shift();
+    }
+  }
+  function suspend(){lowSince=goodSince=null;seen=slow=hard=0;ema=16.7;skipNext=true;}
   function refresh(){
     if(mode===qualityMode)return;
     mode=qualityMode;pressure=0;lastChange=-Infinity;suspend();stats.pressure=0;
@@ -139,25 +154,28 @@ const r79Perf=(()=>{
   function observe(ms,now=performance.now()){
     if(!context||!Number.isFinite(ms)||ms<=0)return;
     refresh();
-    // Tab resumption/one-off stalls are not sustained GPU load.
-    if(ms>1500){suspend();return;}
-    seen++;stats.samples++;ema=ema*.82+Math.min(ms,300)*.18;
+    // Ignore exactly one interval after pause/background, not every severe
+    // frame. Repeated multi-second stalls are real pressure too.
+    if(skipNext){skipNext=false;return;}
+    seen++;stats.samples++;ema=ema*.78+Math.min(ms,320)*.22;
     stats.frameMs=Number(ema.toFixed(1));stats.fpsEstimate=Number((1000/ema).toFixed(1));
-    slow=ms>68?slow+1:Math.max(0,slow-1);
-    if(ema>38||slow>=3)lowSince??=now;else lowSince=null;
-    if(ema<24&&ms<31)goodSince??=now;else goodSince=null;
-    // Lower fast under sustained load; regain detail only after >4 seconds
-    // consistently smooth. Don't oscillate at 30fps or during a menu.
-    if(seen>=4&&pressure<3&&now-lastChange>1000&&lowSince!=null&&
-      (now-lowSince>700||slow>=4))change(pressure+1,now);
-    else if(pressure>0&&now-lastChange>4300&&goodSince!=null&&now-goodSince>4000)
-      change(pressure-1,now);
+    slow=ms>43?slow+1:Math.max(0,slow-1);
+    hard=ms>85?hard+1:0;
+    if(ema>35||slow>=3)lowSince??=now;else lowSince=null;
+    if(ema<22&&ms<27)goodSince??=now;else goodSince=null;
+    // A rapid downward step for actual slow frames; slow seven-second
+    // recovery to prevent repeated allocations/visible resolution pumping.
+    const highMobile=r49Memory.apple&&qualityMode==='high';
+    const downWait=highMobile&&pressure>0?2500:750;
+    if(seen>=3&&pressure<3&&now-lastChange>downWait&&
+       (hard>=2||slow>=4||(lowSince!=null&&now-lowSince>850)))change(pressure+1,now);
+    else if(pressure>0&&now-lastChange>7300&&goodSince!=null&&now-goodSince>7000)change(pressure-1,now);
   }
   function mirrorCadence(reversing=false){
     const chasing=typeof r35Enforcement!=='undefined'&&typeof trip!=='undefined'&&trip?.flags&&r35Enforcement.activeChase();
     return qualityModes[qualityMode].mirror+(reversing||chasing?0:pressure*2);
   }
-  return {stats,apply,refresh,observe,suspend,mirrorCadence,get pressure(){return pressure;}};
+  return {stats,apply,refresh,observe,suspend,viewportReady,mirrorCadence,get pressure(){return pressure;},get history(){return history.slice();}};
 })();
 // R79: transition only the outer edge of prebuilt static main-route
 // scenery. Do not fade road geometry or animated/model-swapping groups.
@@ -173,11 +191,51 @@ function r79OldFade(g,enabled,d,range){
   if(!layer){layer=r79StreamFade.prepare(g);r79OldFadeLayers.set(g,layer);}
   r79StreamFade.set(layer,0,alpha);
 }
-function r96ResolutionInfo(){
+// R97 read-only diagnostic: exact drawing buffer and real WebGL sampler
+// (only query the GPU when the settings panel/QA asks; never per frame).
+// Preserve high framebuffer pixels on iOS by budgeting nonessential scene
+// workload from the first frame (not waiting for lag to destroy resolution).
+function r97SceneBudget(){
+  // Night and the long B approach have the historical heaviest scene
+  // budgets. Keep high pixels and proactively lower only optional detail.
+  const mobileNight=r49Memory.apple&&typeof currentAtmos!=='undefined'&&currentAtmos==='dusk';
+  const mobileHigh=r49Memory.apple&&qualityMode==='high';
+  return Math.max(r79Perf.pressure,mobileNight||mobileHigh&&r43BRenderZone?2:mobileHigh?1:0);
+}
+function r97TextureEvidence(tex,queryGPU=false){
+  if(!context||!tex)return null;
+  const ext=context.getExtension('EXT_texture_filter_anisotropic')||context.getExtension('WEBKIT_EXT_texture_filter_anisotropic')||context.getExtension('MOZ_EXT_texture_filter_anisotropic');
+  const maxAniso=ext?context.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1;
+  let actual=null,uploaded=false;
+  if(queryGPU&&ext){
+    const native=renderer.properties?.get(tex)?.__webglTexture;
+    if(native&&context.isTexture(native)){
+      const previous=context.getParameter(context.TEXTURE_BINDING_2D);
+      try{context.bindTexture(context.TEXTURE_2D,native);actual=context.getTexParameter(context.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT);uploaded=true;}
+      finally{context.bindTexture(context.TEXTURE_2D,previous);}
+    }
+  }
+  return {name:tex.name||'',width:tex.image?.width||0,height:tex.image?.height||0,repeat:[tex.repeat.x,tex.repeat.y],set:tex.anisotropy,hardwareMax:maxAniso,actual,uploaded,minFilter:tex.minFilter,magFilter:tex.magFilter,mipmaps:tex.generateMipmaps};
+}
+function r97GraphicsEvidence(queryGPU=false){
+  if(!context)return null;
+  const sz=typeof kyotoLogicalSize==='function'?kyotoLogicalSize():{w:innerWidth,h:innerHeight};
+  const mats=typeof roadSurfaceMats!=='undefined'?roadSurfaceMats:[];
+  const sample=mats.find(m=>m.map?.name==='r97-asphalt-1024'&&renderer.properties?.get(m.map)?.__webglTexture)||mats.find(m=>m.map&&renderer.properties?.get(m.map)?.__webglTexture)||mats.find(m=>m.map)||null;
+  const representative=typeof laneMat!=='undefined'?laneMat:null;
+  return {deviceDpr:devicePixelRatio||1,logical:[sz.w,sz.h],buffer:[context.drawingBufferWidth,context.drawingBufferHeight],
+    ratio:renderer.getPixelRatio(),quality:qualityMode,pressure:r79Perf.pressure,sceneBudget:r97SceneBudget(),reason:r79Perf.stats.reason,requested:r79Perf.stats.requested,
+    shadow:renderer.shadowMap.enabled?[sun.shadow.mapSize.x,sun.shadow.camera.right]:null,
+    asphalt:r97TextureEvidence(sample?.map,queryGPU),hillAsphalt:r97TextureEvidence(representative?.map,queryGPU),
+    roadMaterials:mats.length,frameMs:r79Perf.stats.frameMs,history:r79Perf.history};
+}
+function r96ResolutionInfo(verbose=false){
   const el=document.getElementById('r96ResolutionInfo');if(!el||!context)return;
-  const actual=renderer.getPixelRatio(),dpr=devicePixelRatio||1,desired=min(dpr,qualityModes[qualityMode].ratio);
-  const capped=actual+0.01<desired,sz=typeof kyotoLogicalSize==='function'?kyotoLogicalSize():{w:innerWidth,h:innerHeight};
-  el.textContent='实际渲染 '+context.drawingBufferWidth+' × '+context.drawingBufferHeight+' · '+actual.toFixed(2)+'× / 设备 '+dpr.toFixed(2)+'×'+(capped?'（流畅保护）':'');
+  const actual=renderer.getPixelRatio(),dpr=devicePixelRatio||1;
+  const info='实际渲染 '+context.drawingBufferWidth+' × '+context.drawingBufferHeight+' · '+actual.toFixed(2)+'× / 设备 '+dpr.toFixed(2)+'× · '+r79Perf.stats.reason+' · 场景预算 '+r97SceneBudget();
+  if(verbose){const e=r97GraphicsEvidence(true),t=e.asphalt;
+    el.textContent=info+(t?' ｜ 沥青 '+t.width+'×'+t.height+' · 各向异性硬件 '+t.hardwareMax+'× / 设置 '+t.set+'× / GPU '+(t.actual==null?'未上传或无法读取':t.actual+'×'):'');
+  }else el.textContent=info;
 }
 function resize() {
   const sz = typeof kyotoLogicalSize === 'function' ? kyotoLogicalSize() : { w: innerWidth, h: innerHeight };
@@ -205,7 +263,7 @@ function resize() {
     appliedQuality = qualityMode;
   }
   if(context)r79Perf.apply();else renderer.setPixelRatio(min(devicePixelRatio,mode.ratio));
-  renderer.setSize(sz.w, sz.h, false);r96ResolutionInfo();
+  renderer.setSize(sz.w, sz.h, false);r79Perf.viewportReady();r96ResolutionInfo();
   for (const id of Object.keys(qualityModes)) {
     $(id).classList.toggle('active', id === qualityMode);
     $(id).setAttribute('aria-pressed', String(id === qualityMode));
@@ -1258,6 +1316,11 @@ function render(audioTime) {
       'YXZ',
     );
   }
+  // R97: exterior camera is metres from the vehicle. A 12cm near plane
+  // instead of 3.5cm gives the far road markings substantially more depth
+  // precision, without changing FOV or pose. Cabin retains its old near clip.
+  const nearClip=external?.12:.035;
+  if(Math.abs(cam.near-nearClip)>.001){cam.near=nearClip;cam.updateProjectionMatrix();}
   sky.position.copy(cam.position);
   // 轻微随车速呼吸的电影感视野（加速更有速度感，停车平滑回正）
   const targetFov = r37ViewFov(p, external);
@@ -1266,9 +1329,12 @@ function render(audioTime) {
     cam.updateProjectionMatrix();
   }
   if(startupR20.allowed){
-    if (qualityMode === 'high') sceneDetails.update(true, cam);
-    gionPilot.update(qualityMode === 'high', cam);
-    trafficArt.update(qualityMode,cam);
+    // Only optional visual detail is budgeted. Don't change the driving,
+    // enforcement, route-life roster or collision/controller inputs.
+    const sceneBudget=r97SceneBudget();
+    if(qualityMode==='high')sceneDetails.update(true,cam);
+    gionPilot.update(qualityMode==='high',cam);
+    trafficArt.update(qualityMode==='high'&&sceneBudget>=1?'standard':qualityMode,cam);
     routeLife.update(qualityMode,cam,p);
     r28Speed.update(p);
     if(typeof r28Commerce!=='undefined'&&r28Commerce.update)r28Commerce.update(p, lastFrameDt);
@@ -1279,6 +1345,7 @@ function render(audioTime) {
     cinematicArt.update(qualityMode);
   }
   nightR19.update(qualityMode,cam);
+  if(typeof r97CullGlows==='function')r97CullGlows(cam);
   artStatus.update();
   if(reversing)reverseR25.capture(p);
   r62Incident.render(p);
@@ -1345,6 +1412,7 @@ function toggleMenu(value) {
     const hadReverse=reverseR25.state.active;reverseR25.hide();if(hadReverse)render();
     r31Autopilot.syncUI();
     $('panel').showModal();
+    r96ResolutionInfo(true);
     $('panel').scrollTop = 0;
     saveTrip();
   } else $('panel').close();
@@ -1669,7 +1737,7 @@ for (const id of Object.keys(qualityModes)) {
     if (id !== qualityMode) {
       qualityMode = id;
       high = id !== 'eco';
-      resize();
+      resize(); r96ResolutionInfo(true);
     }
     try { localStorage.setItem(qualityKey, id); } catch {}
   };

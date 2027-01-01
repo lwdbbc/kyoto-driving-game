@@ -369,8 +369,9 @@ function grid(p, c, n, m, at) {
     for (let i = 0; i <= n; i++) {
       let a = i / n,
         b = j / m;
-      pos.push(...at(a, b, i, j));
-      uv.push(a, b);
+      const xyz=at(a, b, i, j);pos.push(...xyz);
+      const metre=c?.userData?.r95WorldUV;
+      if(metre)uv.push(xyz[0]/metre,-xyz[2]/metre);else uv.push(a,b);
       let t = j * (n + 1) + i;
       if (i * j) ix.push(t - n - 2, t - n - 1, t, t - n - 2, t, t - 1);
     }

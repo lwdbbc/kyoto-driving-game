@@ -4,15 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>京都兜风｜鸭川到东山</title>
-    <link rel="stylesheet" href="./style.css?v=20270101r94" />
-    <link rel="stylesheet" href="./travel.css?v=20270101r94" />
+    <link rel="stylesheet" href="./style.css?v=20270101r95" />
+    <link rel="stylesheet" href="./travel.css?v=20270101r95" />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./r29-tour.css?v=20270101r94" />
-    <link rel="stylesheet" href="./r33-tour-ui.css?v=20270101r94" />
-      <link rel="stylesheet" href="./tour-r17.css?v=20270101r94">
-      <link rel="stylesheet" href="./tour-r18.css?v=20270101r94">
-      <link rel="stylesheet" href="./r36-hud.css?v=20270101r94">
-      <link rel="stylesheet" href="./r40-police-visual.css?v=20270101r94">
+    <link rel="stylesheet" href="./r29-tour.css?v=20270101r95" />
+    <link rel="stylesheet" href="./r33-tour-ui.css?v=20270101r95" />
+      <link rel="stylesheet" href="./tour-r17.css?v=20270101r95">
+      <link rel="stylesheet" href="./tour-r18.css?v=20270101r95">
+      <link rel="stylesheet" href="./r36-hud.css?v=20270101r95">
+      <link rel="stylesheet" href="./r40-police-visual.css?v=20270101r95">
 </head>
   <body>
     <canvas id="view" aria-label="右舵驾驶，按 W 起步"></canvas>
@@ -461,7 +461,7 @@
       (function(){
         var assets=[
         "./lib/three.min.js", "./lib/gltf-loader.js", "./startup-r20.js", "./software.js",
-        "./core.js", "./cinematic-art.js", "./people-art.js", "./crowd-motion-r10.js",
+        "./core.js", "./r95-scenery.js", "./cinematic-art.js", "./people-art.js", "./crowd-motion-r10.js",
         "./crowd-appearance-r12.js", "./gion-crowd.js", "./coach-glass-r9.js", "./r46-coach-fit.js",
         "./r46-coach.js", "./gion-pilot.js", "./street-atmos-r15.js", "./gion-shop-life.js",
         "./route-shop-r13.js", "./route-life.js", "./scene-details.js", "./landscape.js",
@@ -479,7 +479,7 @@
         "./r37-b-junction.js", "./r37-b-shops.js", "./r39-sport.js", "./r40-police-visual.js",
         "./r41-road-feedback.js", "./r48-grip.js", "./r50-camera.js", "./r62-incident.js",
         "./drive.js", "./getout.js"
-        ], version='20270101r94', boot=window.kyotoBoot, cursor=0, prefetched=new Set(), links=new Map();
+        ], version='20270101r95', boot=window.kyotoBoot, cursor=0, prefetched=new Set(), links=new Map();
         boot.scriptLoads={total:assets.length,loaded:0,retries:0,failed:0};
         function url(file,retry){return file+'?v='+version+(retry?'&bootretry=1':'');}
         function prefetch(){

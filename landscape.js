@@ -137,11 +137,12 @@ for (let l = 0; l < 3; l++) {
       a.ellipse(cx, cy, rx, ry, rand(-0.22, 0.22), 0, tau);
       a.fill();
     }
+    r95Scenery.ridgeArt(a,w,h,l,heights);
     // 山谷轻岚雾带
     let grad = a.createLinearGradient(0, h - 140, 0, h);
     grad.addColorStop(0, 'rgba(220,236,242,0)');
-    grad.addColorStop(0.66, 'rgba(220,236,242,0.44)');
-    grad.addColorStop(1, 'rgba(220,236,242,0.92)');
+    grad.addColorStop(0.66, 'rgba(220,236,242,0.27)');
+    grad.addColorStop(1, 'rgba(220,236,242,0.78)');
     a.fillStyle = grad;
     a.fillRect(0, h - 140, w, 140);
     a.restore();
@@ -1293,7 +1294,7 @@ const ATMOS_PRESETS = {
     waterSky: 0x7dacc7,
     waterGlint: 0xfff4de,
     fog: 0xdcebf2,
-    fogDensity: 0.0025,
+    fogDensity: 0.00165,
     exposure: 1.07,
     ridgeTint: [0xffffff, 0xffffff, 0xffffff],
     leafTint: 0xffffff,
@@ -1327,7 +1328,7 @@ const ATMOS_PRESETS = {
     waterSky: 0x9faab6,
     waterGlint: 0xffd7ad,
     fog: 0xcdbfb5,
-    fogDensity: 0.0036,
+    fogDensity: 0.0025,
     exposure: 1.05,
     ridgeTint: [0xc7b2a1, 0x99a1ab, 0x7b8990],
     leafTint: 0xffdfbc,
@@ -1361,7 +1362,7 @@ const ATMOS_PRESETS = {
     waterSky: 0x344b68,
     waterGlint: 0x9aaed3,
     fog: 0x34445e,
-    fogDensity: 0.0038,
+    fogDensity: 0.0029,
     exposure: 1.18,
     ridgeTint: [0x35435e, 0x26364c, 0x1c283e],
     leafTint: 0xa4b1cb,
@@ -1395,7 +1396,7 @@ const ATMOS_PRESETS = {
     waterSky: 0x7794a4,
     waterGlint: 0xdcebf4,
     fog: 0xb3c3cc,
-    fogDensity: 0.0044,
+    fogDensity: 0.00345,
     exposure: 1.06,
     ridgeTint: [0x9fb2bc, 0x859da4, 0x6e8b89],
     leafTint: 0xc2d4cc,
@@ -1592,7 +1593,7 @@ for (let j = 0; j < 175; j++) {
   box(skyline, skylineMats[matIdx], x, h / 2, -s, w, h, 11);
   if (h < 11.5) {
     // 矮层京町家配双坡深瓦屋顶
-    box(skyline, 0x353a3e, x, h + 0.32, -s, w + 1.3, 0.65, 12.3);
+    box(skyline, r95Scenery.roofMat(), x, h + 0.32, -s, w + 1.3, 0.65, 12.3);
     box(skyline, 0x41464b, x, h + 0.85, -s, w * 0.84, 0.56, 9.6);
     box(skyline, 0x4c5156, x, h + 1.28, -s, w * 0.64, 0.36, 6.2);
   } else {

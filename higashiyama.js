@@ -162,7 +162,8 @@ const pondMat = registerEnvMat(
       })
     : spec(0x4b857e, 75, { envMap: environment, reflectivity: 0.55 }),
 );
-const greenGround = material(0xffffff, { map: texture(grain('6d7c42', 128, 128, 22), 8, 4) });
+const r95OldGroundSeed=grain('6d7c42',128,128,22); // preserve established seeded scene layout
+const greenGround = r95Scenery.worldMat('grass',0xffffff,12);r95OldGroundSeed.width=r95OldGroundSeed.height=1;
 const laneMat = stretch(asphaltCanvas, 7, 10, 5.2, true),
   sideMat = stretch(stoneCv, 1.4, 10, 2.5, false);
 const hanamikojiSetts = stretch(stoneCv, 7, 10, 5.2, true);
@@ -677,7 +678,7 @@ for (let j = 0; j < 4; j++) {
       let f = a.createLinearGradient(0, 0, 0, h);
       f.addColorStop(0, '#b6d6ee12');
       f.addColorStop(0.3, '#c8dcd947');
-      f.addColorStop(1, '#c3dad6ae');
+      f.addColorStop(1, '#c3dad678');
       a.fillStyle = f;
       a.fillRect(0, 0, w, h);
     }),
@@ -720,7 +721,7 @@ const overlookTown = canvas(1536, 256, (a, w, h) => {
     a.lineTo(x + 15 * k, y);
     a.fill();
   }
-  a.fillStyle = '#bbd8d54c';
+  a.fillStyle = '#bbd8d526';
   a.fillRect(0, 0, w, h);
 });
 const townMat = ink(overlookTown, true);
@@ -743,7 +744,7 @@ for (let i = 0; i < 106; i++) {
   let x = rand(-98, 98),
     z = rand(-106, -38),
     h = rand(4.4, 12.7);
-  box(vista, pick([0xb8ad94, 0xcdc6b3, 0x978778]), x, -12.3 - h * 0.5, z, 7.5, h, 5.6);
+  const tone=pick([0xb8ad94,0xcdc6b3,0x978778]);box(vista,r95Scenery.villageWall(i%3),x,-12.3-h*.5,z,7.5,h,5.6);
   const rh=1.25+(i%4)*.21;
   for(const side of [-1,1])grid(vista,tileMat,1,1,(u,v)=>[x+(u-.5)*8,-12.04+rh*v,z+side*3.15*(1-v)]);
   box(vista,0x535453,x,-12.04+rh,z,8,.10,.14);

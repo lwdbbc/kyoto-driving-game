@@ -12,7 +12,7 @@ const r79StreamFade=(()=>{
  function prepare(g,alwaysFog=false,include=()=>true){
   const source=[],interval={lo:{value:0},hi:{value:1}};
   g.traverse(o=>{if((o.isMesh||o.isSprite)&&o.material&&!Array.isArray(o.material)&&include(o))
-   source.push({o,mat:o.material,cast:o.castShadow,variant:null});});
+   source.push({o,mat:o.material,cast:o.castShadow,variant:null,clearVista:/r79-loop-nature|r79-shop-silhouette|r28-open-highland|r95-village/.test(g.name)});});
   g.visible=false;
   return {g,source,interval,alwaysFog,lastLo:-1,lastHi:-1};
  }
@@ -36,10 +36,10 @@ const r79StreamFade=(()=>{
     // still authoritative, and the nearby player's view is unchanged.
     shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
      #ifdef USE_FOG
-       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,0.82*smoothstep(82.0,248.0,vFogDepth));
+       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,${rec.clearVista?'0.31*smoothstep(116.0,330.0,vFogDepth)':'0.82*smoothstep(82.0,248.0,vFogDepth)'});
      #endif`);
    };
-   mat.customProgramCacheKey=()=>shaderKey+'|r79-opaque-fade-1';
+   mat.customProgramCacheKey=()=>shaderKey+'|r79-opaque-fade-1|'+(rec.clearVista?'clear':'original');
   }
   rec.variant=mat;stats.variants++;return mat;
  }
@@ -634,7 +634,7 @@ const loopR26=(()=>{
  function createZoneNature(z){
   const g=group();g.name='r79-loop-nature-'+z.lo;g.userData.r79StaticShadow=true;
   if(typeof r28Nature!=='undefined')r28Nature.build(g,z,z.lo,z.hi);
-  bake(g);natureNodes.set(z,r79StreamFade.prepare(g));
+  bake(g);const layer=r79StreamFade.prepare(g);layer.created=performance.now();natureNodes.set(z,layer);
  }
  function makeProxy(z,p){
   const g=group();g.name='r79-shop-silhouette-'+z.lo;
@@ -861,7 +861,7 @@ const loopR26=(()=>{
    r79StreamFade.set(layer,0,ease((172-d)/52));if(layer.g.visible)streamStats.activeZones++;
   }
   for(const [z,layer] of natureNodes){const d=streamRange(p,z).dist;
-   r79StreamFade.set(layer,0,ease((172-d)/52));
+   r79StreamFade.set(layer,0,ease((172-d)/52)*ease((performance.now()-layer.created)/650));
   }
   const fadeNow=performance.now();
   for(const z of shopPatches){

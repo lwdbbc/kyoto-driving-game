@@ -23,8 +23,8 @@ const r28Nature=(()=>{
   }),2,2);
   const natural=(c,params={})=>material(c,{roughness:.94,metalness:0,side:T.DoubleSide,...params});
   mats={
-   meadow:natural(0x9daf76),levee:natural(0x82935d),soil:natural(0x86775a),gravel:natural(0xa69b85),
-   ridge1:natural(0x668469),ridge2:natural(0x526e5d),ridge3:natural(0x738879),
+   meadow:r95Scenery.worldMat("grass",0xffffff,12),levee:r95Scenery.worldMat("soil",0xffffff,4),soil:r95Scenery.worldMat("soil",0xffffff,7),gravel:natural(0xa69b85),
+   ridge1:r95Scenery.worldMat("forest",0xffffff,19),ridge2:r95Scenery.worldMat("forest",0xffffff,25),ridge3:r95Scenery.worldMat("forest",0xffffff,32),
    rice:natural(0x8eb845,{vertexColors:true}),
    reeds:natural(0xa9b57a,{vertexColors:true}),
    paddy:registerEnvMat(natural(0xb8c5bd,{map:waterMap,roughness:.22,metalness:.22,envMap:context?environment:null,envMapIntensity:context?.82:0})),
@@ -42,7 +42,7 @@ const r28Nature=(()=>{
    winter:[0xb7c0b4,0xb3b3a3,0xa09784,0xb1a487,0xbfcdd0,0xa8c2cb,0xb6b6a0,0x9dafa7,0x7c9491,0xa1b6b8],
    rain:[0x809b6c,0x708f52,0x746b55,0x81ad46,0x92a8a8,0x82a6ad,0x9db071,0x607c65,0x536e61,0x81958f]
   },p=palettes[s]||palettes.spring;
-  ['meadow','levee','soil','rice','paddy','stream','reeds','ridge1','ridge2','ridge3'].forEach((k,i)=>mats[k].color.setHex(p[i]));
+  ['meadow','levee','soil','rice','paddy','stream','reeds','ridge1','ridge2','ridge3'].forEach((k,i)=>{mats[k].color.setHex(p[i]);if(mats[k].userData.r95WorldUV)mats[k].color.lerp(new T.Color(0xffffff),.57);});
  }
  // w denotes distance from the physical edge, not the left-lane path.
  // Positive offsets are right of the return path; negative offsets left.
@@ -242,11 +242,12 @@ const r28Nature=(()=>{
    const next=candidates.filter(k=>!oldNodes.has(k)).sort((a,b)=>Math.abs(d-a*36-18)-Math.abs(d-b*36-18))[0];
    if(allow&&next!=null&&r43Budget.claim('countryside')){
     const g=group();g.name='r28-open-highland-'+next;
-    try{sceneStrip(g,'old',next*36,Math.min(920,next*36+36));bake(g);oldNodes.set(next,g);stats.oldZones++;}
+    try{sceneStrip(g,'old',next*36,Math.min(920,next*36+36));bake(g);oldNodes.set(next,{g,fade:r79StreamFade.prepare(g),created:performance.now()});stats.oldZones++;}
     catch(e){scene.remove(g);oldNodes.set(next,null);stats.errors++;console.warn('R28 optional highland',e);}
    }
   }
-  stats.activeOld=0;for(const [k,g] of oldNodes)if(g){g.visible=onOld&&candidates.includes(k);if(g.visible)stats.activeOld++;}
+  stats.activeOld=0;for(const [k,n] of oldNodes)if(n){const dist=Math.hypot(d-(k*36+18),p.s-centerS(k*36+18));const alpha=smooth((128-dist)/48)*smooth((performance.now()-n.created)/650);r79StreamFade.set(n.fade,0,alpha);if(n.g.visible)stats.activeOld++;}
+  r95Scenery.update(p);
  }
- return {build,update,stats};
+ return {build,update,stats,reliefAt:relief};
 })();

@@ -3,10 +3,10 @@
 // New static geometry is built with the same 36m zones and baked by loopR26.
 // Moving shoppers are registered with routeLife's shared, bounded skin pool.
 const r28Commerce=(()=>{
- const stats={ninen:0,sannen:0,potteryDisplays:0,teaTerraces:0,ninenVisitors:0,sannenVisitors:0,towers:0,zones:0,shopTypes:{ninen:{},sannen:{}},shopFronts:[],r32DetailZones:0,r32DetailShops:0,r32ActiveZones:0,r32ActiveShops:0,r32DetailTriangles:0,r36WindowInteriors:0,r36DoorInteriors:0,r36InteriorTypes:{}};
+ const stats={ninen:0,sannen:0,potteryDisplays:0,teaTerraces:0,ninenVisitors:0,sannenVisitors:0,towers:0,zones:0,shopTypes:{ninen:{},sannen:{}},shopFronts:[],r32DetailZones:0,r32DetailShops:0,r32ActiveZones:0,r32ActiveShops:0,r32DetailTriangles:0,r36WindowInteriors:0,r36DoorInteriors:0,r36InteriorTypes:{},r101ProxyShops:0,r101ProxyOpenings:0,r101OpenSigns:0};
  const built=new Set(),registered=new Set(),photoMats={},nearDetail=new Map(),facadeMats=new Map(),nearAreas=[{name:'ninen',x:-590,s:318},{name:'sannen',x:-115,s:286}];
  const left=-2.45,right=6.55,frontL=-5.45,frontR=9.55,shopPitch=7.6;
- let lampAmber,lampRed,photo,interior,plasterMap,timberMap,clothMap,stoneWarm,stoneDark,originalWarm,originalDark,stockBound=false,lastSeason='',goodsSigns=new Map();
+ let lampAmber,lampRed,photo,interior,plasterMap,timberMap,clothMap,stoneWarm,stoneDark,originalWarm,originalDark,stockBound=false,lastSeason='',goodsSigns=new Map(),stockFallback=null,interiorFallback=null,openSign=null;
  const clay=0xbd8b5a,woodGold=0x735136,woodDark=0x342722,woodRed=0x773c33,iron=0x403b39,white=0xf3e7c9,blue=0x344f77;
  function init(){
   if(lampAmber)return;
@@ -49,7 +49,8 @@ const r28Commerce=(()=>{
    }),kind==='cloth'?1:2.5,kind==='cloth'?1:1.6);
   }
   plasterMap=surface('plaster');timberMap=surface('wood');clothMap=surface('cloth',96,64);
-  interior=makeInteriorAtlas();
+  interior=interior||makeInteriorAtlas();
+  const stock=sharedStockFallback();photo.map=photo.emissiveMap=stock;photo.color.setHex(0xffffff);photo.needsUpdate=true;
 
  }
  function facadeMat(kind){
@@ -191,14 +192,26 @@ const r28Commerce=(()=>{
   const map=texture(cv);
   return new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffe0ba,emissiveIntensity:.15,color:0xffffff,roughness:.86,metalness:0,side:T.DoubleSide});
  }
- function interiorPanel(g,x,y,z,w,h,type,door=false){
+ // Use the existing authored R36 interiors as a deterministic no-network
+ // fallback for the original 4×2 merchant / 2×2 customer-photo UV layouts.
+ // The photographic maps replace them when their actual decode succeeds.
+ function fallbackAtlas(keys,cols,rows){
+  interior=interior||makeInteriorAtlas();const src=interior.map.image,cw=src.width/4,ch=src.height/4;
+  return texture(canvas(Math.round(cw*cols),Math.round(ch*rows),(c,w,h)=>{for(let i=0;i<keys.length;i++){const id=interiorKeys.indexOf(keys[i]);c.drawImage(src,(id%4)*cw,Math.floor(id/4)*ch,cw,ch,(i%cols)*w/cols,Math.floor(i/cols)*h/rows,w/cols,h/rows);}}));
+ }
+ function sharedStockFallback(){return stockFallback||(stockFallback=fallbackAtlas(["tea","pottery","noodle","textile","pottery","tea","sweets","sake"],4,2));}
+ function sharedInteriorFallback(){return interiorFallback||(interiorFallback=fallbackAtlas(["tea","noodle","pottery","textile"],2,2));}
+ function openBadge(g,x,y,z){
+  if(!openSign){const map=texture(canvas(80,128,(a,w,h)=>{a.fillStyle="#3d3226";a.fillRect(0,0,w,h);a.fillStyle="#f3d8a1";a.fillRect(4,4,w-8,h-8);a.fillStyle="#584326";a.textAlign="center";a.font="bold 34px serif";["営","業","中"].forEach((c,i)=>a.fillText(c,w/2,36+i*32));}));openSign=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffdbac,emissiveIntensity:.22,roughness:.85,side:T.DoubleSide});}
+  plane(g,openSign,x,y,z,.25,.40);stats.r101OpenSigns++;
+ }
+ function interiorPanel(g,x,y,z,w,h,type,door=false,countFull=true){
   const id=interiorKeys.indexOf(type);if(id<0||!interior)return;
   const m=grid(g,interior,1,1,(u,v)=>[x+(u-.5)*w,y+(v-.5)*h,z]);
   const uv=m.geometry.attributes.uv,lo=door?.30:.018,hi=door?.70:.982;
   for(let i=0;i<uv.count;i++)uv.setXY(i,(id%4+mix(lo,hi,uv.getX(i)))/4,(3-Math.floor(id/4)+.018+.964*uv.getY(i))/4);
   uv.needsUpdate=true;
-  stats[door?'r36DoorInteriors':'r36WindowInteriors']++;
-  stats.r36InteriorTypes[type]=(stats.r36InteriorTypes[type]||0)+1;
+  if(countFull){stats[door?'r36DoorInteriors':'r36WindowInteriors']++;stats.r36InteriorTypes[type]=(stats.r36InteriorTypes[type]||0)+1;}
  }
  function porcelain(g,x,y,z,r,h,col){
   rod(g,col,[x,y,z],[x,y+h*.13,z],r*.5,r*.72,7);
@@ -381,6 +394,7 @@ const r28Commerce=(()=>{
   interiorPanel(g,door,1.13,.078,entryW,1.97,type,true);
   box(g,beam,door,.15,.097,entryW+.08,.085,.045);
   box(g,beam,door,2.12,.097,entryW+.08,.085,.045);
+  openBadge(g,door+entryW*.42,1.43,.145);
   if(form!=='workshop')box(g,beam,door,1.14,.104,.052,1.91,.048);
   if(form!=='inn'){
    box(g,woodDark,display,1.37,.034,span,2.20,.08);
@@ -520,7 +534,7 @@ const r28Commerce=(()=>{
    // routeLife expects world-z as negative s and local walking direction.
    // Follow the tangent, never a path from the shop across the road.
    const dx=-Math.sin(q.a),dz=-Math.cos(q.a);
-   routeLife.registerLoopVisitor(e.x,e.y,-e.s,dx,dz,a.name==='ninen'?'r28Pottery':'r28Tea',(a.name==='ninen'?[1,1,0,3,0]:[2,3,0,2,1])[j%5],j*2+(side>0?1:0),{face:q.a+(side<0?PI/2:-PI/2)});
+   routeLife.registerLoopVisitor(e.x,e.y,-e.s,dx,dz,a.name==='ninen'?'r28Pottery':'r28Tea',(a.name==='ninen'?[1,1,0,3,0]:[2,3,0,2,1])[j%5],j*2+(side>0?1:0),{face:q.a+(side<0?PI/2:-PI/2),identityKey:key});
    if(a.name==='ninen')stats.ninenVisitors++;else stats.sannenVisitors++;
   }
  }
@@ -553,9 +567,13 @@ const r28Commerce=(()=>{
   box(roof,0x403b39,0,y+rise-.01,0,W*.47,.10,D*.34);
  }
  function proxy(g,z,lo=z.lo,hi=z.hi){
-  if(!context)return 0;let count=0;
+  if(!context)return 0;init();let count=0;
+  // Register the exact same deterministic sidewalk identities at the
+  // silhouette stage instead of waiting for expensive detailed facades.
+  // registerPeople de-duplicates by district/side/index when full arrives.
+  for(const side of [-1,1])registerPeople(lo,hi,side);
   shopSpots(lo,hi,({q,w,district,k,j,side})=>{
-   const p=faceGroup(g,q,side<0?frontL:frontR,side),{n,t,v,form,beam,wall,h}=shopLayout(k,district,j,side),d=4.65;
+   const p=faceGroup(g,q,side<0?frontL:frontR,side),{n,type,t,v,form,beam,wall,h}=shopLayout(k,district,j,side),d=4.65;
    // Wall/roof outlines and big openings preserve the rhythm, heights,
    // broad chromatic identity and street profile of the original row.
    box(p,0x9d8d78,0,-.17,-d/2,w,.34,d);
@@ -563,7 +581,14 @@ const r28Commerce=(()=>{
    box(p,beam,0,2.84,.08,w,.16,.18);
    const door=form==='inn'?0:-w*.30,display=form==='inn'?0:w*.13,span=w*(form==='inn'?.72:form==='market'?.59:.49);
    box(p,woodDark,door,1.25,.03,form==='inn'?w*.45:w*.25,2.33,.07);
-   if(form!=='inn')box(p,n?0x806f57:0x71573f,display,1.37,.04,span,2.20,.08);
+   // A cheap baked facade should still present an open, stocked shop.
+   // Two textured openings share the existing R36 atlas/material, not
+   // extra detailed geometry or new downloads for distant shops.
+   const ew=(form==='inn'?w*.45:w*.25)*.72;
+   interiorPanel(p,door,1.13,.078,ew,1.97,type,true,false);stats.r101ProxyOpenings++;
+   openBadge(p,door+ew*.42,1.43,.145);
+   if(form!=='inn'){box(p,n?0x806f57:0x71573f,display,1.37,.04,span,2.20,.08);interiorPanel(p,display,1.38,.09,span-.15,2.02,type,false,false);stats.r101ProxyOpenings++;}
+   stats.r101ProxyShops++;
    if(h>4.4)box(p,n?0x7a6a56:0xa98a5f,0,h-.82,.07,w*.82,1.06,.07);
    if(form==='market')box(p,t.color,display,2.55,.27,span+.12,.095,.62,0,-.16);
    else if(form==='inn'||form==='eatery'||form==='terrace')box(p,beam,0,2.72,.31,w+.10,.12,.69,0,-.10);
@@ -632,13 +657,13 @@ const r28Commerce=(()=>{
    r79StreamFade.set(d.fade,0,alpha);if(d.g.visible){stats.r32ActiveZones++;stats.r32ActiveShops+=d.count;}}
   if(!stockBound&&typeof gionShopLife!=='undefined'){
    const map=gionShopLife.sharedStockMaterial?.()?.map;
-   if(map){photo.map=map;photo.emissiveMap=map;photo.color.setHex(0xffffff);photo.needsUpdate=true;stockBound=true;}
+   if(map&&gionShopLife.state.stockReady){photo.map=map;photo.emissiveMap=map;photo.color.setHex(0xffffff);photo.needsUpdate=true;stockBound=true;}
   }
   const power=typeof streetAtmosR15!=='undefined'?streetAtmosR15.brightness():(currentAtmos==='dusk'?1:currentAtmos==='sunset'?.4:0);
-  lampAmber.emissiveIntensity=.24+power*.94;lampRed.emissiveIntensity=.08+power*.79;photo.emissiveIntensity=.07+power*.28;interior.emissiveIntensity=.12+power*.58;
+  lampAmber.emissiveIntensity=.24+power*.94;lampRed.emissiveIntensity=.08+power*.79;photo.emissiveIntensity=.20+power*.40;interior.emissiveIntensity=.30+power*.58;if(openSign)openSign.emissiveIntensity=.22+power*.45;
   if(typeof seasonR21!=='undefined'&&seasonR21.id!==lastSeason){
    lastSeason=seasonR21.id;seasonR21.surface?.(stoneWarm,originalWarm,.40);seasonR21.surface?.(stoneDark,originalDark,.39);
   }
  }
- return {build,prepareBuild,proxy,update,stats,get registeredVisitors(){return registered.size;}};
+ return {build,prepareBuild,proxy,update,stats,sharedStockFallback,sharedInteriorFallback,get registeredVisitors(){return registered.size;}};
 })();

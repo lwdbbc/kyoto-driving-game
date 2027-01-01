@@ -71,10 +71,16 @@ const startupR20=(()=>{
   }
   function priority(input){
     if(/policeman|east-asian-man-head|green-coachwork|traffic\/(lead|opposite)/.test(input))return 0;
+    // Core vehicles/police remain first. A small shared life texture or
+    // low-LOD rig must not sit behind dozens of unrelated optional models.
+    if(/road-r97\.webp/.test(input))return .2; // preserve R100 sharp road first
+    if(/(?:man|woman|business)-rig-r10-lod\.glb/.test(input))return .35;
+    if(/(?:heads-r98\.glb|people-r98-atlas\.webp)/.test(input))return .45;
+    if(/(?:merchant-display\.webp|shop-interior-life\.webp|shopfronts-r12\.webp)/.test(input))return .5;
     // Keep the accepted road/paving materials ahead of optional facade/cloth.
     // Police and core vehicle art remain priority 0; all work remains lazy.
-    if(/(?:road-r97\.webp|assets\/gion\/road-(?:color|normal|rough)\.jpg)/.test(input))return 1;
-    if(/riverfronts|shopfronts-(?:city|r12)|-r10-lod|crowd\.glb|traffic\//.test(input))return 1;
+    if(/assets\/gion\/road-(?:color|normal|rough)\.jpg/.test(input))return .6;
+    if(/riverfronts|shopfronts-(?:city|hill|r12)|-r10-lod|crowd\.glb|traffic\//.test(input))return 1;
     if(/hill|machiya[23]?\.glb|wood-house\.glb|red-maple|geisha|kimono/.test(input))return 4;
     return 2;
   }

@@ -167,8 +167,8 @@ const routeLife=(()=>{
     return new T.MeshStandardMaterial({map,color:0xffffff,roughness:.84,emissiveMap:map,emissive:0xffe4bd,emissiveIntensity:.08,side:T.DoubleSide});
   }
   function materialize(){
-    if(mats)return;
     const a=gionShopLife.sharedStockMaterial?.(),b=gionShopLife.sharedInteriorMaterial?.();
+    if(mats){for(const [dst,src] of [[mats.stock,a],[mats.interior,b]])if(src?.map&&dst.map!==src.map){dst.map=src.map;dst.emissiveMap=src.emissiveMap;dst.needsUpdate=true;}return;}
     if(!a?.map||!b?.map)return; // fail open: original building remains
     // Reuse shared map via separate material to avoid changing Gion's look.
     mats={stock:a.clone(),interior:b.clone(),sign:labelAtlas(),wood:0x402d23,trim:0x986748,
@@ -281,13 +281,13 @@ const routeLife=(()=>{
       // Preserve same exact identity on camera, not a recycled model.
       // Only change detail tier while offscreen and with available budget.
       if(existing){
-        if(existing.lite===q.lite||q.inView||budget<=0||(!q.lite&&nearActive>=nearLimit))continue;
-        if(!gionCrowd.sharedRig?.(a.kind)||!gionCrowd.sharedLite?.(a.kind))continue;
+        if(existing.lite===q.lite||q.inView||budget<=0||r62Incident.activeSource(existing.rig.g)||(!q.lite&&nearActive>=nearLimit))continue;
+        if(!(q.lite?gionCrowd.sharedLite?.(a.kind):gionCrowd.sharedRig?.(a.kind)))continue;
         release(existing);pool.splice(pool.indexOf(existing),1);if(!existing.lite)nearActive--;
       }
       if(budget<=0)continue;
       let lite=q.lite||nearActive>=nearLimit;const avail=lite?gionCrowd.sharedLite?.(a.kind):gionCrowd.sharedRig?.(a.kind);
-      if(!avail){if(!lite&&gionCrowd.nearSettled?.(a.kind)&&gionCrowd.sharedLite?.(a.kind))lite=true;else continue;}
+      if(!avail){if(!lite&&gionCrowd.sharedLite?.(a.kind))lite=true;else continue;}
       if(pool.length>=poolLimit){const stale=pool.filter(n=>!n.current&&!r62Incident.activeSource(n.rig.g)).sort((a,b)=>a.used-b.used)[0];if(!stale)continue;release(stale);pool.splice(pool.indexOf(stale),1);}
       const rig=gionCrowd.cloneWalker?.({kind:a.kind,h:a.h,w:a.w,variant:a.variant,offset:a.phase,appearance:a.appearance},lite);
       if(!rig)continue;pool.push({rig,kind:a.kind,lite,a,current:q.p,q,last:null,heading:q.p.heading,phase:a.phase,used:frame});if(!lite)nearActive++;budget--;
@@ -298,7 +298,7 @@ const routeLife=(()=>{
     const activeLooks=[],visibleLooks=[];
     const placed=pool.filter(n=>n.current&&n.last&&n.rig.g.visible).map(n=>({id:n.a.variant,x:n.last.x,y:n.rig.g.position.y,z:n.last.z}));
     for(const n of pool){
-      const rig=n.rig,p=n.current,wasVisible=rig.g.visible,nearCar=p&&avoid(p.x,p.z);rig.g.visible=!!(active&&p&&(!nearCar||wasVisible&&n.last));if(!rig.g.visible||r62Incident.activeSource(rig.g)){rig.g.visible=false;n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
+      const rig=n.rig,p=n.current,wasVisible=rig.g.visible,nearCar=p&&avoid(p.x,p.z);if(p&&rig.awaitAtlas)gionCrowd.promoteAtlas?.(rig);rig.g.visible=!!(active&&p&&(!nearCar||wasVisible&&n.last));if(!rig.g.visible||r62Incident.activeSource(rig.g)){rig.g.visible=false;n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
       let x=p.x,z=p.z,y=p.y;if(nearCar&&n.last){x=n.last.x;z=n.last.z;p.speed=0;p.action='pause';}
       // Gentle longitudinal clearance; never push sideways off a narrow
       // footway. Preserve the connected parent/child route.
@@ -340,16 +340,17 @@ const routeLife=(()=>{
       if(rig.head&&rig.rest?.Head){const a=rig.head.quaternion.angleTo(rig.rest.Head.q)*180/Math.PI;stats.headSamples++;stats.maxHeadJoint=Math.max(stats.maxHeadJoint,a);if(a>45)stats.headOver45++;stats.maxHeadOffset=Math.max(stats.maxHeadOffset,rig.head.position.distanceTo(rig.rest.Head.p));}
     }
     Object.assign(stats,crowdAppearanceR12.stats(activeLooks));const v=crowdAppearanceR12.stats(visibleLooks);
-    stats.visible=visibleLooks.length;stats.visibleIndividualLooks=v.individualLooks;stats.visibleWardrobeCombos=v.wardrobeCombos;stats.visibleAgeCounts=v.ageCounts;stats.visibleAppearances=v.appearances;
+    stats.r101Fallback=pool.filter(n=>n.rig.g.visible&&n.rig.awaitAtlas).length;stats.visible=visibleLooks.length;stats.visibleIndividualLooks=v.individualLooks;stats.visibleWardrobeCombos=v.wardrobeCombos;stats.visibleAgeCounts=v.ageCounts;stats.visibleAppearances=v.appearances;
     // The two legacy kimono strollers preserve local flavor; the four
     // generic bank walkers are replaced only once new bank rigs are live.
     // In Eco or before the optional assets are ready they remain intact.
     if(active&&typeof riverBankStrollers!=='undefined'&&pool.some(n=>n.rig.g.visible&&n.a.region==='river'&&n.a.y<-2))
       for(const old of riverBankStrollers)old.m.root.visible=false;
   }
+  function ensureFixed(){if(!started){started=true;registerFixed();}}
   function update(mode,cam,p){
     if(!context||!p)return;
-    if(!started){registerFixed();started=true;}
+    ensureFixed();
     cam.getWorldDirection(vdir);
     // Do not compete for the accepted pilot street's budget. Other sections
     // use capped separate geometry; eco and CPU preserve original visuals.
@@ -360,7 +361,7 @@ const routeLife=(()=>{
     if(mats){lastAtmos=currentAtmos;
       const dusk=lastAtmos==='dusk',sunset=lastAtmos==='sunset';
       const level=streetAtmosR15.brightness();
-      mats.stock.emissiveIntensity=mats.interior.emissiveIntensity=.16+level*1.05;
+      mats.stock.emissiveIntensity=mats.interior.emissiveIntensity=.28+level*1.05;
       mats.sign.emissiveIntensity=.07+level*.70;
       mats.light.emissiveIntensity=.13+level*1.85;mats.red.emissiveIntensity=.08+level*.95;
     }
@@ -376,6 +377,7 @@ const routeLife=(()=>{
     updateWalkers(active&&!pilot,cam,p.time,mode);
   }
   function registerLoopVisitor(x,y,z,dx,dz,region,section,id,options={}){
+    ensureFixed();
     const roles=region==='r28Pottery'?['browse','shopping','greet','meet','window','pause','photograph','shopping']:region==='r28Tea'?['photograph','queue','meet','shopping','pause','window','greet','browse']:null;
     // More credible distinct behavior without adding a single rig: shopkeepers
     // have apron profiles; browse/queue staff turn toward the real facade at
@@ -383,8 +385,23 @@ const routeLife=(()=>{
     const i=Math.abs(id*7+Math.floor(id/6)*3+section)%8,role=roles?roles[i]:section===1?'browse':section===2?'photograph':section===3?'meet':id%2?'pause':'shopping';
     const patron=['browse','queue','window','greet'].includes(role),span=role==='greet'?.40:patron?.85:1.45;
     const a=walker(x,y,z,dx,dz,kinds[id%3],1.7,1,id*.87,span,true,0,{region,role,face:patron?options.face:undefined});
-    a.patron=patron;
+    a.patron=patron;if(options.identityKey)a.r101VisitorKey=options.identityKey;
     return a;
   }
   return {registerShop,registerSidewalk,registerLoopVisitor,update,stats,shops,visitors,anchors,zones,activeRigs:()=>pool.filter(n=>n.rig.g.visible).map(n=>({rig:n.rig,a:n.a,p:n.current,lite:n.lite}))};
 })();
+
+// R101 opt-in QA: read already-maintained counters, never traverse or update
+// the world in normal rendering. Distinguish logical anchors, active and
+// frustum-visible actors, texture readiness and detailed/proxy storefronts.
+function r101StreetLifeEvidence(){
+  const c=gionCrowd.stats,r=routeLife.stats,b=gionShopLife.state,m=r28Commerce.stats,stream=loopR26.streamSnapshot(state);
+  const pick=(o,keys)=>Object.fromEntries(keys.map(k=>[k,o[k]??null]));
+  return {gion:{...pick(c,['walkers','visible','moving','gesturing','nearRigs','farRigs','rigMissing','ready','errors','r101NearReady','r101LiteReady','r101AtlasReady','r101Fallback','r101Promoted']),roster:gionCrowd.people.length,integratedFaces:gionCrowd.people.filter(v=>v.node?.g.visible&&v.node.integratedFace).length},
+    route:{...pick(r,['walkers','visible','moving','gesturing','nearRigs','farRigs','anchorCount','r101Fallback','activeShops','zones','errors']),roster:routeLife.anchors.length,integratedFaces:routeLife.activeRigs().filter(v=>v.rig.integratedFace).length},
+    shops:{...pick(b,['activeShops','litShops','displayCases','interiorWindows','solidDisplays','r12AtlasReady','stockReady','interiorReady','ready','errors','r101OpenSigns']),
+      routeActive:r.activeShops||0,routeAtlasReady:routeShopR13.state.ready,routeAtlasSettled:routeShopR13.state.settled},
+    commercial:{...pick(m,['ninen','sannen','ninenVisitors','sannenVisitors','r32ActiveShops','r36WindowInteriors','r36DoorInteriors','r101ProxyShops','r101ProxyOpenings','r101OpenSigns']),registeredVisitors:r28Commerce.registeredVisitors,registeredUnique:new Set(routeLife.anchors.map(a=>a.r101VisitorKey).filter(Boolean)).size,
+      activeProxyShops:stream.patches.filter(z=>z.shellVisible).reduce((n,z)=>n+z.count,0),activeFullShops:stream.patches.filter(z=>z.fullVisible).reduce((n,z)=>n+z.count,0)},
+    queue:{...startupR20.stats}};
+}

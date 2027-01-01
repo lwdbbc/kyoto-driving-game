@@ -4,7 +4,7 @@
 // photographic facade remain underneath as a fail-open fallback.
 const gionShopLife=(()=>{
   const entries=new Map();
-  const state={activeShops:0,litShops:0,displayCases:0,interiorWindows:0,ready:false,errors:0,solidDisplays:0,windowCustomers:0,lightPools:0};
+  const state={activeShops:0,litShops:0,displayCases:0,interiorWindows:0,ready:false,errors:0,solidDisplays:0,windowCustomers:0,lightPools:0,stockReady:false,interiorReady:false,r101OpenSigns:0};
   const types=[
     {name:'祇園茶寮',noren:'茶 寮',menu:'抹茶\n煎茶\n和菓子',goods:'tea',cloth:0x4c5140,interior:0},
     {name:'清水陶器',noren:'京 焼',menu:'清水焼\n茶碗\n小皿',goods:'pottery',cloth:0x38506a,interior:2},
@@ -39,6 +39,10 @@ const gionShopLife=(()=>{
       backing,interior,
       warmBar:new T.MeshStandardMaterial({color:0xe8c495,roughness:.41,emissive:0xffb962,emissiveIntensity:.2}),
     };
+    // Local photographic-like R36 art covers the actual interior openings
+    // while the optional shared photographs wait in the serial mobile queue.
+    // Never present brown/black placeholder stock as a closed shop.
+    if(typeof r28Commerce!=='undefined')for(const [mat,map] of [[backing,r28Commerce.sharedStockFallback()],[interior,r28Commerce.sharedInteriorFallback()]]){mat.map=mat.emissiveMap=map;mat.color.set(0xffffff);mat.emissive.set(0xffdfb8);mat.emissiveIntensity=.25;mat.needsUpdate=true;}
     const glowMap=texture(canvas(128,128,(a,w,h)=>{
       const g=a.createRadialGradient(w*.5,h*.5,1,w*.5,h*.5,w*.49);
       g.addColorStop(0,'rgba(255,166,73,0.95)');g.addColorStop(.33,'rgba(255,156,60,0.53)');g.addColorStop(.70,'rgba(255,139,46,0.13)');g.addColorStop(1,'rgba(255,139,46,0)');
@@ -51,6 +55,7 @@ const gionShopLife=(()=>{
         t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
         mat.map=t;mat.color.setHex(0xffffff);mat.emissiveMap=t;mat.emissive.setHex(0xffffff);
         mat.emissiveIntensity=.08;mat.needsUpdate=true;++success;
+        if(mat===backing)state.stockReady=true;else if(mat===interior)state.interiorReady=true;
         state.ready=success===2;weather='';renderer.shadowMap.needsUpdate=true;
       }).catch(e=>{state.errors++;console.warn('Gion display art fallback',name,e);});
     }
@@ -340,6 +345,11 @@ const gionShopLife=(()=>{
   }
   function register(rec){registered.push(rec);gionCrowd.registerClerk?.(rec);}
   function decorate(){} // compatibility with the former near facade hook
+  let r101OpenMat=null;
+  function openPlaque(g,x,z){
+    if(!r101OpenMat){const map=texture(canvas(80,128,(a,w,h)=>{a.fillStyle='#3b3228';a.fillRect(0,0,w,h);a.fillStyle='#f0d6a2';a.fillRect(4,4,w-8,h-8);a.fillStyle='#513724';a.textAlign='center';a.font='bold 34px serif';['営','業','中'].forEach((c,i)=>a.fillText(c,w/2,36+i*32));}));r101OpenMat=materialStd(0xffffff,.85,{map,emissiveMap:map,emissive:0xffdbac,emissiveIntensity:.25});}
+    plane(g,r101OpenMat,x,1.48,z,.25,.40);state.r101OpenSigns++;
+  }
   function buildStreet(){
     if(streetLayer||!registered.length)return;
     streetLayer=group(scene);streetLayer.name='gion-shop-life-r8';
@@ -368,6 +378,7 @@ const gionShopLife=(()=>{
       // Differing banners: some fabric awnings, some broad Japanese-style
       // noren. In all cases large projecting vertical sign readable along road.
       const nx=-w*.33;
+      openPlaque(bay,nx+.39,1.41);
       splitNoren(bay,id,nx,2.15,1.37,id===3?.80:.66,2.33);
       // Real awning volume over businesses with different profiles.
       if(id===0||id===5||id===6||id===3){
@@ -682,7 +693,7 @@ const gionShopLife=(()=>{
       if(s.layout==='display'||s.layout==='books'||s.layout==='craft')box(bay,edge,w*(doorCenters[s.id]>0?-.23:.23),.56,1.25,w*.36,.06,.21);
       if(s.layout==='lattice')for(let j=0;j<6;j++)box(bay,edge,w*.10+j*.075*w,1.53,1.20,.035,2.28,.045);
       if(s.layout==='cafe')box(bay,edge,w*.22,1.37,1.22,.047,1.9,.053);
-      variedCover(bay,s,w);variedSign(bay,s,w);
+      variedCover(bay,s,w);variedSign(bay,s,w);openPlaque(bay,doorCenters[s.id]*w+.25,1.21);
       if(s.id===7){for(let j=0;j<3;j++)r12Lantern(bay,s,-w*.33+j*.55,2.65,1.48,'wide');}
       else if(s.id!==4&&s.id!==5&&s.id!==11&&s.id!==13)r12Lantern(bay,s,w*.17,2.58,1.38,s.id%3===0?'box':'tall');
       variedProps(bay,s,w);
@@ -725,7 +736,8 @@ const gionShopLife=(()=>{
     }
     const now=typeof currentAtmos==='string'?currentAtmos:'day',dark=now==='dusk',sunset=now==='sunset';
     const life=streetAtmosR15.brightness();
-    const emi=.065+life*.62;
+    // Warm daylight interiors read as open without altering global exposure.
+    const emi=.16+life*.62;
     for(const k of Object.keys(frontMats))frontMats[k].emissiveIntensity=emi*(k==='neutral'?.8:k==='honey'?1.08:1);
     r12Sign.emissiveIntensity=.055+life*.78;
     for(const k of ['coldLamp','amberLamp','paleLamp'])r12Palette[k].emissiveIntensity=.12+life*1.25;
@@ -747,12 +759,12 @@ const gionShopLife=(()=>{
       weather=now;
       const night=now==='dusk',sunset=now==='sunset',rain=now==='rain';
       const level=streetAtmosR15.brightness();
-      const em=.24+level*1.05;
+      const em=.33+level*1.05;
       for(const m of [mats.backing,mats.interior])m.emissiveIntensity=em;
       for(const m of lanternMats)if(m)m.emissiveIntensity= .22+level*2.15;
       for(const m of [signAtlas,clothAtlas])if(m)m.emissiveIntensity= .12+level*.80;
       mats.warmBar.emissiveIntensity= .15+level*2.45;
-      mats.lightSpill.opacity= Math.max(0,level-.06)*.72;
+      mats.lightSpill.opacity= Math.max(0,level-.06)*.72;if(r101OpenMat)r101OpenMat.emissiveIntensity=.25+level*.45;
     }
     if(updateVariedStreet(active,cam))return;
     if(!streetLayer)return;

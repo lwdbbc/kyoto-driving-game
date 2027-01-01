@@ -4,16 +4,48 @@
 // render target, light source, route, collision geometry or pursuit decision.
 const r40PoliceVisual=(()=>{
   const pools=new Map(),screen=document.getElementById('r40-pursuit-edge');
-  const preview=document.createElement('div');preview.id='r40-rear-preview';preview.hidden=true;preview.setAttribute('aria-hidden','true');preview.title='追捕 · 后方实景';preview.innerHTML='<span>后视</span>';document.body.appendChild(preview);
+  const preview=document.createElement('div');preview.id='r40-rear-preview';preview.hidden=true;preview.setAttribute('aria-hidden','true');preview.title='后方实景';preview.innerHTML='<span>后视</span>';document.body.appendChild(preview);
   const reducedPref=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const metrics={active:false,reduced:false,sources:[],rearMirror:false,centerFov:31,edge:'',red:0,blue:0,groundTriangles:0,groundMeshes:0,geometryUpdates:0,maskChecks:0,exteriorPreview:false,previewRefreshes:0,previewComposites:0,previewCadence:0,previewBox:null,rearSubject:'',interceptionShot:false,impactVisible:false};
+  const metrics={active:false,reduced:false,sources:[],rearMirror:false,centerFov:31,edge:'',red:0,blue:0,groundTriangles:0,groundMeshes:0,geometryUpdates:0,maskChecks:0,exteriorPreview:false,previewRefreshes:0,previewComposites:0,previewCadence:0,previewBox:null,previewVisible:false,previewWanted:false,previewReason:'idle',previewCacheAge:0,previewErrors:0,previewDeferrals:0,rearSubject:'',interceptionShot:false,impactVisible:false};
   let capMats=null,haloMats=null,oldCaps=null,oldHalos=null,priorLabel='',priorEdge='',lastMirrorFov=31;
-  let previewCache=false,previewOwner=null,previewStage=null,previewCam=null,previewDisabled=false,layoutKey='',priorSubject='';
+  let previewCache=false,previewOwner=null,previewStage=null,previewCam=null,layoutKey='',layoutViewport='',lastPreviewFrame=-Infinity,lastPreviewTime=-Infinity,previewRetryAt=-Infinity,previewWantedBefore=false;
   let shotOwner=null,shotWeight=0,shotTime=-1,sparkMesh=null,sparkPositions=null;const shotPos=V(),shotLook=V(),originalLook=V();
   const sizeV=new T.Vector2(),savedViewport=new T.Vector4(),savedScissor=new T.Vector4();
   const primary=()=>typeof impoundScene!=='undefined'&&impoundScene.active&&impoundCar?.root?.visible
     ?{id:'primary',x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v,root:impoundCar.root}:null;
   const movingCase=()=>typeof trip!=='undefined'&&trip?.flags?.r35Case&&!trip.flags.r35Case.done&&!trip.ended;
+  function invalidatePreview(){
+    previewCache=false;lastPreviewFrame=lastPreviewTime=previewRetryAt=-Infinity;
+    preview.hidden=true;metrics.previewVisible=false;
+  }
+  if(context){renderer.domElement.addEventListener('webglcontextlost',invalidatePreview);renderer.domElement.addEventListener('webglcontextrestored',invalidatePreview);}
+  // Exterior rearview is a driving aid, not a police proximity indicator.
+  // The regular fixed cabin mirrors remain physical window/dashboard
+  // surfaces, and reverse mode owns its separate existing rear camera.
+  function exteriorWanted(p,outside,reversing){
+    if(!outside)return 'cabin';
+    if(!context||context.isContextLost())return 'context';
+    if(reversing||p.gear<0)return 'reverse';
+    if(!p.go||p.finish||trip.ended||trip.mode==='demo')return 'idle';
+    if(p.parked||paused||showingTour||document.hidden||document.body.classList.contains('album-open')||document.querySelector('dialog[open]'))return 'paused';
+    return 'driving';
+  }
+  function previewPeriod(p,cadence){
+    // Reserve one small, existing rear target pass, not a second main
+    // camera every frame. Preserve the established pursuit rate. Quiet
+    // driving/standing waits keep an image on-screen with a slower update.
+    const pursuit=!!(movingCase()&&r35Enforcement.activeChase());
+    const period=pursuit?Math.max(6,cadence*2)*(touchDevice&&r43Budget.active?2:1):Math.max(12,cadence+8);
+    return !pursuit&&abs(p.v)<.03?Math.max(24,period):period;
+  }
+  function exteriorPreviewDue(p,outside,reversing,frame,cadence){
+    if(exteriorWanted(p,outside,reversing)!=='driving')return false;
+    if(previewOwner!==p||!previewWantedBefore||!previewCache)return p.time>=previewRetryAt||previewOwner!==p;
+    if(p.time<previewRetryAt)return false;
+    const period=previewPeriod(p,cadence);
+    return frame<lastPreviewFrame||frame-lastPreviewFrame>=period;
+  }
+  function hideExterior(reason='paused'){preview.hidden=true;metrics.previewVisible=metrics.previewWanted=metrics.exteriorPreview=false;metrics.previewReason=reason;previewWantedBefore=false;}
   function ownsBeacons(){return !!(movingCase()&&primary());}
   function pulses(t,reduced){
     // A local red/blue alternation at 1.25 cycles/sec, eased and bounded;
@@ -184,8 +216,17 @@ const r40PoliceVisual=(()=>{
     // so a distant patrol is legible in the miniature physical mirror.
     const rear=!!(!reversing&&rel);metrics.rearSubject=rear?rel.id:'';
     metrics.rearMirror=rear&&!outside;
-    metrics.exteriorPreview=!!(rear&&outside&&context&&!previewDisabled&&!paused&&show);
-    if(!metrics.exteriorPreview||previewOwner!==p||metrics.rearSubject!==priorSubject){previewCache=false;preview.hidden=true;previewOwner=p;priorSubject=metrics.rearSubject;}
+    const reason=exteriorWanted(p,outside,reversing),wanted=reason==='driving';
+    metrics.exteriorPreview=metrics.previewWanted=wanted;metrics.previewReason=reason;
+    if(previewOwner!==p){previewOwner=p;invalidatePreview();}
+    if(!wanted)hideExterior(reason);
+    else if(!previewWantedBefore){
+      // A return from a menu/reverse/cabin view is due immediately. A
+      // previously captured real image may bridge the one budgeted
+      // update; don't clear it because a patrol changed job or position.
+      lastPreviewFrame=-Infinity;previewRetryAt=-Infinity;
+    }
+    metrics.previewCacheAge=previewCache?Math.max(0,p.time-lastPreviewTime):null;
     if(typeof centerMirrorCam!=='undefined'){
       // Keep the physical mirror's fixed backward axis. Widen the lens
       // for a nearby offset-lane cruiser rather than panning toward it
@@ -290,9 +331,13 @@ const r40PoliceVisual=(()=>{
   }
   function rearMirrorActive(){return metrics.rearMirror;}
   function layoutPreview(frame){
-    if(previewCache&&frame%12!==0&&metrics.previewBox)return;
-    const logical=renderer.getSize(sizeV),W=renderer.domElement.clientWidth||logical.x;
+    const logical=renderer.getSize(sizeV),W=renderer.domElement.clientWidth||logical.x,H=renderer.domElement.clientHeight||logical.y;
     const header=document.querySelector('header'),guide=document.getElementById('guidance'),tools=document.querySelector('.top-tools');
+    // Navigation text and toolbar modes can resize independently of the
+    // viewport. Re-layout promptly when the actual safe gap changes.
+    const vpKey=[W,H,logical.x,logical.y,header?.offsetLeft,header?.offsetTop,guide?.offsetLeft,guide?.offsetWidth,guide?.offsetHeight,tools?.offsetLeft,tools?.offsetTop,tools?.offsetHeight].join('/');
+    if(previewCache&&frame%12!==0&&metrics.previewBox&&layoutViewport===vpKey)return;
+    layoutViewport=vpKey;
     // Fit the actual unused top-edge gap; offset coordinates stay in the
     // logical landscape even when the body is rotated for portrait hold.
     let left=header?header.offsetLeft+guide.offsetLeft+guide.offsetWidth+8:W*.24;
@@ -304,8 +349,9 @@ const r40PoliceVisual=(()=>{
       w=Math.max(80,Math.min(116,Math.round(W*.15)));left=Math.round((W-w)/2);
       // The old H*.18 shortcut moved the image over the 44px toolbar
       // on short landscape screens. Use actual logical toolbar bounds.
-      const nav=tools?.querySelector('nav');
-      top=Math.max(46,header&&nav?header.offsetTop+tools.offsetTop+nav.offsetTop+nav.offsetHeight+2:top+46);
+      const nav=tools?.querySelector('nav'),guideLeft=header&&guide?header.offsetLeft+guide.offsetLeft:0;
+      const guideOverlaps=header&&guide&&left<guideLeft+guide.offsetWidth&&left+w>guideLeft;
+      top=Math.max(46,header&&nav?header.offsetTop+tools.offsetTop+nav.offsetTop+nav.offsetHeight+2:top+46,guideOverlaps?header.offsetTop+guide.offsetTop+guide.offsetHeight+2:0);
       right=left+w;
     }else left=Math.round(left+(right-left-w)/2);
     w=Math.max(80,Math.floor(w));const h=Math.round(w*112/384)+4;
@@ -313,34 +359,43 @@ const r40PoliceVisual=(()=>{
     if(key!==layoutKey){preview.style.left=left+'px';preview.style.top=top+'px';preview.style.width=w+'px';preview.style.height=h+'px';document.body.style.setProperty('--r56-rear-bottom',(top+h+4)+'px');layoutKey=key;}
   }
   function refreshExterior(p,root,frame,cadence){
-    if(!metrics.exteriorPreview||!context||context.isContextLost()||previewDisabled){preview.hidden=true;return;}
-    // Same real rear camera and pre-existing small 384×112 render target;
-    // no readPixels, canvas copy, new target, or extra gameplay camera.
-    // Outside view did not render a mirror previously, so budget one
-    // scene pass every 6/8/12 frames (high/standard/eco), not every frame.
-    const period=Math.max(6,cadence*2)*(touchDevice&&r43Budget.active?2:1);metrics.previewCadence=period;
+    if(!metrics.exteriorPreview||!context||context.isContextLost()){
+      preview.hidden=true;metrics.previewVisible=false;previewWantedBefore=false;return;
+    }
+    const period=previewPeriod(p,cadence);metrics.previewCadence=period;
     layoutPreview(frame);
-    // Keep the last rear image on a B construction frame rather than
-    // compiling/rendering a second full scene during the allocation spike.
-    if(touchDevice&&r43Budget.active&&r43Budget.stats.frameJobs&&r43Budget.kind!=='exterior mirror'){preview.hidden=!previewCache;return;}
-    if(!previewCache||frame%period===0){
+    const due=exteriorPreviewDue(p,true,false,frame,cadence);previewWantedBefore=true;
+    // A budgeted lazy geometry job may defer an update, never hide a
+    // valid already-rendered mirror. The next due frame stays due.
+    if(due&&touchDevice&&r43Budget.stats.frameJobs&&r43Budget.kind!=='exterior mirror'){
+      metrics.previewDeferrals++;
+      preview.hidden=!previewCache;metrics.previewVisible=previewCache;return;
+    }
+    if(due){
       const prevTarget=renderer.getRenderTarget(),v=root.visible,skyBefore=sky.position.clone(),shadow=renderer.shadowMap?.autoUpdate,shadowPending=renderer.shadowMap?.needsUpdate;
       try{
         root.visible=false;
         centerMirrorCam.position.set(0,1.39,.26).applyAxisAngle(V(0,1,0),p.a).add(root.position);
         centerMirrorCam.rotation.set(-.045-incline(-p.x)*sin(p.a),p.a+PI,0,'YXZ');
         sky.position.copy(centerMirrorCam.position);
-        // Reuse main-pass shadows; do not pay for a second shadow pass.
+        // Reuse main-pass shadows; no new render target, light, or pass
+        // apart from the low-resolution rear view itself.
         if(renderer.shadowMap){renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;}
         renderer.setRenderTarget(centerMirrorTarget);renderer.render(scene,centerMirrorCam);
-        previewCache=true;metrics.previewRefreshes++;
-      }catch(e){previewDisabled=true;previewCache=false;preview.hidden=true;console.warn('rear preview disabled',e);}
+        previewCache=true;metrics.previewRefreshes++;lastPreviewFrame=frame;lastPreviewTime=p.time;previewRetryAt=-Infinity;
+      }catch(e){
+        // A transient GPU/restore/compositor error cannot disable every
+        // subsequent frame. Back off before trying the same target again.
+        metrics.previewErrors++;previewCache=false;previewRetryAt=p.time+.75;
+        console.warn('rear preview refresh retry',e);
+      }
       finally{renderer.setRenderTarget(prevTarget);root.visible=v;sky.position.copy(skyBefore);if(renderer.shadowMap){renderer.shadowMap.autoUpdate=shadow;renderer.shadowMap.needsUpdate=shadowPending;}}
     }
-    preview.hidden=!previewCache;
+    preview.hidden=!previewCache;metrics.previewVisible=previewCache;
+    metrics.previewCacheAge=previewCache?Math.max(0,p.time-lastPreviewTime):null;
   }
   function drawExterior(){
-    if(!metrics.exteriorPreview||!previewCache||preview.hidden||previewDisabled)return;
+    if(!metrics.exteriorPreview||!previewCache||preview.hidden)return;
     // Composite only two triangles into a small scissored viewport after
     // the established main scene. Sample the actual mirror texture on the
     // GPU (identical source to the cockpit mirror); never CPU readback.
@@ -355,13 +410,13 @@ const r40PoliceVisual=(()=>{
     try{
       renderer.autoClear=false;renderer.setViewport(x,y,w,h);renderer.setScissor(x,y,w,h);renderer.setScissorTest(true);
       renderer.render(previewStage,previewCam);metrics.previewComposites++;
-    }catch(e){previewDisabled=true;preview.hidden=true;console.warn('rear preview compositing disabled',e);}
+    }catch(e){metrics.previewErrors++;previewCache=false;preview.hidden=true;metrics.previewVisible=false;previewRetryAt=state.time+.75;console.warn('rear preview compositing retry',e);}
     finally{renderer.autoClear=wasClear;renderer.setViewport(savedViewport);renderer.setScissor(savedScissor);renderer.setScissorTest(wasScissor);}
   }
   // Preserve one render per existing cadence. While really looking into
   // a rear pursuit, 3 of 4 scheduled mirror updates favour the center;
   // the right-wing mirror still receives one. No additional render pass.
   const preferCenter=(frame,cadence)=>Math.floor(frame/Math.max(1,cadence))%4!==3;
-  const stats=()=>({...metrics,sources:metrics.sources.map(o=>({...o}))});
-  return {update,interceptionShot,ownsBeacons,rearMirrorActive,exteriorPreviewActive:()=>metrics.exteriorPreview,preferCenter,refreshExterior,drawExterior,roadHeight:height,stats};
+  const stats=()=>({...metrics,previewCached:previewCache,previewVisible:metrics.previewVisible&&!preview.hidden&&getComputedStyle(preview).display!=='none',previewLastFrame:Number.isFinite(lastPreviewFrame)?lastPreviewFrame:null,sources:metrics.sources.map(o=>({...o}))});
+  return {update,interceptionShot,ownsBeacons,rearMirrorActive,exteriorPreviewActive:()=>metrics.exteriorPreview,exteriorPreviewDue,hideExterior,preferCenter,refreshExterior,drawExterior,roadHeight:height,stats};
 })();

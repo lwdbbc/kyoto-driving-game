@@ -249,7 +249,7 @@ function r100VisualBudgetEvidence(){
     roadNormalMaterials:mats.filter(m=>m.normalMap).length,roadMaterialCount:mats.length,
     fogDensity:scene.fog?.density,exposure:renderer.toneMappingExposure,shadows:renderer.shadowMap.enabled?sun.shadow.mapSize.toArray():null,
     terrain:typeof r95Scenery==='undefined'?null:{...r95Scenery.stats},visibleSceneMeshes:drawMeshes,visibleSceneTriangles:Math.round(triangles),visibleSpriteNodes:glowNodes,
-    renderCalls:renderer.info.render.calls,renderTriangles:renderer.info.render.triangles};
+    renderCalls:cinema.mainFrameStats?.calls??renderer.info.render.calls,renderTriangles:cinema.mainFrameStats?.triangles??renderer.info.render.triangles};
 }
 function r96ResolutionInfo(verbose=false){
   const el=document.getElementById('r96ResolutionInfo');if(!el||!context)return;
@@ -1262,7 +1262,7 @@ function render(audioTime) {
   const r43CabinPass=touchDevice&&r43Budget.active&&!external&&!r61ReversePriority&&(frames===0||frames%(reversing?24:mirrorCadence)===0);
   if(r61ReversePass)r43Budget.claim('reverse camera');
   else if(r43CabinPass)r43Budget.claim('cabin mirror');
-  else if(touchDevice&&r43Budget.active&&external&&r40PoliceVisual.exteriorPreviewActive()&&frames%(Math.max(6,mirrorCadence*2)*2)===0)r43Budget.claim('exterior mirror');
+  else if(touchDevice&&r40PoliceVisual.exteriorPreviewDue(p,external,reversing,frames,mirrorCadence))r43Budget.claim('exterior mirror');
   // A permanent low-detail landscape must precede optional streamed
   // shops; otherwise high-speed mobile driving can expose empty valleys
   // while every construction slot is consumed by closer decorations.
@@ -1452,6 +1452,7 @@ function toggleMenu(value) {
   paused = value;
   keys = {};
   if (paused) {
+    r40PoliceVisual.hideExterior('menu');
     const hadReverse=reverseR25.state.active;reverseR25.hide();if(hadReverse)render();
     r31Autopilot.syncUI();
     $('panel').showModal();

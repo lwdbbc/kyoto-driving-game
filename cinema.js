@@ -2,13 +2,21 @@
 // Process the resolved canvas in display space, after native AA, ACES and sRGB.
 // Keep mirrors, the DOM dashboard and the software renderer outside this pass.
 const cinema = (() => {
+  // QA only: renderer.info is reset by later postprocess / mirror draws.
+  // Snapshot the actual main scene pass before either can overwrite it.
+  const mainFrameStats={calls:null,triangles:null,frame:null};
+  function captureMainStats(){
+    if(!window.kyotoQaFps)return;
+    const r=renderer.info.render;mainFrameStats.calls=r.calls;mainFrameStats.triangles=r.triangles;mainFrameStats.frame=r.frame;
+  }
   // iOS can return a black canvas copy without throwing a JS exception.
   // Keep the native high-quality scene and skip all framebuffer post-processing.
   const appleTouch = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform || navigator.userAgent));
   if (appleTouch) {
     return {
-      draw(cam) { renderer.render(scene, cam); },
+      draw(cam) { renderer.render(scene, cam); captureMainStats(); },
+      mainFrameStats,
       reduce() {},
       reset() {},
       setBudget() {},
@@ -109,7 +117,7 @@ const cinema = (() => {
       resources:[frame,a,b,geometry,...passes] };
   }
   function draw(cam) {
-    renderer.render(scene,cam);
+    renderer.render(scene,cam);captureMainStats();
     if (!context || disabled || suspended || qualityMode !== 'high' || context.isContextLost()) return;
     // Show the pilot geometry itself, not a framebuffer filter. Native draw
     // is also the safest path on constrained/browser-specific GPUs.
@@ -152,7 +160,7 @@ const cinema = (() => {
       renderer.setRenderTarget(null);
       release();
       console.warn('Cinema disabled',error);
-      renderer.render(scene,cam);
+      renderer.render(scene,cam);captureMainStats();
     }
   }
   screenEl.addEventListener('webglcontextlost', () => { disabled = true; release(); });
@@ -172,5 +180,5 @@ const cinema = (() => {
     // Release stale/costly targets; native scene continues uninterrupted.
     release();
   }
-  return { draw, reduce, reset, setBudget };
+  return { draw, reduce, reset, setBudget, mainFrameStats };
 })();

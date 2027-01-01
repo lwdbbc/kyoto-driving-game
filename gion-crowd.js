@@ -7,16 +7,17 @@ const gionCrowd=(()=>{
   const models=new Map(), liteModels=new Map(), people=[];
   const faceModels=new Map(), nearSettled=new Set();
   const faceNames=['east-asian-man','southeast-asian-man','east-asian-woman','southeast-asian-woman'];
-  let peopleAtlas=null,atlasJob=null;
+  let peopleAtlas=null,atlasJob=null,atlasAttempts=0,atlasRetryAfter=0;
   function loadFaces(){
-    if(!atlasJob)atlasJob=Promise.all([
+    if(peopleAtlas||atlasJob||atlasAttempts>=3||performance.now()<atlasRetryAfter)return atlasJob;
+    atlasAttempts++;atlasJob=Promise.all([
       new T.GLTFLoader().loadAsync('./assets/people/heads-r98.glb'),
       new T.TextureLoader().loadAsync('./assets/people/people-r98-atlas.webp')
     ]).then(([a,map])=>{
-      a.scene.traverse(o=>{if(o.isMesh)faceModels.set(o.name,o.geometry);});
+      faceModels.clear();a.scene.traverse(o=>{if(o.isMesh)faceModels.set(o.name,o.geometry);});
       if(faceModels.size!==8)throw new Error('incomplete face geometry');
       map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());map.needsUpdate=true;peopleAtlas=map;
-    }).catch(e=>{stats.errors++;console.warn('R98 common face atlas fallback',e);});
+    }).catch(e=>{stats.errors++;atlasJob=null;atlasRetryAfter=performance.now()+5000;console.warn('R98 common face atlas fallback',e);});
     return atlasJob;
   }
   // R98: whole person (body and photographic face) is ONE draw, ONE
@@ -102,8 +103,8 @@ const gionCrowd=(()=>{
     let mat=compactMats.get(tone);if(!mat){mat=new T.MeshStandardMaterial({map:peopleAtlas,color:[0xfff8ef,0xfff2e5,0xf4e1d1,0xf8e8da,0xecd5c2,0xfff0de][tone%6],roughness:.88,metalness:0,envMapIntensity:.10});compactMats.set(tone,mat);}
     const mesh=new T.Mesh(geo,mat);mesh.castShadow=false;mesh.receiveShadow=true;mesh.name='R98 compact civilian face';return mesh;
   }
-  const stats={ready:false,errors:0,walkers:0,portraitVisitors:0,nearRigs:0,farRigs:0,behaviors:{},total:0,moving:0,gesturing:0,static:0,visible:0,visibleMoving:0,visibleGesturing:0,visibleStatic:0,avoided:0,overlaps:0,activeFeet:0,rigMissing:0};
-  let started=false;
+  const stats={ready:false,errors:0,r101Promoted:0,walkers:0,portraitVisitors:0,nearRigs:0,farRigs:0,behaviors:{},total:0,moving:0,gesturing:0,static:0,visible:0,visibleMoving:0,visibleGesturing:0,visibleStatic:0,avoided:0,overlaps:0,activeFeet:0,rigMissing:0};
+  let started=false,atlasPromoteBudget=0;
   const clothesCache=new Map();
   const viewDir=new T.Vector3();
   const bounds=new T.Box3(), size=new T.Vector3(), center=new T.Vector3();
@@ -241,15 +242,16 @@ const gionCrowd=(()=>{
     const clerk={side,path:patronPath(x,z,i,'greet'),offset:i*.67,kind:kinds[2],h:1.63+(i%3)*.04,w:.98,variant:i,patron:true,role:'greet'};crowdAppearanceR12.dress(clerk);people.push(clerk);
   }
   function load(){
-    if(started||!context||!T.GLTFLoader)return;started=true;
-    const faces=loadFaces();
-    // Both tiers share the atlased albedo with their face; model loads remain
-    // sequential and only complete once geometry/atlas or fallback settled.
+    if(!context||!T.GLTFLoader)return;if(started){if(!peopleAtlas&&!atlasJob)loadFaces();return;}started=true;
+    loadFaces();
+    // Publish each completed shared body immediately. The optional face atlas
+    // is prioritized but cannot gate the entire pedestrian roster. A body
+    // preserves the R97 source and motion until its R98 atlas can be fitted.
     (async()=>{for(const k of kinds){
-      try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');await faces;models.set(k,a)}
+      try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');models.set(k,a)}
       catch(e){stats.errors++;console.warn('crowd rig fallback',k,e)}finally{nearSettled.add(k);}
     }})();
-    (async()=>{for(const k of kinds){try{const a=await new T.GLTFLoader().loadAsync(root+k+'-r10-lod.glb?v=1');await faces;liteModels.set(k,a)}catch(e){stats.errors++;console.warn('R10 lite rig fallback',k,e);}}})();
+    (async()=>{for(const k of kinds){try{const a=await new T.GLTFLoader().loadAsync(root+k+'-r10-lod.glb?v=1');liteModels.set(k,a)}catch(e){stats.errors++;console.warn('R10 lite rig fallback',k,e);}}})();
   }
 
   people.forEach(crowdAppearanceR12.dress);
@@ -292,9 +294,9 @@ const gionCrowd=(()=>{
     const sy=rec.h/size.y,sx=sy*rec.w;
     pivot.scale.set(sx,sy,sy);pivot.position.set(-center.x*sx,-bounds.min.y*sy,-center.z*sy);
     orientation.rotation.y=Math.PI; // authored source faces +Z
-    const skins=[];model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;if(rec.appearance){
-      const atlas=localFace(o,rec,lite);
-      if(!atlas)crowdAppearanceR12.ageGeometry(o,rec.appearance);
+    const skins=[],pendingAtlasParts=[];model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;if(rec.appearance){
+      const originalGeometry=o.geometry,originalMaterial=o.material,atlas=localFace(o,rec,lite);
+      if(!atlas){if(!peopleAtlas&&o.isSkinnedMesh)pendingAtlasParts.push({mesh:o,originalGeometry,originalMaterial});crowdAppearanceR12.ageGeometry(o,rec.appearance);}
       o.material=crowdAppearanceR12.material(o.material,rec,o,atlas);
       if(o.isSkinnedMesh)skins.push(o);
     }else o.material=clothingMaterial(o.material,rec,detail);}});
@@ -303,8 +305,31 @@ const gionCrowd=(()=>{
     const head=model.getObjectByName('Head'),spine=model.getObjectByName('Spine02'),arm=model.getObjectByName('RightArm'),forearm=model.getObjectByName('RightForeArm');
     const shadeMesh=shadow(g,0,0,.57*rec.w*(rec.h/1.7),.38*(rec.h/1.7),.009);shadeMesh.castShadow=false;
     g.visible=false;scene.add(g);
-    const n={g,model,mixer,clip,head,spine,arm,forearm,detail,lite,h:rec.h,variant:rec.variant,phase:rec.offset*.65,heading:0,lastX:null,lastS:null,rest:null};
+    const n={g,model,mixer,clip,head,spine,arm,forearm,detail,lite,awaitAtlas:pendingAtlasParts.length>0,pendingAtlasParts,atlasRec:rec,h:rec.h,variant:rec.variant,phase:rec.offset*.65,heading:0,lastX:null,lastS:null,rest:null};
     if(rec.appearance){n.integratedFace=skins.some(o=>!!o.userData.r94Face);crowdAppearanceR12.accessories(n,rec);}crowdMotionR10.capture(n);n.stride=crowdMotionR10.stride(n,rec.h,rec.kind+(lite?'-lite':'-near'));return n;
+  }
+  // Promote the original actor's mesh and material in place as the optional
+  // atlas arrives. Never remove a visible person, reset their walk phase,
+  // replace their skeleton or change the collision/incident root. The source
+  // geometry and map remain shared. Only private R12 attachments are refit
+  // to the new bind-space head; preserve every currently posed bone.
+  function promoteAtlas(n){
+    if(!peopleAtlas||!n?.awaitAtlas||atlasPromoteBudget<=0||r62Incident.activeSource(n.g))return false;
+    atlasPromoteBudget--;let applied=0;
+    for(const {mesh,originalGeometry,originalMaterial} of n.pendingAtlasParts||[]){
+      const fallback=mesh.geometry;mesh.geometry=originalGeometry;const atlas=localFace(mesh,n.atlasRec,n.lite);
+      if(atlas){mesh.material=crowdAppearanceR12.material(originalMaterial,n.atlasRec,mesh,atlas);applied++;}else mesh.geometry=fallback;
+    }
+    n.awaitAtlas=false;n.pendingAtlasParts=null;if(!applied)return false;
+    n.integratedFace=true;
+    // Accessory geometry is private to this model (R12 creates a fresh
+    // BufferGeometry per bone). Do not dispose shared accentMaterial.
+    const prior=[];n.g.traverse(o=>{if(o.isMesh&&o.name?.startsWith('R12 '))prior.push(o)});
+    for(const o of prior){o.parent?.remove(o);o.geometry.dispose();}
+    const posed=[];for(const [name,rest] of Object.entries(n.rest||{})){const bone=n.bones?.[name];if(!bone)continue;posed.push({bone,p:bone.position.clone(),q:bone.quaternion.clone(),s:bone.scale.clone()});bone.position.copy(rest.p);bone.quaternion.copy(rest.q);bone.scale.copy(rest.s);}
+    n.g.updateWorldMatrix(true,true);crowdAppearanceR12.accessories(n,n.atlasRec);
+    for(const {bone,p,q,s} of posed){bone.position.copy(p);bone.quaternion.copy(q);bone.scale.copy(s);}
+    n.g.updateWorldMatrix(true,true);stats.r101Promoted++;return true;
   }
   function sample(rec,time){
     const path=rec.path,total=path.reduce((sum,p)=>sum+p.time,0),repeat=Math.floor((time+rec.offset)/total);
@@ -328,6 +353,7 @@ const gionCrowd=(()=>{
   let lastTime=null;
   function update(active,cam,originals){
     Object.assign(stats,{behaviors:{},walkers:0,portraitVisitors:0,nearRigs:0,farRigs:0,total:0,moving:0,gesturing:0,static:0,visible:0,visibleMoving:0,visibleGesturing:0,visibleStatic:0,avoided:0,overlaps:0,activeFeet:0,rigMissing:0});
+    atlasPromoteBudget=typeof r97SceneBudget==='function'&&r97SceneBudget()>=2?1:2;
     if(active)load();const time=typeof state!=='undefined'?state.time:0;
     const dt=lastTime===null||time<lastTime||time-lastTime>.6?.18:Math.max(0,time-lastTime);lastTime=time;
     if(!cam)return;cam.getWorldDirection(viewDir);cam.updateMatrixWorld(true);
@@ -390,6 +416,7 @@ const gionCrowd=(()=>{
     const placed=chosen.filter(rec=>rec.node?.g.visible&&rec.node.lastX!==null).map(rec=>({id:rec.variant,x:rec.node.lastX,s:rec.node.lastS}));
     for(const rec of people){
       const n=rec.node,p=rec.pose;
+      if(visible.has(rec)&&n?.awaitAtlas)promoteAtlas(n);
       for(const v of Object.values(rec.nodes||{})){v.g.visible=visible.has(rec)&&v===n&&!p.blocked&&!r62Incident.activeSource(v.g);if(!v.g.visible){crowdMotionR10.hide(v);v.lastX=v.lastS=null;v.lastPoseTime=null;v.animTime=null;}}
       if(!n||!n.g.visible){if(n){n.lastX=n.lastS=null;n.lastPoseTime=null;}continue;}
       // Paths are continuous by construction. Smooth added avoidance shifts
@@ -438,7 +465,7 @@ const gionCrowd=(()=>{
     const inView=activePeople.filter(r=>{sphere.center.set(r.node.g.position.x,r.h*.55,r.node.g.position.z);return frustum.intersectsSphere(sphere);});
     stats.visibleAppearances=new Set(inView.map(r=>r.appearance?.id)).size;stats.visibleIndividualLooks=new Set(inView.map(r=>r.appearance?.lookID)).size;
     stats.visibleWardrobeCombos=new Set(inView.map(r=>{const p=r.appearance;return [p.kind,p.top,p.bottom,p.pattern,p.hair,p.accent,p.trim].join('/');})).size;
-    stats.total=stats.walkers;stats.ready=models.size===3&&liteModels.size===3;stats.staticRatio=stats.walkers?stats.static/stats.walkers:0;
+    stats.total=stats.walkers;stats.r101NearReady=models.size;stats.r101LiteReady=liteModels.size;stats.r101AtlasReady=!!peopleAtlas;stats.r101Fallback=activePeople.filter(r=>r.node?.awaitAtlas).length;stats.ready=models.size===3&&liteModels.size===3;stats.staticRatio=stats.walkers?stats.static/stats.walkers:0;
   }
-  return {update,stats,people,registerClerk,compactHead,compactReady:()=>!!peopleAtlas,preloadShared:load,nearSettled:(kind)=>nearSettled.has(kind),sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
+  return {update,stats,people,registerClerk,promoteAtlas,compactHead,compactReady:()=>!!peopleAtlas,preloadShared:load,nearSettled:(kind)=>nearSettled.has(kind),sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
 })();

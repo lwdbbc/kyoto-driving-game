@@ -66,13 +66,19 @@ const crowdAppearanceR12=(()=>{
     if(matCache.has(key))return matCache.get(key);
     mesh.geometry.computeBoundingBox();const bb=mesh.geometry.boundingBox,minY=bb.min.y,rangeY=Math.max(.1,bb.max.y-minY);
     const result=m.clone(), tone=c=>{const v=new T.Color(c);return new T.Vector3(Math.sqrt(v.r),Math.sqrt(v.g),Math.sqrt(v.b));};
+    // Stable individual complexion: preserve the photographic eye, lip and
+    // hair pixels; tint only skin, in linear space, never the whole head.
+    const faceIndex=((Math.imul(ap.lookID+107,2654435761)>>>25)+ap.id*3)%8;
+    const skinTones=[0xffeadb,0xf3d7bb,0xe5bd9a,0xd2a17f,0xf9dbc8,0xc99e85,0xeed0b0,0xdfb59f];
+    const skinTone=tone(skinTones[faceIndex]);
     const uniforms={
+      r94Skin:{value:skinTone},r94Face:{value:faceIndex},
       r12Top:{value:tone(ap.top)},r12Bottom:{value:tone(ap.bottom)},r12Hair:{value:tone(ap.hair==='silver'?0xb0aca5:ap.hair==='brown'?0x664333:0x332925)},r12Age:{value:ap.age==='elder'?1:0},r12Pattern:{value:ap.pattern},r12Kind:{value:ap.kind==='woman-rig'?1:ap.kind==='business-rig'?2:0},r12Y:{value:new T.Vector2(minY,rangeY)}
     };
     result.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,uniforms);
       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vR12Rest;').replace('#include <begin_vertex>','#include <begin_vertex>\nvR12Rest=position;');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vR12Rest;\nuniform vec3 r12Top,r12Bottom,r12Hair;\nuniform vec2 r12Y;\nuniform float r12Age,r12Pattern,r12Kind;').replace('#include <map_fragment>',[
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vR12Rest;\nuniform vec3 r12Top,r12Bottom,r12Hair,r94Skin;\nuniform float r94Face;\nuniform vec2 r12Y;\nuniform float r12Age,r12Pattern,r12Kind;').replace('#include <map_fragment>',[
         '#include <map_fragment>',
         'float r12h=(vR12Rest.y-r12Y.x)/r12Y.y;',
         'vec3 c12=sqrt(max(diffuseColor.rgb,vec3(0.0)));',
@@ -81,6 +87,13 @@ const crowdAppearanceR12=(()=>{
         'bool exposed12=abs(vR12Rest.x)>r12Y.y*.19||r12h>.77;',
         'bool skin12=exposed12&&(c12.r>c12.g+.055&&c12.g>c12.b+.028&&c12.r>.38&&!yellow12);',
         'bool white12=(l12>.78&&abs(c12.r-c12.g)<.07&&abs(c12.g-c12.b)<.07);',
+        'if(skin12){',
+        'float cheek94=smoothstep(.835,.87,r12h)*(1.-smoothstep(.91,.95,r12h));',
+        'float warmth94=(.014+.018*mod(r94Face,3.))*cheek94;',
+        'vec3 tint94=r94Skin*vec3(1.+warmth94,1.,1.-warmth94);',
+        'diffuseColor.rgb*=mix(vec3(1.),tint94*tint94,.61);',
+        'diffuseColor.rgb*=mix(.97,1.09,smoothstep(.34,.72,l12));',
+        '}',
         'if(r12h>.82){',
         'if((r12h>.94||(r12h>.885&&vR12Rest.z<-.015*r12Y.y))&&l12<.54){',
         'float k12=mix(.68,1.18,clamp(l12*2.7,0.,1.));',
@@ -104,24 +117,32 @@ const crowdAppearanceR12=(()=>{
         '}'
       ].join('\n'));
     };
-    result.customProgramCacheKey=()=> 'r12-wardrobe-2';
+    result.customProgramCacheKey=()=> 'r94-wardrobe-skin';
     matCache.set(key,result);return result;
   }
   // Integrated vertex reshaping of child/elder heads, feathered to neck.
   // Bone rest pose, skin weights and R11 gaze limits remain unchanged.
   function ageGeometry(mesh,ap){
     const src=mesh.geometry;let variants=shapes.get(src);if(!variants){variants=new Map();shapes.set(src,variants);}
-    const faceShape=ap.id%4,shapeKey=ap.age+':'+faceShape;
+    const faceShape=(ap.id+Math.floor(ap.lookID/3))%8,shapeKey=ap.age+':'+faceShape;
     if(variants.has(shapeKey)){mesh.geometry=variants.get(shapeKey);return;}
-    const geo=src.clone(),pos=geo.getAttribute('position');geo.computeBoundingBox();const b=geo.boundingBox,h=b.max.y-b.min.y;
+    // Share immutable UV, normals, index and skin weights. Only the
+    // rest positions vary, preventing a geometry-memory spike on mobile.
+    const geo=new T.BufferGeometry();geo.setIndex(src.index);
+    for(const [name,attr] of Object.entries(src.attributes))geo.setAttribute(name,name==='position'?attr.clone():attr);
+    for(const group of src.groups)geo.addGroup(group.start,group.count,group.materialIndex);
+    const pos=geo.getAttribute('position');geo.computeBoundingBox();const b=geo.boundingBox,h=b.max.y-b.min.y;
     for(let i=0;i<pos.count;i++){
       const y=(pos.getY(i)-b.min.y)/h,x=pos.getX(i),z=pos.getZ(i),head=smooth(clamp((y-.82)/.10,0,1));
       // Small continuous facial silhouette changes (not detachable heads):
       // jaw width, cheek fullness and profile, all fade at collar level.
-      const jaw=[.02,-.08,.08,-.035][faceShape],profile=[.015,.05,-.035,-.055][faceShape];
+      const jaw=[.035,-.10,.10,-.065,.07,-.025,.12,-.12][faceShape],profile=[.015,.07,-.045,-.065,.045,-.025,.08,-.035][faceShape];
+      const cheek=Math.exp(-Math.pow((y-.891)/.030,2)),chin=Math.exp(-Math.pow((y-.851)/.025,2)),forehead=Math.exp(-Math.pow((y-.951)/.037,2));
+      const width=jaw*(.55*chin+.8*cheek+.42*forehead);
+      const front=Math.max(0,z-(b.min.z+b.max.z)*.5),nose=Math.exp(-Math.pow((y-.887)/.023,2))*Math.exp(-Math.pow(x/(h*.036),2));
       const child=ap.age==='child',old=ap.age==='elder';
-      const wx=1+head*(jaw+(child?.19:old?-.035:0)),wz=1+head*(profile+(child?.14:old?.035:0));
-      pos.setXYZ(i,x*wx,pos.getY(i)+head*(child?.022*h:0),z*wz);
+      const wx=1+head*(width+(child?.16:old?-.035:0)),wz=1+head*(profile+(child?.12:old?.035:0));
+      pos.setXYZ(i,x*wx,pos.getY(i)+head*(child?.022*h:0),z*wz+head*front*nose*profile*.65);
     }
     pos.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere();variants.set(shapeKey,geo);mesh.geometry=geo;
   }
@@ -147,7 +168,13 @@ const crowdAppearanceR12=(()=>{
     const oval=(b,c,x,y,z,dx,dy,dz)=>add(b,new T.SphereGeometry(1,9,6),c,x,y,z,0,0,0,dx,dy,dz);
     const cyl=(b,c,x,y,z,r1,r2,t)=>add(b,new T.CylinderGeometry(r1,r2,t,14,1),c,x,y,z);
     const a=ap.accent,c=ap.trim,front=-.125*k,back=.122*k;
-    if(a==='sunhat'||a==='flatcap'||a==='basecap'){
+    if(n.integratedFace){
+      // A real low fabric collar conceals the junction of the new neck
+      // and the existing coat. It shares the torso attachment batch.
+      const collar=ap.accent==='scarf'?ap.trim:ap.kind==='business-rig'?0xd9cfc2:ap.top;
+      add(torso,new T.CylinderGeometry(.073*k*w,.100*k*w,.058*k,12,1,true),collar,0,h*.790,-.004*k);
+    }
+    if(!n.integratedFace&&(a==='sunhat'||a==='flatcap'||a==='basecap')){
       const brim=a==='sunhat'?hw*1.65:hw*1.22;
       if(a==='sunhat'){
         cyl(head,c,cx,h-.027*k,cz,brim,brim,.010*k);
@@ -158,7 +185,7 @@ const crowdAppearanceR12=(()=>{
         oval(head,c,cx,h-.046*k,cz-.063*k,brim*.91,.009*k,hw*1.06);
       }
     }
-    if(a==='bun'||a==='pony'){
+    if(!n.integratedFace&&(a==='bun'||a==='pony')){
       const hc=ap.hair==='brown'?0x493025:0x231f1c;
       if(a==='bun')oval(head,hc,cx,centerY+.008*k,cz+.10*k,hw*.73,.063*k,.058*k);
       else{oval(head,hc,cx,centerY-.065*k,cz+.103*k,.046*k,.113*k,.045*k);oval(head,c,cx,centerY+.017*k,cz+.109*k,.040*k,.012*k,.035*k);}

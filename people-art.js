@@ -43,13 +43,18 @@ const peopleArt=(()=>{
     const obj=asset.scene.clone(true),orient=new T.Group();
     const b=new T.Box3().setFromObject(obj),size=b.getSize(new T.Vector3()),center=b.getCenter(new T.Vector3());
     if(size.y<.001)return null;
-    const variant=(rec.id%3-1)*.025;
+    const variant=rec.isPolice?(rec.id%3-1)*.025:[-.065,.04,-.025,.075,-.045,.015,.055,-.005][rec.id%8];
     const h=rec.isPolice?.285:rec.style===4?.295:.30;
     const s=h/size.y;
     // Authored asset forward +Z; original animated head forward -Z.
     // Center and fit complete real head+neck instead of a flat face card.
-    obj.scale.set(s*(1+variant),s,s);
-    obj.position.set(-center.x*s*(1+variant),-.045-b.min.y*s,-center.z*s);
+    const depth=rec.isPolice?1:[.96,1.04,1.02,.94,1.055,.985][rec.id%6];
+    obj.scale.set(s*(1+variant),s,s*depth);
+    obj.position.set(-center.x*s*(1+variant),-.045-b.min.y*s,-center.z*s*depth);
+    if(!rec.isPolice){
+      const tint=[0xfff5ec,0xf4e1d1,0xe8cebf,0xffedda,0xf1dccb,0xe4cabb][rec.id%6];
+      obj.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.multiply(new T.Color(tint));}});
+    }
     orient.rotation.y=Math.PI;orient.add(obj);
     rec.head.add(orient);orient.visible=false;orient.updateWorldMatrix(true,true);
     return orient;

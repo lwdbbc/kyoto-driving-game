@@ -237,7 +237,7 @@ const routeLife=(()=>{
   function avoid(x,z){return typeof state!=='undefined'&&typeof pushOutOfCar==='function'&&pushOutOfCar(x,-z,state,1.42,2.9).pushed;}
   function sample(a,t){
     const age=a.appearance.age;
-    const nominal=a.patron?.78:1.07,pace=nominal*(age==='elder'?.76:age==='child'?.91:1);
+    const nominal=a.patron?.86:1.16,pace=nominal*(age==='elder'?.74:age==='child'?1.04:age==='youth'?1.08:1);
     // Paired adults/children keep exactly identical walk-cycle timing.
     const travel=2*a.span/(a.partner?nominal:pace),stop=a.patron?1.7+a.variant%4*.32:1.0;
     const cycle=2*(travel+stop),clock=((t+a.phase)%cycle+cycle)%cycle,repeat=Math.floor((t+a.phase)/cycle);
@@ -286,7 +286,7 @@ const routeLife=(()=>{
       }
       if(budget<=0)continue;
       let lite=q.lite||nearActive>=nearLimit;const avail=lite?gionCrowd.sharedLite?.(a.kind):gionCrowd.sharedRig?.(a.kind);
-      if(!avail){if(!lite&&gionCrowd.sharedLite?.(a.kind))lite=true;else continue;}
+      if(!avail){if(!lite&&gionCrowd.nearSettled?.(a.kind)&&gionCrowd.sharedLite?.(a.kind))lite=true;else continue;}
       if(pool.length>=poolLimit){const stale=pool.filter(n=>!n.current&&!r62Incident.activeSource(n.rig.g)).sort((a,b)=>a.used-b.used)[0];if(!stale)continue;release(stale);pool.splice(pool.indexOf(stale),1);}
       const rig=gionCrowd.cloneWalker?.({kind:a.kind,h:a.h,w:a.w,variant:a.variant,offset:a.phase,appearance:a.appearance},lite);
       if(!rig)continue;pool.push({rig,kind:a.kind,lite,a,current:q.p,q,last:null,heading:q.p.heading,phase:a.phase,used:frame});if(!lite)nearActive++;budget--;
@@ -295,8 +295,9 @@ const routeLife=(()=>{
     while(pool.length>poolLimit){const stale=pool.filter(n=>!n.current&&!r62Incident.activeSource(n.rig.g)).sort((a,b)=>a.used-b.used)[0];if(!stale)break;release(stale);pool.splice(pool.indexOf(stale),1);}
     Object.assign(stats,{walkers:0,portraits:0,moving:0,gesturing:0,static:0,nearRigs:0,farRigs:0,visible:0,visibleIndividualLooks:0,visibleWardrobeCombos:0,visibleAgeCounts:{},behaviors:{},headSamples:0,maxHeadJoint:0,headOver45:0,maxHeadOffset:0,poolSize:pool.length,anchorCount:anchors.length});
     const activeLooks=[],visibleLooks=[];
+    const placed=pool.filter(n=>n.current&&n.last&&n.rig.g.visible).map(n=>({id:n.a.variant,x:n.last.x,y:n.rig.g.position.y,z:n.last.z}));
     for(const n of pool){
-      const rig=n.rig,p=n.current,wasVisible=rig.g.visible,nearCar=p&&avoid(p.x,p.z);rig.g.visible=!!(active&&p&&(!nearCar||wasVisible&&n.last));if(!rig.g.visible){n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
+      const rig=n.rig,p=n.current,wasVisible=rig.g.visible,nearCar=p&&avoid(p.x,p.z);rig.g.visible=!!(active&&p&&(!nearCar||wasVisible&&n.last));if(!rig.g.visible||r62Incident.activeSource(rig.g)){rig.g.visible=false;n.last=null;rig.animTime=null;crowdMotionR10.hide(rig);continue;}
       let x=p.x,z=p.z,y=p.y;if(nearCar&&n.last){x=n.last.x;z=n.last.z;p.speed=0;p.action='pause';}
       // Gentle longitudinal clearance; never push sideways off a narrow
       // footway. Preserve the connected parent/child route.
@@ -309,13 +310,26 @@ const routeLife=(()=>{
       const clear=r45Solid.safeWalker(x,y,z,n.a.x,n.a.z,.38,n.last);
       if(!clear){rig.g.visible=false;crowdMotionR10.hide(rig);n.last=null;continue;}
       x=clear.x;z=clear.z;if(n.a.hill)y=gradeY(-x)+.112;
-      let speed=p.speed;if(n.last&&dt>.0001&&dt<.5){const ds=Math.hypot(n.last.x-x,n.last.z-z);if(ds<2){n.phase+=ds/rig.stride;speed=ds/dt;}}else n.phase=p.travel/rig.stride+n.a.phase*.17;
+      const prior=n.last;
+      const motion=crowdMotionR10.sidewalkTarget(rig,x,y,z,prior,n.a.dx,n.a.dz,dt);
+      x=motion.x;z=motion.z;if(n.a.hill)y=gradeY(-x)+.112;
+      if(!prior&&!crowdMotionR10.carClear(x,y,z)){rig.g.visible=false;crowdMotionR10.hide(rig);continue;}
+      // Nearest first: do not assign the same body space to two walkers.
+      // Freeze a would-be overlapping step, not the player's input.
+      const occupied=(xx,zz)=>placed.some(o=>o.id!==n.a.variant&&Math.abs(o.y-y)<.9&&Math.hypot(o.x-xx,o.z-zz)<.43);
+      if(occupied(x,z)){
+        if(prior&&!occupied(prior.x,prior.z)){x=prior.x;z=prior.z;}
+        else{rig.g.visible=false;crowdMotionR10.hide(rig);n.last=null;continue;}
+      }
+      const occupiedRow=placed.find(o=>o.id===n.a.variant);if(occupiedRow)Object.assign(occupiedRow,{x,y,z});else placed.push({id:n.a.variant,x,y,z});
+      let speed=p.speed;if(n.last&&dt>.0001&&dt<.5){const ds=Math.hypot(n.last.x-x,n.last.z-z);if(ds<2){n.phase+=ds/rig.stride;speed=ds/dt;if(ds>.003)p.heading=Math.atan2(-(x-n.last.x),-(z-n.last.z));}}else n.phase=p.travel/rig.stride+n.a.phase*.17;
       if(!n.last){n.heading=p.heading;rig.lastPoseTime=null;}
       const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=sat(da,-Math.max(.02,dt*2.6),Math.max(.02,dt*2.6));rig.g.rotation.y=n.heading;rig.g.position.set(x,y,z);
       let act=(isRainR21()&&n.a.variant%9===0&&n.a.appearance.age!=='child')?'umbrella':p.action,partner=null;
       const mate=n.a.partner&&chosen.get(n.a.partner)?.p;
-      if(mate&&Math.hypot(x-mate.x,z-mate.z)<1.05){partner=new T.Vector3((x+mate.x)*.5,y+Math.min(n.a.h,n.a.partner.h)*.56,(z+mate.z)*.5);act=speed>.12?'pair':'meet';}
-      const interval=n.lite&&Math.hypot(x-cam.position.x,z-cam.position.z)>19&&act!=='umbrella'?.058:0;
+      if(!motion.alarm&&mate&&Math.hypot(x-mate.x,z-mate.z)<1.05){partner=new T.Vector3((x+mate.x)*.5,y+Math.min(n.a.h,n.a.partner.h)*.56,(z+mate.z)*.5);act=speed>.12?'pair':'meet';}
+      if(motion.alarm)act='alarm';
+      const interval=crowdMotionR10.interval(rig,Math.hypot(x-cam.position.x,z-cam.position.z),act);
       if(rig.animTime===null||rig.animTime===undefined||t<rig.animTime||t-rig.animTime>=interval-.00001){rig.animated=crowdMotionR10.pose(rig,t,speed,act,n.phase,y,partner);rig.animTime=t;}else rig.g.position.y=y+rig.ground;
       n.last={x,z};stats.walkers++;if(n.lite)stats.farRigs++;else stats.nearRigs++;
       if(speed>.10)stats.moving++;else if(rig.animated)stats.gesturing++;else stats.static++;

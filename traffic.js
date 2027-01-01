@@ -264,7 +264,7 @@ function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
     // 真实仿生步行运动学：重心双峰起伏 + 左右移胯 + 肩胯反向扭转 + 稳头微倾 + 足跟着地/蹬地踝关节滚动
     const m = sat(motion, 0, 1);
     const stepLength = isKimono ? 0.34 : demo ? 0.54 : 0.56;
-    const bounce = (isKimono ? 0.024 : 0.042) * m;
+    const bounce = (isKimono ? 0.024 : 0.042) * m * (isPolice||rider||demo?1:[.86,.94,1.04,1.13,.91][style%5]);
     let b = 0.924 - bounce * pow(cos(phase), 2);
     pelvis.position.y = b;
     // 支撑腿侧重心微移与骨盆轻微倾斜
@@ -310,7 +310,7 @@ function dressMan(p, suit, pants, style = 0, rider = false, demo = false) {
         l.shoulder.rotation.z = 0.14;
         l.elbow.rotation.x = 0.92 + 0.05 * m * sin(t);
       } else {
-        const armAmp = isKimono ? 0.2 : 0.48;
+        const armAmp = isKimono ? 0.2 : 0.48*(isPolice||rider||demo?1:[.91,1.07,.85,1.10,.94][style%5]);
         const swing = -m * armAmp * cos(demo ? t-.13 : t);
         l.shoulder.rotation.x = swing;
         l.shoulder.rotation.z = l.d * (isKimono ? 0.075 : 0.105);
@@ -760,6 +760,14 @@ function updateCrosswalkWalker(w, elapsed, t, cycle, clock = 0, allowStart=true)
     if(reset)person.root.rotation.y=yaw;else person.root.rotation.y+=angleDiff(yaw,person.root.rotation.y)*min(1,dt*3.2);
     person.walk(w.walkPhase, 0);
     if (person.head) person.head.rotation.y = 0.34 * sin(elapsed * 0.65 + delay);
+  }
+  // R94: real crosswalk timings and paths remain under the original
+  // scheduler; a siren/nearby impact adds a defensive body gesture,
+  // not a teleport or artificial disappearance from the physics roster.
+  if(person.root.visible&&crowdMotionR10.threatened(w.wx,person.root.position.y,-w.ws)){
+    const m=person,weight=w.crossing?.35:.76;
+    m.upper.rotation.x-=.075*weight;
+    for(const l of m.limbs){l.elbow.rotation.x+=.55*weight;l.shoulder.rotation.x+=.34*weight;}
   }
 }
 const signalState = { phase: 0, crossPhase:2, walk: false, time: 0, cycle: 0, priority:false };

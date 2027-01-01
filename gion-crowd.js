@@ -5,6 +5,67 @@
 const gionCrowd=(()=>{
   const root='./assets/gion/', kinds=['man-rig','woman-rig','business-rig'];
   const models=new Map(), liteModels=new Map(), people=[];
+  const faceModels=new Map(), faceJobs=new Map(), nearSettled=new Set();
+  const faceNames=['east-asian-man','southeast-asian-man','east-asian-woman','southeast-asian-woman'];
+  function loadFace(key){
+    if(!faceJobs.has(key))faceJobs.set(key,new T.GLTFLoader().loadAsync('./assets/people/'+key+'-head-r94.glb?v=1').then(a=>{
+      let mesh=null;a.scene.traverse(o=>{if(o.isMesh&&!mesh)mesh=o;});if(mesh){mesh.material.roughness=.88;mesh.material.metalness=0;mesh.material.envMapIntensity=.12;faceModels.set(key,mesh);}
+    }).catch(e=>console.warn('R94 compact head fallback',key,e)));
+    return faceJobs.get(key);
+  }
+  const faceMeshes=new WeakMap(),faceMats=new Map();
+  // Fit a compact photographic head into the existing bind-space mesh,
+  // with the same skeleton and the same neck/head joint indices. No
+  // bone reparent, no pose() call, no detachable animated head.
+  function localFace(body,rec,lite){
+    const ap=rec.appearance;if(lite||!ap||!body.isSkinnedMesh)return;
+    const use=ap.age==='child'||ap.id%3!==0;if(!use)return;
+    const female=ap.kind==='woman-rig',idx=ap.age==='child'?0:(Math.imul(ap.lookID+13,1597334677)>>>30)%2,key=faceNames[(female?2:0)+idx],src=faceModels.get(key);
+    if(!src||!body.skeleton)return;
+    const head=body.skeleton.bones.findIndex(b=>b.name==='Head'),neck=body.skeleton.bones.findIndex(b=>b.name==='neck');if(head<0||neck<0)return;
+    const original=body.geometry;let variants=faceMeshes.get(original);if(!variants){variants=new Map();faceMeshes.set(original,variants);}
+    const shape=(ap.id+Math.floor(ap.lookID/3))%8,tag=key+':'+ap.age+':'+shape;let cached=variants.get(tag);
+    if(!cached){
+      original.computeBoundingBox();const bb=original.boundingBox,H=bb.max.y-bb.min.y,cut=bb.min.y+H*(female?.815:ap.kind==='business-rig'?.843:.848);
+      const pos=original.attributes.position,headBounds=new T.Box3();
+      for(let i=0;i<pos.count;i++){if(pos.getY(i)>cut+.025*H)headBounds.expandByPoint(new T.Vector3(pos.getX(i),pos.getY(i),pos.getZ(i)));}
+      if(headBounds.isEmpty())return;
+      const g=src.geometry.clone();g.computeBoundingBox();const fb=g.boundingBox,fs=fb.getSize(new T.Vector3()),fc=fb.getCenter(new T.Vector3()),hc=headBounds.getCenter(new T.Vector3());
+      const sourcePos=g.attributes.position,heights=[];
+      for(let i=0;i<sourcePos.count;i++){const t=(sourcePos.getY(i)-fb.min.y)/fs.y;heights.push(t);
+        if(ap.age==='child'){const cheeks=Math.exp(-Math.pow((t-.52)/.18,2));sourcePos.setX(i,fc.x+(sourcePos.getX(i)-fc.x)*(1+.09*cheeks));}
+      }
+      sourcePos.needsUpdate=true;g.setAttribute('r94H',new T.Float32BufferAttribute(heights,1));
+      const sy=(bb.max.y-cut+.019*H)/fs.y,sx=sy*(ap.age==='child'?1.10:1.0)*(1+(shape-3.5)*.012),sz=sy*(1+((shape*3)%7-3)*.010);
+      // Keep overlap at collar, not a visible seam. Lower neck follows
+      // the neck joint and all facial vertices remain on the head joint.
+      // Match the real posed collar: female/business rig rest skin
+      // orientation lowers a head-bone child by roughly .06 body height.
+      // Compensate in bind coordinates before any animation, not by
+      // lifting a detached mesh each frame.
+      const fitOffset=H*(female?.065:ap.kind==='business-rig'?.065:.035);
+      g.scale(sx,sy,sz);g.translate(hc.x-fc.x*sx,cut-.019*H-fb.min.y*sy+fitOffset,hc.z-fc.z*sz);
+      const gp=g.attributes.position,si=[],sw=[];
+      for(let i=0;i<gp.count;i++){const w=Math.min(1,Math.max(0,(gp.getY(i)-cut-fitOffset+.013*H)/(.048*H)));si.push(head,neck,0,0);sw.push(w,1-w,0,0);}
+      g.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));g.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4));g.computeBoundingBox();g.computeBoundingSphere();
+      const trim=new T.BufferGeometry();for(const [k,a] of Object.entries(original.attributes))trim.setAttribute(k,a);
+      const arr=original.index?.array||Uint32Array.from({length:pos.count},(_,i)=>i),keep=[];
+      for(let i=0;i<arr.length;i+=3){if(Math.max(pos.getY(arr[i]),pos.getY(arr[i+1]),pos.getY(arr[i+2]))<cut)keep.push(arr[i],arr[i+1],arr[i+2]);}
+      trim.setIndex(keep);trim.computeBoundingBox();trim.computeBoundingSphere();
+      cached={head:g,body:trim};variants.set(tag,cached);
+    }
+    const tone=(ap.lookID+ap.id*7)%6,matKey=key+':'+tone+':'+ap.age;let mat=faceMats.get(matKey);
+    if(!mat){mat=src.material.clone();mat.color.set([0xfff5ea,0xffead8,0xf1dbca,0xeed1bb,0xf8e6db,0xe7c9b5][tone]);
+      if(ap.age==='elder'){
+        mat.onBeforeCompile=shader=>{
+          shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float r94H; varying float vR94H;').replace('#include <begin_vertex>','#include <begin_vertex>\nvR94H=r94H;');
+          shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vR94H;').replace('#include <map_fragment>','#include <map_fragment>\nfloat grey94=dot(diffuseColor.rgb,vec3(.299,.587,.114)); float hair94=smoothstep(.66,.82,vR94H)*(1.-smoothstep(.05,.17,grey94)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.19,.17)+grey94*.65,hair94*.74);');
+        };mat.customProgramCacheKey=()=> 'r94-elder-hair';
+      }
+      faceMats.set(matKey,mat);}
+    const mesh=new T.SkinnedMesh(cached.head,mat);mesh.name='R94 integrated face '+key;mesh.position.copy(body.position);mesh.quaternion.copy(body.quaternion);mesh.scale.copy(body.scale);mesh.frustumCulled=false;mesh.receiveShadow=true;
+    body.parent.add(mesh);mesh.bind(body.skeleton,body.bindMatrix);body.geometry=cached.body;body.userData.r94Face=key;
+  }
   const stats={ready:false,errors:0,walkers:0,portraitVisitors:0,nearRigs:0,farRigs:0,behaviors:{},total:0,moving:0,gesturing:0,static:0,visible:0,visibleMoving:0,visibleGesturing:0,visibleStatic:0,avoided:0,overlaps:0,activeFeet:0,rigMissing:0};
   let started=false;
   const clothesCache=new Map();
@@ -145,11 +206,19 @@ const gionCrowd=(()=>{
   }
   function load(){
     if(started||!context||!T.GLTFLoader)return;started=true;
+    const faces=Promise.all(faceNames.map(loadFace));
     // Reuse three compact shared rig meshes; sequential decode avoids
     // simultaneously allocating multiple skeletons/textures on mobile.
     (async()=>{for(const k of kinds){
-      try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');models.set(k,a)}
-      catch(e){stats.errors++;console.warn('crowd rig fallback',k,e)}
+      try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');
+        // Only the shared near rigs get the original 1024px albedo.
+        // All farther rigs retain their compact 640px textures.
+        try{
+          const map=await new T.TextureLoader().loadAsync(root+k.replace('-rig','')+'-r94-albedo.webp');
+          a.scene.traverse(o=>{if(o.isMesh&&o.material.map){const old=o.material.map;map.flipY=old.flipY;map.colorSpace=old.colorSpace;map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());map.needsUpdate=true;o.material.map=map;old.dispose();}});
+        }catch(e){console.warn('R94 near albedo fallback',k,e);}
+        await faces;models.set(k,a)}
+      catch(e){stats.errors++;console.warn('crowd rig fallback',k,e)}finally{nearSettled.add(k);}
     }})();
     (async()=>{for(const k of kinds){try{const a=await new T.GLTFLoader().loadAsync(root+k+'-r10-lod.glb?v=1');liteModels.set(k,a)}catch(e){stats.errors++;console.warn('R10 lite rig fallback',k,e);}}})();
   }
@@ -193,14 +262,15 @@ const gionCrowd=(()=>{
     const sy=rec.h/size.y,sx=sy*rec.w;
     pivot.scale.set(sx,sy,sy);pivot.position.set(-center.x*sx,-bounds.min.y*sy,-center.z*sy);
     orientation.rotation.y=Math.PI; // authored source faces +Z
-    model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;if(rec.appearance){o.material=crowdAppearanceR12.material(o.material,rec,o);crowdAppearanceR12.ageGeometry(o,rec.appearance);}else o.material=clothingMaterial(o.material,rec,detail);}});
+    const skins=[];model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;if(rec.appearance){o.material=crowdAppearanceR12.material(o.material,rec,o);crowdAppearanceR12.ageGeometry(o,rec.appearance);if(o.isSkinnedMesh)skins.push(o);}else o.material=clothingMaterial(o.material,rec,detail);}});
+    for(const body of skins)localFace(body,rec,lite);
     let mixer=null,clip=a.animations.find(x=>/^walk$/i.test(x.name))||a.animations.find(x=>/walk/i.test(x.name));
     if(clip){mixer=new T.AnimationMixer(model);mixer.clipAction(clip).play();}
     const head=model.getObjectByName('Head'),spine=model.getObjectByName('Spine02'),arm=model.getObjectByName('RightArm'),forearm=model.getObjectByName('RightForeArm');
     const shadeMesh=shadow(g,0,0,.57*rec.w*(rec.h/1.7),.38*(rec.h/1.7),.009);shadeMesh.castShadow=false;
     g.visible=false;scene.add(g);
     const n={g,model,mixer,clip,head,spine,arm,forearm,detail,lite,h:rec.h,variant:rec.variant,phase:rec.offset*.65,heading:0,lastX:null,lastS:null,rest:null};
-    if(rec.appearance)crowdAppearanceR12.accessories(n,rec);crowdMotionR10.capture(n);n.stride=crowdMotionR10.stride(n,rec.h,rec.kind+(lite?'-lite':'-near'));return n;
+    if(rec.appearance){n.integratedFace=skins.some(o=>!!o.userData.r94Face);crowdAppearanceR12.accessories(n,rec);}crowdMotionR10.capture(n);n.stride=crowdMotionR10.stride(n,rec.h,rec.kind+(lite?'-lite':'-near'));return n;
   }
   function sample(rec,time){
     const path=rec.path,total=path.reduce((sum,p)=>sum+p.time,0),repeat=Math.floor((time+rec.offset)/total);
@@ -266,7 +336,9 @@ const gionCrowd=(()=>{
       }
     }
     for(const [idx,rec] of chosen.entries()){
-      const useNear=idx<nearLimit&&rec.dist<24&&models.has(rec.kind),useLite=!useNear&&liteModels.has(rec.kind);
+      const preferNear=idx<nearLimit&&rec.dist<24;
+      if(preferNear&&!models.has(rec.kind)&&!nearSettled.has(rec.kind)){visible.delete(rec);continue;}
+      const useNear=preferNear&&models.has(rec.kind),useLite=!useNear&&liteModels.has(rec.kind);
       // If optional compact assets have not arrived, do not replace static
       // cutouts with dozens of costly full rigs. Let the crowd populate as
       // the 3 shared LOD files finish; still retain the original street.
@@ -275,13 +347,15 @@ const gionCrowd=(()=>{
       // LOD hysteresis, no abrupt change at the camera's nearest range.
       if(rec.activeKey==='near'&&rec.dist<17&&rec.nodes.near&&idx<nearLimit+3)key='near';
       if(rec.activeKey==='lite'&&rec.dist>20&&rec.nodes.lite)key='lite';
+      if(rec.activeKey&&rec.activeKey!==key&&rec.nodes[rec.activeKey]?.g.visible&&rec.dist<22){sphere.center.set(rec.pose.x,.97,-rec.pose.s);if(frustum.intersectsSphere(sphere))key=rec.activeKey;}
       if(!rec.nodes[key]&&budget>0){const hero=key==='near'&&highTier&&!weak&&idx<2&&rec.dist<15&&originals?.has(rec.kind);rec.nodes[key]=makePerson(rec,hero,originals,key==='lite');budget--;}
       if(!rec.nodes[key]){key=rec.activeKey||key;if(!rec.nodes[key]){visible.delete(rec);continue;}}
       rec.activeKey=key;rec.node=rec.nodes[key];
     }
+    const placed=chosen.filter(rec=>rec.node?.g.visible&&rec.node.lastX!==null).map(rec=>({id:rec.variant,x:rec.node.lastX,s:rec.node.lastS}));
     for(const rec of people){
       const n=rec.node,p=rec.pose;
-      for(const v of Object.values(rec.nodes||{})){v.g.visible=visible.has(rec)&&v===n&&!p.blocked;if(!v.g.visible){crowdMotionR10.hide(v);v.lastX=v.lastS=null;v.lastPoseTime=null;v.animTime=null;}}
+      for(const v of Object.values(rec.nodes||{})){v.g.visible=visible.has(rec)&&v===n&&!p.blocked&&!r62Incident.activeSource(v.g);if(!v.g.visible){crowdMotionR10.hide(v);v.lastX=v.lastS=null;v.lastPoseTime=null;v.animTime=null;}}
       if(!n||!n.g.visible){if(n){n.lastX=n.lastS=null;n.lastPoseTime=null;}continue;}
       // Paths are continuous by construction. Smooth added avoidance shifts
       // rather than teleporting sideways; use actual displacement for gait.
@@ -289,20 +363,30 @@ const gionCrowd=(()=>{
       if(n.lastX!==null&&dt>0&&dt<.5){const maxStep=(Math.max(.35,p.speed)+.55)*dt,dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);if(d>maxStep){x=n.lastX+dx/d*maxStep;s=n.lastS+ds/d*maxStep;}}
       const prev=n.lastX!==null?{x:n.lastX,z:-n.lastS}:null,clear=r45Solid.safeWalker(x,.163,-s,x,-s,.38,prev);
       if(!clear){n.g.visible=false;crowdMotionR10.hide(n);continue;}x=clear.x;s=-clear.z;
+      const motion=crowdMotionR10.sidewalkTarget(n,x,.163,-s,prev,0,1,dt);
+      x=motion.x;s=-motion.z;
+      if(!prev&&!crowdMotionR10.carClear(x,.163,-s)){n.g.visible=false;continue;}
+      const occupied=(xx,ss)=>placed.some(o=>o.id!==rec.variant&&Math.hypot(o.x-xx,o.s-ss)<.43);
+      if(occupied(x,s)){
+        if(prev&&!occupied(prev.x,-prev.z)){x=prev.x;s=-prev.z;}
+        else{n.g.visible=false;crowdMotionR10.hide(n);n.lastX=n.lastS=null;continue;}
+      }
+      const occupiedRow=placed.find(o=>o.id===rec.variant);if(occupiedRow)Object.assign(occupiedRow,{x,s});else placed.push({id:rec.variant,x,s});
       let speed=p.speed,phase=p.travel/n.stride+rec.offset*.21;
-      if(n.lastX!==null&&dt>.0001&&dt<.5){const dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);speed=d/dt;phase=n.phase+d/n.stride;if(d>.006&&p.moving)p.heading=Math.atan2(-dx,ds);}
+      if(n.lastX!==null&&dt>.0001&&dt<.5){const dx=x-n.lastX,ds=s-n.lastS,d=Math.hypot(dx,ds);speed=d/dt;phase=n.phase+d/n.stride;if(d>.006)p.heading=Math.atan2(-dx,ds);}
       if(n.lastX===null)n.heading=p.heading;
       n.lastX=x;n.lastS=s;n.phase=phase;
       n.g.position.set(x,.163,-s);
       const da=Math.atan2(Math.sin(p.heading-n.heading),Math.cos(p.heading-n.heading));n.heading+=clamp(da,-Math.max(.02,dt*2.6),Math.max(.02,dt*2.6));n.g.rotation.y=n.heading;
       let act=p.action;if(rec.role==='umbrella'||(isRainR21()&&rec.variant%9===0))act='umbrella';
-      let partner=null;if(rec.partner?.pose&&Math.hypot(p.x-rec.partner.pose.x,p.s-rec.partner.pose.s)<1.05){const o=rec.partner.pose;partner=new T.Vector3((x+o.x)*.5,.93,-(s+o.s)*.5);act=speed>.12?'pair':'meet';}
+      let partner=null;if(!motion.alarm&&rec.partner?.pose&&Math.hypot(p.x-rec.partner.pose.x,p.s-rec.partner.pose.s)<1.05){const o=rec.partner.pose;partner=new T.Vector3((x+o.x)*.5,.93,-(s+o.s)*.5);act=speed>.12?'pair':'meet';}
       // Use the authored integrated head. The R9 detached-head fit calls
       // mesh.pose() and can reset the scale of these animated bones; R10
       // deliberately does not invoke it on moving rigs.
       // Far silhouettes retain real bone motion at a 16Hz evaluation cap.
       // Position/heading and real close skeletons still update every frame.
-      const interval=n.lite&&rec.dist>19&&act!=='umbrella'?.058:0;
+      if(motion.alarm)act='alarm';
+      const interval=crowdMotionR10.interval(n,rec.dist,act);
       if(n.animTime===null||n.animTime===undefined||time<n.animTime||time-n.animTime>=interval-.00001){
         n.animated=crowdMotionR10.pose(n,time,speed,act,phase,.163,partner);n.animTime=time;
       }else n.g.position.y=.163+n.ground;
@@ -321,5 +405,5 @@ const gionCrowd=(()=>{
     stats.visibleWardrobeCombos=new Set(inView.map(r=>{const p=r.appearance;return [p.kind,p.top,p.bottom,p.pattern,p.hair,p.accent,p.trim].join('/');})).size;
     stats.total=stats.walkers;stats.ready=models.size===3&&liteModels.size===3;stats.staticRatio=stats.walkers?stats.static/stats.walkers:0;
   }
-  return {update,stats,people,registerClerk,preloadShared:load,sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
+  return {update,stats,people,registerClerk,preloadShared:load,nearSettled:(kind)=>nearSettled.has(kind),sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
 })();

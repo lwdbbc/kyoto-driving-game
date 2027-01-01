@@ -164,14 +164,22 @@ const r35Enforcement=(()=>{
   for(const id of ['r47ContestLabel','r47ContestDetail','r53HeatLabel']){const e=document.getElementById(id);if(e)e.textContent='';}
   const btn=document.getElementById('r47ContestAction');if(btn){btn.hidden=true;btn.disabled=true;}
  }
- function r62ClearExtra(){if(r62ExtraCar){r62ExtraCar.root.visible=false;r68CarMotion(r62ExtraCar,0,0,0);}r62Extra=null;}
+ function r62ClearExtra(){if(r62ExtraCar){r84FinishReveal(r62ExtraCar);r62ExtraCar.root.visible=false;r68CarMotion(r62ExtraCar,0,0,0);}r62Extra=null;}
  function r68ClonePatrol(){
   const root=supportCar.root.clone(true),src=[],dst=[];supportCar.root.traverse(o=>src.push(o));root.traverse(o=>dst.push(o));
   const map=new Map(src.map((o,i)=>[o,dst[i]])),ref=o=>map.get(o);
+  // Never clone the *live* screen-door material of a cruiser that is
+  // still arriving. Its shader uniforms belong to the source slot and
+  // a second reveal would nest that shader extension. Share the authored
+  // materials and geometry instead, with independent reveal intervals.
+  const sourceReveal=r84Reveals.get(supportCar.root);
+  for(const rec of sourceReveal?.layer.source||[]){
+   const copy=ref(rec.o);if(copy){copy.material=rec.mat;copy.castShadow=rec.cast;}
+  }
   // Shared geometry/materials; independent wheel nodes and brake lights.
   return {root,shell:ref(supportCar.shell),wheels:supportCar.wheels.map(w=>({...w,joint:ref(w.joint),m:ref(w.m)})),brake:supportCar.brake.map(ref),blink:supportCar.blink.map(a=>a.map(ref))};
  }
- function clearFrontSupport(){if(supportCar){supportCar.root.visible=false;r68CarMotion(supportCar,0,0,0);}support=null;}
+ function clearFrontSupport(){if(supportCar){r84FinishReveal(supportCar);supportCar.root.visible=false;r68CarMotion(supportCar,0,0,0);}support=null;}
  function clearSupport(){clearFrontSupport();r62ClearExtra();}
  function r62ExtraPose(){return r62Extra&&r62ExtraCar?.root.visible?r62Extra:null;}
  // A third reusable, lightweight virtual patrol enters the fictional scene
@@ -364,7 +372,9 @@ const r35Enforcement=(()=>{
   r68CarMotion(supportCar,v,turn,dt);return true;
  }
  function renderSupport(p){
-  r84RenderReveal(impoundCar);if(support)r84RenderReveal(supportCar);if(r62ExtraPose())r84RenderReveal(r62ExtraCar);
+  if(impoundScene.active&&impoundScene.phase!=='evaded'&&impoundScene.phase!=='idle')r84RenderReveal(impoundCar,p,impoundScene);
+  if(support)r84RenderReveal(supportCar,p,support);
+  if(r62Extra)r84RenderReveal(r62ExtraCar,p,r62Extra);
   if((!support&&!r62ExtraPose())||!supportCar)return;
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const blink=sin(p.time*tau*1.25+2)>0,l=supportLights;
@@ -406,24 +416,86 @@ const r35Enforcement=(()=>{
   return false;
  }
  const r84Reveals=new WeakMap();
+ // A visual fade belongs to an arrival, not a logical pursuit role.
+ // Any body already participating near the player must be full opaque,
+ // including after a slot transfer/recontact or a reused dormant slot.
+ function r84FinishReveal(car){
+  if(!car?.root)return;
+  const item=r84Reveals.get(car.root);
+  if(item?.pending||item?.layer.alwaysFog){
+   item.pending=false;item.layer.alwaysFog=false;
+   r79StreamFade.set(item.layer,0,1);
+  }
+ }
  function r84Reveal(car,p,q){
   if(!context)return;
+  const dist=Math.hypot(q.x-p.x,q.s-p.s);
+  if(dist<45){r84FinishReveal(car);return;}
   let item=r84Reveals.get(car.root);
   if(!item){
    const lights=new Set([...car.brake,...car.blink.flat(),...impoundBeacons,...impoundHalos,supportLights?.a,supportLights?.b]);
    const layer=r79StreamFade.prepare(car.root,true,o=>!lights.has(o)&&!/^r62-(red|blue)$/.test(o.name));
    item={layer};r84Reveals.set(car.root,item);
   }
-  item.at=trip.time;item.duration=Math.hypot(q.x-p.x,q.s-p.s)<32?.7:1.55;item.pending=true;item.layer.alwaysFog=true;
-  r79StreamFade.set(item.layer,0,.018);
+  item.at=trip.time;item.duration=1.55;item.pending=true;item.layer.alwaysFog=true;
+  // Distant arrivals have a visible silhouette before their beacons
+  // draw; never show only a light atop a fully discarded collider.
+  r79StreamFade.set(item.layer,0,.4);
  }
- function r84RenderReveal(car){
-  if(!car?.root.visible)return;
-  const item=r84Reveals.get(car.root);
+ function r84RenderReveal(car,p,q){
+  if(!car?.root)return;
+  // This is invoked only for a live physical slot. A reused/reattached
+  // body must remain in the real scene; dormant/evaded slots never enter.
+  const root=car.root;
+  if(root.parent!==scene){scene.add(root);r84FinishReveal(car);}
+  if(!root.visible){r84FinishReveal(car);root.visible=true;}
+  const item=r84Reveals.get(root);
   if(!item?.pending)return;
-  const p=trip.time<item.at?1:sat((trip.time-item.at)/item.duration);
-  if(p>=1){item.layer.alwaysFog=false;item.pending=false;}
-  r79StreamFade.set(item.layer,0,max(.018,ease(p)));
+  const dist=Math.hypot(q.x-p.x,q.s-p.s);
+  const t=trip.time<item.at?1:sat((trip.time-item.at)/item.duration);
+  if(t>=1||dist<45){r84FinishReveal(car);return;}
+  r79StreamFade.set(item.layer,0,mix(.4,1,ease(t)));
+ }
+ // Read-only on-demand QA evidence, not part of the normal render loop.
+ // Counts actual meshes and original/variant materials, not just roots.
+ function r100PatrolVisualEvidence(){
+  const camera=driverCam,frustum=new T.Frustum();
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  return [
+   {id:'primary',car:impoundCar,unit:impoundScene.active&&impoundScene.phase!=='evaded'&&impoundScene.phase!=='idle'?impoundScene:null},
+   {id:'support',car:supportCar,unit:support},
+   {id:'reinforcement',car:r62ExtraCar,unit:r62Extra}
+  ].map(({id,car,unit})=>{
+   if(!car)return {id,active:!!unit,exists:false};
+   const root=car.root,item=r84Reveals.get(root),fade=item?.layer?.lastHi??1;
+   root.updateWorldMatrix(true,true);
+   const totals={meshes:0,bodyMeshes:0,visibleBodyMeshes:0,frustumBodyMeshes:0,fadeVariants:0,foreignVariants:0,nestedVariants:0,invalidMaterials:0,zeroDraws:0,hiddenAncestors:0};
+   const own=new Map((item?.layer.source||[]).map(rec=>[rec.o,rec]));
+   root.traverse(o=>{
+    if(!o.isMesh)return;
+    totals.meshes++;
+    if(car.brake.includes(o)||car.blink.some(a=>a.includes(o))||impoundBeacons.includes(o)||/^r62-(red|blue)$/.test(o.name)||o===supportLights?.a||o===supportLights?.b)return;
+    totals.bodyMeshes++;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    if(mats.some(m=>!m||m.visible===false||m.opacity<=.002))totals.invalidMaterials++;
+    const shaderKeys=mats.map(m=>String(m?.customProgramCacheKey?.()||''));
+    if(shaderKeys.some(k=>k.includes('r96-opaque-fade'))) {
+      totals.fadeVariants++;if(!own.get(o)?.variant||own.get(o).variant!==o.material)totals.foreignVariants++;
+      if(shaderKeys.some(k=>(k.match(/r96-opaque-fade/g)||[]).length>1))totals.nestedVariants++;
+    }
+    const geo=o.geometry,n=geo?.index?.count??geo?.attributes?.position?.count??0;
+    if(!n||geo?.drawRange?.count===0)totals.zeroDraws++;
+    let shown=true;for(let a=o;a;a=a.parent)if(!a.visible){shown=false;break;}
+    if(!shown){totals.hiddenAncestors++;return;}
+    if(!o.layers.test(camera.layers)||!n||!mats.some(m=>m&&m.visible!==false&&m.opacity>.002))return;
+    totals.visibleBodyMeshes++;
+    if(!o.frustumCulled||frustum.intersectsObject(o))totals.frustumBodyMeshes++;
+   });
+   return {id,active:!!unit,exists:true,role:unit?.role||unit?.phase||'',uuid:root.uuid,rootVisible:root.visible,inScene:root.parent===scene,
+    position:root.position.toArray(),scale:root.scale.toArray(),distance:unit?Math.hypot(state.x-unit.x,state.s-unit.s):null,
+    fade,fadePending:!!item?.pending,...totals};
+  });
  }
  function r84Pinned(q,p=state){
   if(!q?.r84Pinned)return false;
@@ -617,6 +689,8 @@ const r35Enforcement=(()=>{
   r62Extra={...old,key:oldH?.key??old.key,dir:oldH?.dir??old.dir,m:oldH?.m??old.m,
     lane:oldH?closestLane(oldH,old).lane:old.lane,sign:1,r93Role:'side',role:'side'};
   delete r62Extra.r84Pinned;delete r62Extra.r68Entry;
+  supportCar.root.visible=true;r62ExtraCar.root.visible=true;
+  r84FinishReveal(supportCar);r84FinishReveal(r62ExtraCar);
   positionCar(supportCar,support.x,support.s,support.a);r68CarMotion(supportCar,support.v,0,0);
   positionCar(r62ExtraCar,r62Extra.x,r62Extra.s,r62Extra.a);r68CarMotion(r62ExtraCar,r62Extra.v,0,0);
   c.r75SupportRound=c.round;c.r75ExtraRound=c.round;
@@ -637,7 +711,7 @@ const r35Enforcement=(()=>{
   if(!r62ExtraCar){r62ExtraCar=r68ClonePatrol();scene.add(r62ExtraCar.root);}
   const old=support,oldExtra=r62Extra,oldExtraVisible=r62ExtraCar.root.visible;
   const moved={...old,sign:1,r93Role:'side',role:'side'};
-  r62Extra=moved;r62ExtraCar.root.visible=true;positionCar(r62ExtraCar,moved.x,moved.s,moved.a);
+  r62Extra=moved;r62ExtraCar.root.visible=true;r84FinishReveal(r62ExtraCar);positionCar(r62ExtraCar,moved.x,moved.s,moved.a);
   r68CarMotion(r62ExtraCar,moved.v??0,0,0);clearFrontSupport();
   if(r60Roadblock(p,c,g,cars(p))){
    c.r75ExtraRound=c.round;c.r75SupportRound=c.round;
@@ -645,7 +719,7 @@ const r35Enforcement=(()=>{
   }
   // No actual valid entry here: restore the same pose and role without
   // making an extra body or disturbing the existing third slot.
-  support=old;supportCar.root.visible=true;positionCar(supportCar,old.x,old.s,old.a);
+  support=old;supportCar.root.visible=true;r84FinishReveal(supportCar);positionCar(supportCar,old.x,old.s,old.a);
   r68CarMotion(supportCar,old.v??0,0,0);
   r62Extra=oldExtra;r62ExtraCar.root.visible=oldExtraVisible;
   if(oldExtra)positionCar(r62ExtraCar,oldExtra.x,oldExtra.s,oldExtra.a);
@@ -968,7 +1042,7 @@ const r35Enforcement=(()=>{
  // Only witnessed serious game impacts receive a physical response.
  function r89SeriousImpact(row){
   return !!(row?.actualImpact&&(['pedestrianHit','cyclistHit'].includes(row.code)||row.code==='hit'&&row.cause==='vehicle'&&
-    Number.isFinite(row.relativeSpeed??row.speed)&&(row.relativeSpeed??row.speed)>=28.8));
+    (r100ActualRearEnd(row)||Number.isFinite(row.relativeSpeed??row.speed)&&(row.relativeSpeed??row.speed)>=28.8)));
  }
  // R90: use a stable, case-local impact/departure pair. An animation,
  // warning mode, or restored transient crash phase is not evidence, but
@@ -1139,7 +1213,7 @@ const r35Enforcement=(()=>{
    if(vehicle)(req.r70VehicleRows||(req.r70VehicleRows=[])).push(i);
   }
   if(fresh){
-   audit('serious-impact-accepted',state,{index:i,code:row.code,source:row.personSource||row.cause,relativeSpeed:row.relativeSpeed??null});
+   audit('serious-impact-accepted',state,{index:i,code:row.code,source:row.personSource||row.cause,relativeSpeed:row.relativeSpeed??null,...(vehicle?{r70Decision:row.r70Decision,r100RearEnd:r100ActualRearEnd(row)}:{})});
    x.accidents=(x.accidents||0)+1;
    // Keep first unresolved incident as the departure evidence; additional
    // victims are separate rows, never reset the distance/time anchor.
@@ -2229,8 +2303,8 @@ const r35Enforcement=(()=>{
     .filter(o=>o.dist>230||(present.length>min(3,1+level)&&o.dist>150))
     .sort((a,b)=>b.dist-a.dist)[0];
    if(distant?.id==='reinforcement')r62ClearExtra();
-   if(distant?.id==='support'){supportCar.root.visible=false;support=null;}
-   if(distant?.id==='primary'){impoundCar.root.visible=false;impoundScene.active=false;c.spawned=false;}
+   if(distant?.id==='support')clearFrontSupport();
+   if(distant?.id==='primary'){r84FinishReveal(impoundCar);impoundCar.root.visible=false;impoundScene.active=false;c.spawned=false;}
   }
   // One dispatch per retry interval, including on restored trips.
   if(!r83PatrolUnits().length){
@@ -2278,11 +2352,11 @@ const r35Enforcement=(()=>{
     const old={x:impoundScene.x,s:impoundScene.s,a:impoundScene.a,v:impoundScene.v,active:impoundScene.active,r84Pinned:impoundScene.r84Pinned};
     const h=frame(seen.unit);
     Object.assign(impoundScene,seen.unit,{active:true,r84Pinned:seen.unit.r84Pinned});
-    impoundCar.root.visible=true;positionCar(impoundCar,impoundScene.x,impoundScene.s,impoundScene.a);
+    impoundCar.root.visible=true;r84FinishReveal(impoundCar);positionCar(impoundCar,impoundScene.x,impoundScene.s,impoundScene.a);
     Object.assign(seen.unit,old,{role:'tail'});
     const mesh=seen.id==='support'?supportCar:r62ExtraCar;
-    if(old.active)positionCar(mesh,old.x,old.s,old.a);
-    else if(seen.id==='support'){mesh.root.visible=false;support=null;}
+    if(old.active){mesh.root.visible=true;r84FinishReveal(mesh);positionCar(mesh,old.x,old.s,old.a);}
+    else if(seen.id==='support')clearFrontSupport();
     else r62ClearExtra();
     if(h)c.lane=closestLane(h,impoundScene).lane;
    }
@@ -2871,5 +2945,5 @@ const r35Enforcement=(()=>{
  action.addEventListener('touchstart',e=>{if(!action.disabled){e.preventDefault();e.stopPropagation();rally();}},{passive:false});
  action.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')e.stopPropagation();});
  action.addEventListener('click',e=>{e.stopPropagation();rally();});
- return {beginnerProfile:R99_BEGINNER,audit,r92PoliceImpact,validateResponse,activeChase,activeFlight,r83Surrender,r83SurrenderUnit,r77CaptureReady,pedestrianStory,r65Response,priorityUnits,physicalClosure,roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,r62ExtraPose,renderSupport,clearSupport,brakeDirective,parkingPursuit,requestParkingCheck};
+ return {beginnerProfile:R99_BEGINNER,audit,r92PoliceImpact,validateResponse,activeChase,activeFlight,r83Surrender,r83SurrenderUnit,r77CaptureReady,pedestrianStory,r65Response,priorityUnits,physicalClosure,roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,r62ExtraPose,renderSupport,r100PatrolVisualEvidence,clearSupport,brakeDirective,parkingPursuit,requestParkingCheck};
 })();

@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const qualityModes = {
   eco: { ratio: 0.85, shadow: 0, mirror: 6 },
   standard: { ratio: r49Memory.apple ? 1.20 : 1.25, shadow: 1024, mirror: 4 },
-  high: { ratio: r49Memory.apple ? 1.65 : 1.85, shadow: 2048, mirror: 3 },
+  high: { ratio: r49Memory.apple ? 1.50 : 1.85, shadow: 2048, mirror: 3 },
 };
 const qualityKey = 'kyoto.graphics.quality';
 const touchDevice = _isCoarsePointer || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -110,9 +110,10 @@ const r79Perf=(()=>{
   }
   function apply(){
     const target=requested(),hiFloor=r49Memory.apple&&qualityMode==='high'?Math.min(target,1.50):.60;
-    // Preserve high pixels: pressure 1 reduces scene costs only, 2/3
-    // cap the ratio at 1.50 (never 0.6 or even 1.38 on DPR>=1.5).
-    const factor=r49Memory.apple&&qualityMode==='high'?(pressure<2?1:1.50/qualityModes.high.ratio):factors[pressure];
+    // R100: use the real-device R97 accepted framebuffer size from the first
+    // frame. 1.65 allocated 21% more pixels and failed the R99 test at
+    // pressure 1; pressure cannot resize Apple high in either direction.
+    const factor=r49Memory.apple&&qualityMode==='high'?1:factors[pressure];
     const ratio=Math.min(target,Math.max(hiFloor,target*factor));
     stats.requested=target;stats.ratio=ratio;stats.pressure=pressure;stats.zoneCap=r43BRenderZone;stats.deviceDpr=devicePixelRatio||1;
     stats.reason=[r43BRenderZone?'路口/追捕场景保护':'预设上限',r49Memory.apple&&qualityMode==='high'?'精美保底1.50×':'',pressure?'场景减载 '+pressure+'/3':''].filter(Boolean).join(' · ');
@@ -159,13 +160,16 @@ const r79Perf=(()=>{
     if(skipNext){skipNext=false;return;}
     seen++;stats.samples++;ema=ema*.78+Math.min(ms,320)*.22;
     stats.frameMs=Number(ema.toFixed(1));stats.fpsEstimate=Number((1000/ema).toFixed(1));
-    slow=ms>43?slow+1:Math.max(0,slow-1);
+    const highMobile=r49Memory.apple&&qualityMode==='high';
+    // Real iPhone acceptance is >=43.59fps (22.94ms mean), p90<=29ms.
+    // The old 35ms EMA threshold could sit below 36fps indefinitely.
+    // Adjust only timing and the R97-approved scene/shadow budget.
+    slow=ms>(highMobile?31:43)?slow+1:Math.max(0,slow-1);
     hard=ms>85?hard+1:0;
-    if(ema>35||slow>=3)lowSince??=now;else lowSince=null;
+    if(ema>(highMobile?24.5:35)||slow>=3)lowSince??=now;else lowSince=null;
     if(ema<22&&ms<27)goodSince??=now;else goodSince=null;
     // A rapid downward step for actual slow frames; slow seven-second
     // recovery to prevent repeated allocations/visible resolution pumping.
-    const highMobile=r49Memory.apple&&qualityMode==='high';
     const downWait=highMobile&&pressure>0?2500:750;
     if(seen>=3&&pressure<3&&now-lastChange>downWait&&
        (hard>=2||slow>=4||(lowSince!=null&&now-lowSince>850)))change(pressure+1,now);
@@ -200,7 +204,10 @@ function r97SceneBudget(){
   // budgets. Keep high pixels and proactively lower only optional detail.
   const mobileNight=r49Memory.apple&&typeof currentAtmos!=='undefined'&&currentAtmos==='dusk';
   const mobileHigh=r49Memory.apple&&qualityMode==='high';
-  return Math.max(r79Perf.pressure,mobileNight||mobileHigh&&r43BRenderZone?2:mobileHigh?1:0);
+  const budget=Math.max(r79Perf.pressure,mobileNight||mobileHigh&&r43BRenderZone?2:mobileHigh?1:0);
+  // R97's approved heavy-scene visible-detail floor was budget 2. Keep
+  // higher-pressure timing/memory recovery, but never cut more detail.
+  return mobileHigh?Math.min(2,budget):budget;
 }
 function r97TextureEvidence(tex,queryGPU=false){
   if(!context||!tex)return null;
@@ -228,6 +235,21 @@ function r97GraphicsEvidence(queryGPU=false){
     shadow:renderer.shadowMap.enabled?[sun.shadow.mapSize.x,sun.shadow.camera.right]:null,
     asphalt:r97TextureEvidence(sample?.map,queryGPU),hillAsphalt:r97TextureEvidence(representative?.map,queryGPU),
     roadMaterials:mats.length,frameMs:r79Perf.stats.frameMs,history:r79Perf.history};
+}
+// R100: inspect the actual source materials/visible counts on demand only.
+// The sampler/canvas measurements remain in r97GraphicsEvidence(true).
+function r100VisualBudgetEvidence(){
+  if(!context)return null;
+  const mats=typeof roadSurfaceMats!=='undefined'?roadSurfaceMats:[];
+  const uniqueMaps=[...new Set(mats.map(m=>m.map).filter(Boolean))];
+  let drawMeshes=0,triangles=0,glowNodes=0;
+  scene.traverseVisible(o=>{if(o.isMesh){drawMeshes++;const g=o.geometry;triangles+=(g?.index?.count??g?.attributes?.position?.count??0)/3*(o.isInstancedMesh?o.count:1);}else if(o.isSprite)glowNodes++;});
+  return {ratioTarget:qualityModes[qualityMode].ratio,sceneBudget:r97SceneBudget(),pressure:r79Perf.pressure,
+    materialFloor:'R97','asphaltMaps':uniqueMaps.map(t=>({name:t.name,width:t.image?.width,height:t.image?.height,anisotropy:t.anisotropy,minFilter:t.minFilter,repeat:t.repeat.toArray()})),
+    roadNormalMaterials:mats.filter(m=>m.normalMap).length,roadMaterialCount:mats.length,
+    fogDensity:scene.fog?.density,exposure:renderer.toneMappingExposure,shadows:renderer.shadowMap.enabled?sun.shadow.mapSize.toArray():null,
+    terrain:typeof r95Scenery==='undefined'?null:{...r95Scenery.stats},visibleSceneMeshes:drawMeshes,visibleSceneTriangles:Math.round(triangles),visibleSpriteNodes:glowNodes,
+    renderCalls:renderer.info.render.calls,renderTriangles:renderer.info.render.triangles};
 }
 function r96ResolutionInfo(verbose=false){
   const el=document.getElementById('r96ResolutionInfo');if(!el||!context)return;
@@ -580,6 +602,15 @@ function r72RememberTraffic(p,car){
 function r72TrafficRecord(p,car){
  const m=r72TrafficContacts.get(p);return car.r72Key?m?.lanes.get(car.r72Key):m?.objects.get(car);
 }
+// Independent physical rear-end episode; old scenery cooldown is not
+// evidence of duplicate contact with this particular traffic actor.
+function r100FreshRearEnd(p,car,contact){
+ if(!r100ActualRearEnd(contact))return false;
+ const record=r72TrafficRecord(p,car);
+ const sameActor=record&&record.serial===car.serial;
+ const oldRearEnd=sameActor&&r100ActualRearEnd(trip.infractions[record.index]);
+ return !oldRearEnd||record.released&&!trip.flags.hitLock;
+}
 function r72HoldTraffic(p,car){
  const record=r72TrafficRecord(p,car),c=trip.flags.r35Case,req=c&&!c.done?c:trip.flags.r38Pursuit?.pending,a=trip.flags.r52Crash;
  return !!(record&&!record.released&&record.serial===car.serial&&req?.r70VehicleOnly&&!req.r65Chasing&&req.r70VehicleRows?.includes(record.index)&&a&&['warning','waiting'].includes(a.phase));
@@ -898,19 +929,27 @@ function constraints(p, prev) {
       if(trip.flags.hitLock)trip.flags.touch=trip.time;
       const gameContact=!!hit?.isPolice&&!!trip.flags?.r35Case&&!trip.flags.r35Case.done;
       if(gameContact){if(abs(p.v)>.73&&p.cool<=0){p.cool=2.2;flash('警车接触 · 对抗中');}const fwd=(hit.s-prev.s)*cos(prev.a)-(hit.x-prev.x)*sin(prev.a);if(fwd*p.v>0&&abs(p.v)*3.6>=R92_RULE.hardImpact)r35Enforcement.r92PoliceImpact(p,abs(p.v)*3.6);}
-      if(!gameContact&&abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock){
-        // The roster, not shape (some walls are boxes with no radius), identifies an actual traffic vehicle.
+      if(!gameContact){
+        // A real oriented vehicle contact is separate from a prior scenery
+        // rub. Do not let the global scrape cooldown suppress a newly
+        // witnessed rear-end; do not charge the same held vehicle per tick.
         const actualImpact=!roadHit&&vehicleContact;
-        const hv=Number.isFinite(hit?.v)?hit.v:0,ha=hit?.a??0;
-        const relativeSpeed=actualImpact?3.6*Math.hypot(-p.v*sin(p.a)+hv*sin(ha),p.v*cos(p.a)-hv*cos(ha)):abs(p.v)*3.6;
-        // Distinguish a forceful collision from a glancing edge rub at
-        // normal forward speed. Use actual normal-directed game velocity.
-        const roadFrame=r35Enforcement.frame(prev,true);
-        const dx=hit?hit.x-prev.x:0,ds=hit?hit.s-prev.s:0,span=Math.hypot(dx,ds);
-        const into=actualImpact?relativeSpeed:roadHit&&roadFrame?relativeSpeed*abs(sin(angleDiff(p.a,roadFrame.a))):span>.01?Math.max(0,3.6*p.v*(-dx*sin(p.a)+ds*cos(p.a))/span):relativeSpeed;
-        incident('hit',abs(p.v),{cause:roadHit?'road':vehicleContact?'vehicle':'fixture',actualImpact,r92HardContact:!actualImpact&&into>=R92_RULE.hardImpact,r92ImpactNormal:into,impactX:hit?.x,impactS:hit?.s,relativeSpeed,...(actualImpact?{r70Contact:r70ContactEvidence(prev,p,hit)}:{})});
-        if(actualImpact)r72RememberTraffic(p,hit);
-        error(roadHit?'轻擦路沿，请缓行':vehicleContact?'碰擦车辆，请留车距':'碰擦路边设施，请缓行');
+        const r70Contact=actualImpact?r70ContactEvidence(prev,p,hit):undefined;
+        const rearEnd=r100ActualRearEnd({actualImpact,cause:'vehicle',r70Contact});
+        const newRearEnd=rearEnd&&r100FreshRearEnd(p,hit,{actualImpact,cause:'vehicle',r70Contact});
+        const ordinaryContact=!rearEnd&&abs(p.v)>(roadHit?1.3:.73)&&!trip.flags.hitLock;
+        if(newRearEnd||ordinaryContact){
+          const hv=Number.isFinite(hit?.v)?hit.v:0,ha=hit?.a??0;
+          const relativeSpeed=actualImpact?3.6*Math.hypot(-p.v*sin(p.a)+hv*sin(ha),p.v*cos(p.a)-hv*cos(ha)):abs(p.v)*3.6;
+          // Distinguish a forceful collision from a glancing edge rub at
+          // normal forward speed. Use actual normal-directed game velocity.
+          const roadFrame=r35Enforcement.frame(prev,true);
+          const dx=hit?hit.x-prev.x:0,ds=hit?hit.s-prev.s:0,span=Math.hypot(dx,ds);
+          const into=actualImpact?relativeSpeed:roadHit&&roadFrame?relativeSpeed*abs(sin(angleDiff(p.a,roadFrame.a))):span>.01?Math.max(0,3.6*p.v*(-dx*sin(p.a)+ds*cos(p.a))/span):relativeSpeed;
+          const row=incident('hit',abs(p.v),{cause:roadHit?'road':vehicleContact?'vehicle':'fixture',actualImpact,r100FreshRearEnd:newRearEnd,r92HardContact:!actualImpact&&into>=R92_RULE.hardImpact,r92ImpactNormal:into,impactX:hit?.x,impactS:hit?.s,relativeSpeed,...(actualImpact?{r70Contact}:{})});
+          if(actualImpact&&row)r72RememberTraffic(p,hit);
+          error(roadHit?'轻擦路沿，请缓行':vehicleContact?'碰擦车辆，请留车距':'碰擦路边设施，请缓行');
+        }
       }
       resolveScrape(p,prev,near,gameContact);
     }

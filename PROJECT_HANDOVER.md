@@ -1,5 +1,7 @@
 # 《京都兜风（kyoto-drive）》项目交接说明（PROJECT_HANDOVER.md）
 
+> **最新 R100 交接和证据：[R100-HANDOVER.md](R100-HANDOVER.md)**。R99 已被用户 iPhone 真机退回：画质下降、追尾漏出警、警车车身隐形。R100 修复根因、按R97 approved视觉质量及精美1.50基准恢复；测试发布指纹 r100-72af412fbf1a9918。仅更新 chatgpt-dev，Muse 部署测试，正式版 R97（113f1ec）与 main、R93 初级存档保持不变。物理 iPhone 新一轮验收仍待用户实际试玩与10秒数据。以下全部旧版本内容为历史，不能用历史软件验收替代当前真机结果。
+
 > **R98 最新交接见 [R98-HANDOVER.md](R98-HANDOVER.md)**：正式版由用户更新为 R97（113f1ec）；R97 实体 iPhone 精美 1.50× 全程、43.59fps、p90 29ms、实测 GPU 8×，用户认可为优化基准。R98 人物、车辆与整体画面专项；仅推 chatgpt-dev，由 Muse 部署测试，不合并 main、不动 R97 正式版与初级追逐存档。历史 R97 原因和代码见 [R97-HANDOVER.md](R97-HANDOVER.md)，R96 的实际精美曾跌至 0.60×（399×241、26.44 FPS、p90 46ms），不得回退。R96 全局画面与 R95 联合交接见 [R96 交接](R96-HANDOVER.md)，当时两轮由 Claude 一次部署测试版；R96 后已改为 Muse，线上正式保留 R93。R95 远景检查点见 [R95 交接](R95-HANDOVER.md)，不单独部署；接续 R96。R94 路人质量和初级追逐存档见 [R94 交接](R94-HANDOVER.md)。R93 经用户 iPhone 验收，独立存档 `archive/r93-pursuit-beginner` 不覆盖。R93 追逐力度与协同专项见 [R93 交接](R93-HANDOVER.md)。R92 执法三级规则、及时出警、逃逸证据及回归见 [R92 交接](R92-HANDOVER.md)。R91 巡航提速、危险驾驶分级、真实输入及回归、发布指纹见 [R91 交接](R91-HANDOVER.md)。R90 根因及历史连续输入记录见 [R90 交接](R90-HANDOVER.md)。早期 R89 真机未通过，当时部署由 Claude 承担（历史安排）。近期测试分支的停车、相册、追捕及发布记录见 [R89 交接](R89-HANDOVER.md)、[R88 交接](R88-HANDOVER.md)、[R87 交接](R87-HANDOVER.md)、[R86 交接](R86-HANDOVER.md) 与 [R85 交接](R85-HANDOVER.md)。下文保留早期架构和部署背景。
 
 > **交接日期**：2026-12-18  

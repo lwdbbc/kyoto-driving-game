@@ -27,10 +27,7 @@ const r28Nature=(()=>{
    ridge1:r95Scenery.worldMat("forest",0xffffff,19),ridge2:r95Scenery.worldMat("forest",0xffffff,25),ridge3:r95Scenery.worldMat("forest",0xffffff,32),
    rice:natural(0x8eb845,{vertexColors:true}),
    reeds:natural(0xa9b57a,{vertexColors:true}),
-   // Small rice paddies use baked soft ripples instead of a full
-   // PBR/specular/env-map shader on every distant parcel. The river
-   // retains its own moving reflection shader.
-   paddy:context?new T.MeshLambertMaterial({color:0xb8c5bd,map:waterMap,side:T.DoubleSide}):natural(0xb8c5bd,{map:waterMap}),
+   paddy:registerEnvMat(natural(0xb8c5bd,{map:waterMap,roughness:.22,metalness:.22,envMap:context?environment:null,envMapIntensity:context?.82:0})),
    stream:registerEnvMat(natural(0xa2c4c8,{map:waterMap,roughness:.17,metalness:.30,envMap:context?environment:null,envMapIntensity:context?.90:0}))
   };
  }
@@ -39,7 +36,7 @@ const r28Nature=(()=>{
   const s=typeof seasonR21!=='undefined'?seasonR21.id:'spring',a=typeof currentAtmos!=='undefined'?currentAtmos:'day';
   if(s===lastSeason&&a===lastAtmos)return;lastSeason=s;lastAtmos=a;
   const palettes={
-   spring:[0xa3b88a,0x7e9957,0x8a755e,0x759c42,0x99b3b0,0x85aeb2,0x9cb46c,0x628367,0x4f715a,0x74917e],
+   spring:[0xa1b582,0x85a061,0x8a755e,0x9bc754,0xb8c9ba,0x86aeb2,0xa9bc7c,0x678b69,0x55735f,0x7f9484],
    summer:[0x86a267,0x65894c,0x796b4a,0x70aa39,0x96b5a9,0x78a4a5,0x91ac63,0x4d7558,0x446452,0x6e8b75],
    autumn:[0xb7ac82,0xa69253,0x9d8865,0xd6ad4a,0xb7b7a5,0x8aabad,0xc1b477,0x8b8b62,0x69785b,0x8d9481],
    winter:[0xb7c0b4,0xb3b3a3,0xa09784,0xb1a487,0xbfcdd0,0xa8c2cb,0xb6b6a0,0x9dafa7,0x7c9491,0xa1b6b8],
@@ -135,7 +132,7 @@ const r28Nature=(()=>{
    if(rr<.025)continue;
    const p=loc(mode,m+(hash(id,7)-.5)*.15,w+(hash(id,9)-.5)*.16);
    p.y=wy+.014;
-   tuft(buf,p,(far?.29:.39)+rr*.13,id,far?.065:.050,far?2:3);
+   tuft(buf,p,(far?.29:.39)+rr*.13,id,far?.059:.044,far?3:5);
   }
   stats.paddies++;return true;
  }

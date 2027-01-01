@@ -8,7 +8,7 @@ const gionPilot = (() => {
   const HEIGHT=[6.8,6.6,4.9,5.8];
   const DEPTH=[8.6,8.0,6.9,8.0];
   const shops=[],trees=[],actors=[],loaded=new Map(),requested=new Map(),baked=new Map();
-  let ground=null,groundPromise=null,started=false,road=null;
+  let ground=null,groundPromise=null,started=false,road=null,groundRetryAfter=0,groundAttempts=0;
   let facadeAtlas=null,facadeAtlasPromise=null,facadeMat=null,leafAtlas=null,leafMat=null;
   let photoAtlas2=null,photoMat2=null;
   let skylineTexture=null,skylineOriginal=null,skylineMaps=null,skylineOn=false;
@@ -304,9 +304,9 @@ const gionPilot = (() => {
         await model(key);
       }
     })();
+    loadGround();
     for(const k of SHOPS)bakeLoad(k);
     photoTextures();
-    loadGround();
   }
   function registerRoad(mesh,highUV){road={mesh,originalMat:mesh.material,originalUV:mesh.geometry,highUV,active:false};}
   function registerShop(parent,x,z,angle,w,idx){
@@ -501,7 +501,8 @@ const gionPilot = (() => {
     }
   }
   function loadGround(){
-    if(groundPromise)return;
+    if(groundPromise||groundAttempts>=3||performance.now()<groundRetryAfter)return;
+    groundAttempts++;
     groundPromise=Promise.all([tex('road-color.jpg'),tex('road-normal.jpg',false),tex('road-rough.jpg',false)]).then(([color,normal,rough])=>{
       const g=new T.Group();g.visible=false;scene.add(g);
       function mat(w,len){
@@ -514,7 +515,7 @@ const gionPilot = (() => {
       for(let d of [-1,1]){const m=mat(3.02,len);cinematicArt.registerSurface(m,'stone',3.02/1.9,len/1.9);floor(g,m,d*6.34,.156,z,3.02,len);}
       for(const o of g.children){o.receiveShadow=true;o.castShadow=false;}
       ground=g;g.updateWorldMatrix(true,true);
-    }).catch(e=>{console.warn('Gion paving fallback',e);loadErrors++});
+    }).catch(e=>{console.warn('Gion paving fallback',e);loadErrors++;groundPromise=null;groundRetryAfter=performance.now()+5000;});
   }
   function update(enabled,cam){
     if(!context)return;
@@ -527,7 +528,7 @@ const gionPilot = (() => {
     // even though its own distance tests hide it until the street.
     const lifeActive=enhanced&&cam&&cam.position.z<30&&cam.position.z>-282&&abs(cam.position.x)<60;
     // Begin downloading from the river approach when high is selected.
-    if(enabled&&cam&&cam.position.z<30&&cam.position.z>-300&&abs(cam.position.x)<60)preload();
+    if(enabled&&cam&&cam.position.z<30&&cam.position.z>-300&&abs(cam.position.x)<60){preload();loadGround();}
     for(const rec of shops)updateShop(rec,active,cam);
     gionShopLife.update(lifeActive,cam);
     for(const rec of trees)updateTree(rec,active,cam);
@@ -560,7 +561,7 @@ const gionPilot = (() => {
     state.bakedShops=shops.filter(s=>s.active==='far').length;
     state.people=actors.filter(s=>s.active).length;
     state.trees=trees.filter(s=>s.active).length;
-    state.ground=!!ground?.visible;
+    state.ground=!!ground?.visible;state.groundLoaded=!!ground;state.groundAttempts=groundAttempts;state.roadMaterialLoaded=!!road?.highMat;
     state.errors=loadErrors;
     state.closeHighActors=actors.filter(a=>a.active&&a.selected?.endsWith('-hi')).length;
     state.shopLife={...gionShopLife.state};

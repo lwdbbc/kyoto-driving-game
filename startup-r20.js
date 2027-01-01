@@ -71,6 +71,9 @@ const startupR20=(()=>{
   }
   function priority(input){
     if(/policeman|east-asian-man-head|green-coachwork|traffic\/(lead|opposite)/.test(input))return 0;
+    // Keep the accepted road/paving materials ahead of optional facade/cloth.
+    // Police and core vehicle art remain priority 0; all work remains lazy.
+    if(/(?:road-r97\.webp|assets\/gion\/road-(?:color|normal|rough)\.jpg)/.test(input))return 1;
     if(/riverfronts|shopfronts-(?:city|r12)|-r10-lod|crowd\.glb|traffic\//.test(input))return 1;
     if(/hill|machiya[23]?\.glb|wood-house\.glb|red-maple|geisha|kimono/.test(input))return 4;
     return 2;

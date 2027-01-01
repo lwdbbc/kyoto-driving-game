@@ -15,7 +15,7 @@ const cinematicArt=(()=>{
   function loadRoad(){
     if(roadLoading||!context)return;roadLoading=true;
     image('road-r97.webp').then(t=>{
-      t.name='r98-asphalt-1024';t.anisotropy=roadAniso();t.wrapS=t.wrapT=T.RepeatWrapping;
+      t.name='r97-asphalt-1024';t.anisotropy=roadAniso();t.wrapS=t.wrapT=T.RepeatWrapping;
       t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;
       t.needsUpdate=true;textures.road=t;stats.roadReady=true;
     }).catch(e=>fail('R97 road',e));
@@ -23,7 +23,7 @@ const cinematicArt=(()=>{
   function roadTile(r){
     // One source image shared by clones; UV repeat is a separate transform,
     // not a new decoded/GPU image. No pressure tier replaces it with 512px.
-    const m=textures.road.clone();m.name='r98-asphalt-1024';m.wrapS=m.wrapT=T.RepeatWrapping;
+    const m=textures.road.clone();m.name='r97-asphalt-1024';m.wrapS=m.wrapT=T.RepeatWrapping;
     m.repeat.set(r.rx,r.ry);m.anisotropy=roadAniso();m.needsUpdate=true;return m;
   }
   function image(name,srgb=true){
@@ -174,12 +174,6 @@ const cinematicArt=(()=>{
       // This is a dry/wet response, not a screen-space filter.
       if(r.kind==='asphalt'){
         const wet=isRainR21();r.mat.roughness=wet?.34:.88;r.mat.metalness=wet?.07:.015;r.mat.envMapIntensity=wet?.88:.23;
-        // The old bump image describes a different asphalt texture. Its
-        // lighting caused broad moving patches at grazing angles on dry
-        // mobile roads. Bake aggregate highlights in the new albedo and
-        // omit that expensive divergent normal sample on dry Apple roads;
-        // rain still uses the original surface relief and reflections.
-        if(r49AppleNative&&textures.road){const normal=wet?r.original.normalMap:null;if(r.mat.normalMap!==normal){r.mat.normalMap=normal;r.mat.needsUpdate=true;}}
       }else if(show&&r.kind==='stone'){const wet=isRainR21();r.mat.roughness=wet?.55:.91;r.mat.metalness=.015;r.mat.envMapIntensity=wet?.28:.10;}
     }
     stats.materials=count;

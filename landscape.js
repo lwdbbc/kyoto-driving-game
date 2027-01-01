@@ -83,9 +83,9 @@ for (let l = 0; l < 3; l++) {
   let cv = canvas(4096, 384, (a, w, h) => {
     // 柔润手绘质感京都东山连峰：柔和圆润林冠山脊 + 重叠远山雾层 + 无垂直折痕
     const palette = [
-      { top: '#64869e', mid: '#82a3b2', low: '#b8cdd3', hill: 'rgba(83,119,139,0.34)' },
-      { top: '#426b62', mid: '#5e8371', low: '#94b2b4', hill: 'rgba(48,83,69,0.39)' },
-      { top: '#274d3b', mid: '#426e48', low: '#829f8d', hill: 'rgba(28,66,42,0.41)' },
+      { top: '#789bb0', mid: '#92b2c2', low: '#cde2eb', hill: 'rgba(104,142,162,0.28)' },
+      { top: '#4a756b', mid: '#608876', low: '#b4d0da', hill: 'rgba(62,102,90,0.34)' },
+      { top: '#2e5542', mid: '#426b4e', low: '#8fb1b0', hill: 'rgba(38,76,56,0.38)' },
     ][l];
     const phases = Array.from({ length: 6 }, () => rand(0, tau));
     const freqs = [2, 3, 5, 8, 14, 24];
@@ -141,8 +141,8 @@ for (let l = 0; l < 3; l++) {
     // 山谷轻岚雾带
     let grad = a.createLinearGradient(0, h - 140, 0, h);
     grad.addColorStop(0, 'rgba(220,236,242,0)');
-    grad.addColorStop(0.66, 'rgba(211,227,230,0.11)');
-    grad.addColorStop(1, 'rgba(211,227,230,0.32)');
+    grad.addColorStop(0.66, 'rgba(220,236,242,0.27)');
+    grad.addColorStop(1, 'rgba(220,236,242,0.78)');
     a.fillStyle = grad;
     a.fillRect(0, h - 140, w, 140);
     a.restore();
@@ -250,7 +250,7 @@ void main(){
   float specSun=pow(sunAlign,128.)*1.95+pow(sunAlign,22.)*.36+pow(sunAlign,5.)*.10;
   float sparkle=smoothstep(.66,.84,a)*(.28+.72*sunAlign);
   base+=glintCol*(specSun+sparkle*.42);
-  float distFog=smoothstep(135.,550.,distance(cameraPosition,w));
+  float distFog=smoothstep(98.,460.,distance(cameraPosition,w));
   gl_FragColor=vec4(mix(base,fogCol,distFog),1.);
 }`,
 });
@@ -1345,23 +1345,23 @@ const ATMOS_PRESETS = {
     sunDir: [-0.62, 0.54, -0.56],
     sunOffset: [-48, 66, -40],
     sunCol: 0xfff3df,
-    sunInt: 2.77,
+    sunInt: 3.02,
     hemiSky: 0xd6e8fa,
-    hemiGround: 0x646f5f,
-    hemiInt: 0.91,
+    hemiGround: 0x747b67,
+    hemiInt: 0.86,
     rimCol: 0x8ec4ec,
     rimInt: 0.43,
-    zenith: 0x286ca6,
-    horizon: 0xc0d6e3,
+    zenith: 0x397db9,
+    horizon: 0xd7e5ee,
     cloud: 0xfffef9,
     cloudShade: 0xb1c2ce,
     skySun: 0xffedd5,
     waterDeep: 0x145966,
     waterSky: 0x6daac9,
     waterGlint: 0xfff4de,
-    fog: 0xc4d7df,
-    fogDensity: 0.00104,
-    exposure: 1.04,
+    fog: 0xdcebf2,
+    fogDensity: 0.00165,
+    exposure: 1.07,
     ridgeTint: [0xffffff, 0xffffff, 0xffffff],
     leafTint: 0xffffff,
     litCol: 0xb0a79a,
@@ -1394,7 +1394,7 @@ const ATMOS_PRESETS = {
     waterSky: 0x9faab6,
     waterGlint: 0xffd7ad,
     fog: 0xcdbfb5,
-    fogDensity: 0.00168,
+    fogDensity: 0.0025,
     exposure: 1.05,
     ridgeTint: [0xc7b2a1, 0x99a1ab, 0x7b8990],
     leafTint: 0xffdfbc,
@@ -1428,8 +1428,8 @@ const ATMOS_PRESETS = {
     waterSky: 0x344b68,
     waterGlint: 0x9aaed3,
     fog: 0x34445e,
-    fogDensity: 0.00205,
-    exposure: 1.12,
+    fogDensity: 0.0029,
+    exposure: 1.18,
     ridgeTint: [0x35435e, 0x26364c, 0x1c283e],
     leafTint: 0xa4b1cb,
     litCol: 0xffd87a,

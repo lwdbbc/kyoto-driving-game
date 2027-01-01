@@ -20,34 +20,20 @@ const r95Scenery=(()=>{
     let rgb;
     if(kind==='forest'){
      // Crown-size clustered mottling, not a giant smeared color patch.
-     // Mix stand-size crowns and shaded faces at distinct scales. A
-     // darker blue-green valley and warm sunlit crowns read as a forest
-     // even in the mipmapped view, without extra distant tree meshes.
-     const crown=smooth((b+.30*c-.27)/.78),slopeLight=8*(a-.5),g=8+42*crown+slopeLight;
-     const ridge=9*noise(u*16,v*16,16);
-     rgb=[65+g*.82+ridge,91+g+ridge*.8,69+g*.71+ridge*.45];
+     const crown=smooth((b+.28*c-.32)/.69),g=10+32*crown+13*a;
+     rgb=[103+g*.74,114+g,98+g*.68];
     }else if(kind==='field'){
-     // Four adjacent plots, each with a different crop, irrigation
-     // banks and wide soft furrows which survive distance filtering.
-     const cx=Math.floor(u*2),cy=Math.floor(v*2),ax=fract(u*2),ay=fract(v*2);
-     const seed=cx+cy*2,fieldPal=[[103,127,65],[83,115,57],[139,143,82],[91,126,75]][seed];
-     const local=seed%2?ax:ay,across=seed%2?ay:ax;
-     const wave=2*Math.PI*(local*11+Math.sin(across*Math.PI*2)*.08);
-     const furrow=smooth((.5+.5*Math.cos(wave)-.23)/.70);
-     const edge=Math.min(ax,1-ax,ay,1-ay);
-     const bank=1-smooth((edge-.015)/.032),ditch=smooth((edge-.009)/.014)*(1-smooth((edge-.030)/.012));
-     const grain=16*(q-.5),patch=.91+.19*a;
-     rgb=[(fieldPal[0]+furrow*20+grain)*patch+bank*28-ditch*22,
-          (fieldPal[1]+furrow*29+grain)*patch+bank*12-ditch*16,
-          (fieldPal[2]+furrow*13+grain*.55)*patch+bank*14-ditch*10];
+     const row=.5+.5*Math.cos((v*16+Math.sin(u*Math.PI*2)*.13)*Math.PI*2);
+     const furrow=smooth((row-.30)/.53),grain=19*(q-.5);
+     // Irrigation/parcel edges remain visible at middle distance; avoid
+     // thin shimmering stripes through a broad meadow.
+     const edge=Math.min(u,1-u,v,1-v),bank=1-smooth((edge-.012)/.038),patch=.93+.18*a;
+     rgb=[(116+furrow*25+grain)*patch+bank*29,(132+furrow*35+grain)*patch+bank*7,(82+furrow*17+grain)*patch+bank*19];
     }else if(kind==='soil'){
      const n=35*q;rgb=[163+n,150+n,122+n];
     }else{
-     // More realistic meadow: subtle clumps and fine dry/mossy
-     // variations instead of large bright blotches near the road.
-     const blade=14*(c-.5)+10*(b-.5),t=13*(a-.5);
-     const tuft=smooth((b*.55+c*.45-.24)/.65);
-     rgb=[101+t+blade+tuft*15,127+t+blade+tuft*16,77+t*.64+blade*.60+tuft*12];
+     const blades=15*(b-.5)+15*(c-.5),t=36*(a-.5);
+     rgb=[135+t+blades,151+t+blades,96+t*.7+blades*.5];
     }
     let i=(y*w+x)*4;d[i]=rgb[0];d[i+1]=rgb[1];d[i+2]=rgb[2];d[i+3]=255;
    }ctx.putImageData(im,0,0);
@@ -106,11 +92,11 @@ const r95Scenery=(()=>{
   // Existing silhouette remains. Add overlapping terrain shoulders,
   // natural forest crowns and directional valley shadows at the scale
   // which survives mipmapping in an actual 736px driving view.
-  const pal=[['#63839a','#91adb7'],['#365e54','#7f9e86'],['#244c36','#78965e']][layer];
+  const pal=[['#698d9f','#9eb5bc'],['#39665b','#87a998'],['#2d5843','#809b72']][layer];
   for(let j=0;j<350;j++){
    const x=hash(j,layer+9)*w,y=h-heights[Math.min(w-1,Math.floor(x))]+7+hash(j,layer+12)*125;
    const r=18+hash(j,layer+16)*60,rY=8+hash(j,layer+22)*28;
-   a.globalAlpha=.17+.24*hash(j,layer+32);a.fillStyle=pal[j%2];a.beginPath();a.ellipse(x,y,r,rY,(hash(j,layer)-.5)*.65,0,Math.PI*2);a.fill();
+   a.globalAlpha=.12+.20*hash(j,layer+32);a.fillStyle=pal[j%2];a.beginPath();a.ellipse(x,y,r,rY,(hash(j,layer)-.5)*.65,0,Math.PI*2);a.fill();
   }
   // Fine irregular ridgeline tree crowns, not screen-space sharpening.
   for(let x=0;x<w;x+=6){
@@ -126,7 +112,7 @@ const r95Scenery=(()=>{
  }
  function buildBase(){
   if(ground)return;
-  baseMat=worldMat('field',0xffffff,40);forestMat=worldMat('forest',0xffffff,23);centralMat=worldMat('grass',0xffffff,10);
+  baseMat=worldMat('field',0xffffff,16);forestMat=worldMat('forest',0xffffff,23);centralMat=worldMat('grass',0xffffff,14);
   ground=group();ground.name='r95-continuous-field-backdrop';
   // 2 persistent low-detail strips. No texture or tile appears from a
   // blank sky when turning around. World-space UVs match adjacent tiles.

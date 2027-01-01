@@ -48,9 +48,11 @@ body[data-r36-alert=fine] #impoundBanner[data-r36-pulse=live][data-r40-direction
 }
 #r40-rear-preview[hidden]{display:none!important}
 #r40-rear-preview span{
-  position:absolute;top:2px;left:3px;color:#f3f5ef;font-weight:700;
-  font-size:9px;line-height:1.2;padding:1px 3px;border-radius:2px;
-  background:#142b38bd;pointer-events:none;
+  /* A compact corner mark, not a full-width caption obscuring the
+     actual rear-camera horizon and approaching police silhouettes. */
+  position:absolute;bottom:1px;left:2px;color:#f3f5ef;font-weight:600;
+  font-size:8px;line-height:1;padding:1px 2px;border-radius:2px;
+  background:#142b3888;pointer-events:none;
 }
 body.album-open #r40-rear-preview,body:has(dialog[open]) #r40-rear-preview{display:none!important}
 

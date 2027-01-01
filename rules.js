@@ -92,7 +92,7 @@ function r38OffenseMeta(code,amount,detail={}){
  const speed=detail.speed??abs(state?.v||0)*3.6,limit=detail.limit??speedLimit(state);
  const r58Risk=r58GameRisk.event(code,{...detail,speed,limit});
  const priorRed=code==='red'?trip.infractions.filter(r=>r.code==='red').reduce((v,r)=>v+(Number.isFinite(r.r58Risk)?r.r58Risk:r58GameRisk.event('red',r))*Math.exp(-Math.max(0,trip.time-r.at)/(551.175/6)),0):0;
- const major=code==='hit'&&(detail.actualImpact&&detail.cause==='vehicle'||detail.r92HardContact)&&Number(detail.relativeSpeed??speed)>=R92_RULE.hardImpact?true:detail.r92Risk?true:detail.r86Signal?.phase===2&&code==='red'?true:detail.r92HardContact&&code==='hit'?true:detail.severity?detail.severity==='major':
+ const major=code==='hit'&&r100ActualRearEnd(detail)?true:code==='hit'&&(detail.actualImpact&&detail.cause==='vehicle'||detail.r92HardContact)&&Number(detail.relativeSpeed??speed)>=R92_RULE.hardImpact?true:detail.r92Risk?true:detail.r86Signal?.phase===2&&code==='red'?true:detail.r92HardContact&&code==='hit'?true:detail.severity?detail.severity==='major':
   r58Risk+priorRed>=1||['hitAndRun','impound'].includes(code);
  const points=({red:major?20:10,wrong:15,line:5,danger:20,fast:major?14:8,parking:5,crosswalk:8,priority:10,horn:5,hit:detail.actualImpact||detail.r92HardContact?(major?12:6):0,pedestrianHit:detail.actualImpact?25:0,cyclistHit:detail.actualImpact?14:0,hitAndRun:detail.plotEvidence?24:0,refusal:detail.r65Confirmed?16:0,escape:detail.r65Confirmed?22:0})[code]||0;
  return {severity:major?'major':'minor',points,r58Risk,limit};
@@ -113,6 +113,12 @@ function r70GameResponsibility(e){
  if(axial&&e.f<0&&e.own>=-.15&&e.otherAlong>0&&e.otherAlong-e.own>.15)return '后车追尾责任';
  if(axial&&e.f<0&&e.own<-.15&&Math.abs(e.otherAlong)<.15)return '本车倒车碰撞责任';
  return '车辆碰撞 · 责任待定';
+}
+// R100: a witnessed same-direction rear-end is an accident even at low
+// closing speed. The oriented contact/velocity evidence is mandatory; a
+// close pass, static object or road scrape does not satisfy this predicate.
+function r100ActualRearEnd(detail){
+ return !!(detail?.actualImpact&&detail.cause==='vehicle'&&r70GameResponsibility(detail.r70Contact)==='本车追尾责任');
 }
 function offense(code, what, amount, detail={}) {
   if (trip.mode === 'demo' || trip.ended) return;
@@ -210,16 +216,18 @@ function incident(code, speed = 0, detail={}) {
       offense('red', '闯红灯', PRICES.penalties.red,{speed:abs(state.v)*3.6});
     }
   } else if (code === 'hit') {
-    if (!f.hitLock){
+    let row;
+    if (!f.hitLock||detail.r100FreshRearEnd&&r100ActualRearEnd(detail)){
       const evidence={...detail,speed:abs(speed)*3.6,limit:speedLimit(state)};
       const impact=detail.relativeSpeed??evidence.speed;
       const decision=detail.actualImpact&&detail.cause==='vehicle'?r70GameResponsibility(detail.r70Contact):'';
       const behavior=decision.includes('追尾')?'追尾碰撞':decision.includes('倒车')?'倒车碰撞':detail.actualImpact?'车辆碰撞':'碰撞维修';
-      offense('hit',behavior,PRICES.repair[impact/3.6>=8?2:impact/3.6>=4?1:0],evidence);
+      row=offense('hit',behavior,PRICES.repair[impact/3.6>=8?2:impact/3.6>=4?1:0],evidence);
     }
     f.hitLock = true;
     f.touch = trip.time;
     f.clear = 0;
+    return row;
   } else if (code === 'priority' && trip.time > (f.yieldAgain ?? -1)) {
     f.yieldAgain = trip.time + 12;
     offense('priority', '未礼让行人', PRICES.penalties.priority);

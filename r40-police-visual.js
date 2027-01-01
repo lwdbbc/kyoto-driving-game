@@ -4,7 +4,7 @@
 // render target, light source, route, collision geometry or pursuit decision.
 const r40PoliceVisual=(()=>{
   const pools=new Map(),screen=document.getElementById('r40-pursuit-edge');
-  const preview=document.createElement('div');preview.id='r40-rear-preview';preview.hidden=true;preview.setAttribute('aria-hidden','true');preview.innerHTML='<span>追捕 · 后方实景</span>';document.body.appendChild(preview);
+  const preview=document.createElement('div');preview.id='r40-rear-preview';preview.hidden=true;preview.setAttribute('aria-hidden','true');preview.title='追捕 · 后方实景';preview.innerHTML='<span>后视</span>';document.body.appendChild(preview);
   const reducedPref=window.matchMedia('(prefers-reduced-motion: reduce)');
   const metrics={active:false,reduced:false,sources:[],rearMirror:false,centerFov:31,edge:'',red:0,blue:0,groundTriangles:0,groundMeshes:0,geometryUpdates:0,maskChecks:0,exteriorPreview:false,previewRefreshes:0,previewComposites:0,previewCadence:0,previewBox:null,rearSubject:'',interceptionShot:false,impactVisible:false};
   let capMats=null,haloMats=null,oldCaps=null,oldHalos=null,priorLabel='',priorEdge='',lastMirrorFov=31;

@@ -70,11 +70,14 @@ const startupR20=(()=>{
     return u.href;
   }
   function priority(input){
+    // R102: the three small, shared pedestrian rigs must be usable before
+    // a phone reaches the first busy street, even when optional coach,
+    // atlas or storefront decoders occupy the serial Apple queue.
+    if(/road-r97\.webp/.test(input))return -.25;
+    if(/(?:man|woman|business)-rig-r10-lod\.glb/.test(input))return -.18;
     if(/policeman|east-asian-man-head|green-coachwork|traffic\/(lead|opposite)/.test(input))return 0;
     // Core vehicles/police remain first. A small shared life texture or
     // low-LOD rig must not sit behind dozens of unrelated optional models.
-    if(/road-r97\.webp/.test(input))return .2; // preserve R100 sharp road first
-    if(/(?:man|woman|business)-rig-r10-lod\.glb/.test(input))return .35;
     if(/(?:heads-r98\.glb|people-r98-atlas\.webp)/.test(input))return .45;
     if(/(?:merchant-display\.webp|shop-interior-life\.webp|shopfronts-r12\.webp)/.test(input))return .5;
     // Keep the accepted road/paving materials ahead of optional facade/cloth.
@@ -103,6 +106,19 @@ const startupR20=(()=>{
   function enqueue(input,load){
     return new Promise((resolve,reject)=>{pending.push({priority:priority(input),seq:seq++,heavy:apple&&personAsset(input),load,resolve,reject});stats.queued=pending.length;pump();});
   }
+  // Fetch the small, self-contained GLBs together after first playable
+  // paint. Network waiting must not occupy the single Apple decode slot.
+  // Their actual GLTF texture/geometry parsing still uses that same queue.
+  // Relative paths, immutable URL version and original fit budget are retained.
+  function crowdGLB(input){
+    if(!apple||typeof fetch!=='function'||!THREE.GLTFLoader?.prototype?.parseAsync)return new THREE.GLTFLoader().loadAsync(input);
+    const href=url(input),base=new URL('.',href).href;
+    return fetch(href,{cache:'force-cache'}).then(response=>{
+      if(!response.ok)throw Error('crowd fetch '+response.status);
+      return response.arrayBuffer();
+    }).then(bytes=>enqueue(input,()=>new THREE.GLTFLoader().parseAsync(bytes,base).then(g=>fitPerson(g,false,false))))
+    .catch(()=>new THREE.GLTFLoader().loadAsync(input));
+  }
   function install(){
     THREE.DefaultLoadingManager.setURLModifier(url);
     // Only explicit optional asset loads are queued. Internal GLTF texture
@@ -117,11 +133,17 @@ const startupR20=(()=>{
     if(started)return;started=true;firstReady=performance.now();stats.firstReadyMs=firstReady;
     // Two RAFs allow the first playable canvas and controls to be painted.
     // A short task fallback avoids locking the queue on browser tab resume.
-    const open=()=>{if(allowed)return;allowed=true;pump();};
+    const open=()=>{
+      if(allowed)return;
+      // Only the real user-selected standard/high mode prefetches this art.
+      // Compact artifacts are not downloaded on the initial critical path.
+      if(typeof gionCrowd!=='undefined'&&typeof qualityMode!=='undefined'&&qualityMode!=='eco')gionCrowd.preloadShared?.();
+      allowed=true;pump();
+    };
     requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(open,120)));
     setTimeout(open,800);
   }
   document.addEventListener('visibilitychange',pump);
   install();
-  return {url,ready,get allowed(){return allowed;},stats,textureBudget};
+  return {url,ready,crowdGLB,get allowed(){return allowed;},stats,textureBudget};
 })();

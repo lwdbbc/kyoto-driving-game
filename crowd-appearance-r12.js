@@ -36,6 +36,14 @@ const crowdAppearanceR12=(()=>{
  ['高个女青年',1,'youth',1.78,.90,0xb9b1ab,0x55765e,1,'dark','crossbody',0x8d5141],
  ['男童游客',0,'child',1.32,.99,0x5c9b91,0x676064,2,'brown','childpack',0xb25943],
  ['女生游客',1,'child',1.28,.96,0xd4a24c,0x526b63,1,'dark','basecap',0x6d5985],
+    // R102 attraction-specific visitors; original 0–31 roster is unchanged.
+    ['和服游客·桔梗',1,'youth',1.64,.97,0x60688c,0xd9bd79,0,'dark','kimono',0xdbe0cc],
+    ['和服游客·朱茶',1,'adult',1.61,1.04,0x9c4945,0xe0c58b,1,'dark','kimono',0xf0d3a8],
+    ['和服游客·青竹',1,'adult',1.68,1.00,0x487c78,0xe5bca3,2,'brown','kimono',0xdcc47c],
+    ['和服游客·藤紫',1,'elder',1.53,1.09,0x826789,0xd4b99b,0,'silver','kimono',0xece0c9],
+    ['购物游客',1,'adult',1.66,1.01,0xc58c60,0x52617c,1,'brown','shoppingbag',0xe4d2a9],
+    ['男购物游客',0,'adult',1.78,1.08,0x62866d,0x5d6372,0,'dark','shoppingbag',0xa88663],
+
   ];
   const kinds=['man-rig','woman-rig','business-rig'],profiles=raw.map((a,id)=>({id,role:a[0],kind:kinds[a[1]],age:a[2],h:a[3],w:a[4],top:a[5],bottom:a[6],pattern:a[7],hair:a[8],accent:a[9],trim:a[10]}));
   const assigned=new Map();
@@ -233,6 +241,43 @@ const crowdAppearanceR12=(()=>{
       box(torso,c,0,h*.71,front-.012*k,.18*k*w,.20*k,.024*k);
       box(torso,0xb9ad91,-.059*k,h*.575,front-.037*k,.103*k,.072*k,.010*k);
       for(const sign of [-1,1])box(torso,c,sign*.075*k,h*.75,front,.021*k,.20*k,.020*k);
+    }
+    // A real robe silhouette, crossed white eri, broad obi and drum
+    // knot identify Kyoto kimono visitors from front and rear. One merged
+    // torso/hips batch, no extra bitmap, no simulated skirt billboard.
+    // The existing photographic face and walking skeleton remain intact.
+    if(a==='kimono'){
+      const hips=n.model.getObjectByName('Hips')||torso;
+      const rings=[[.55,.185,.141],[.47,.199,.153],[.31,.205,.165],[.15,.220,.175],[.065,.219,.179]];
+      const p=[],N=16;for(let i=0;i<rings.length;i++){const [yy,rx,rz]=rings[i];for(let j=0;j<=N;j++){const theta=j*Math.PI*2/N;p.push(Math.sin(theta)*rx*k*w,h*yy,Math.cos(theta)*rz*k);}}
+      const index=[];for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){const v=i*(N+1)+j;index.push(v,v+N+1,v+1,v+1,v+N+1,v+N+2);}
+      const skirt=new T.BufferGeometry();skirt.setAttribute('position',new T.Float32BufferAttribute(p,3));skirt.setIndex(index);skirt.computeVertexNormals();
+      add(hips,skirt,ap.top,0,0,0);
+      for(let d of [-1,1]){
+        box(torso,0xeae4d6,d*.056*k,h*.745,front-.019*k,.047*k,.223*k,.024*k,-d*.55);
+      }
+      box(torso,ap.bottom,0,h*.553,0,.349*k*w,.174*k,.303*k);
+      box(torso,ap.bottom,0,h*.563,back+.082*k,.242*k,.147*k,.128*k);
+      box(torso,c,0,h*.550,front-.032*k,.351*k*w,.023*k,.022*k);
+      box(torso,c,0,h*.550,back+.152*k,.255*k,.023*k,.021*k);
+      // Small alternating flower motifs hug the robe (not separate
+      // meshes); position each flower on an actual skirt surface ring.
+      for(let j=0;j<8;j++){
+        const th=(j*2.399+rec.variant*.17)%(2*Math.PI),yy=(.17+.047*(j%6))*h,rr=.209*k;
+        const cx=Math.sin(th)*rr*w,cz=Math.cos(th)*rr*.86;
+        for(let petal=0;petal<4;petal++){const angle=petal*Math.PI/2;
+          oval(hips,j%2?c:ap.bottom,cx+Math.cos(th)*.014*k*Math.sin(angle),yy+.015*k*Math.cos(angle),cz-Math.sin(th)*.014*k*Math.sin(angle),.014*k,.014*k,.014*k);
+        }
+      }
+    }else if(a==='shoppingbag'){
+      const sign=rec.variant%2?1:-1,xx=sign*.225*k*w,yy=h*.425;
+      const hand=n.model.getObjectByName(sign>0?'RightHand':'LeftHand')||torso;
+      // Paper bag carried beside the body, follows a real wrist joint.
+      box(hand,c,xx,yy,.018*k,.182*k,.218*k,.105*k);
+      box(hand,0xe2dcc5,xx,yy+.10*k,.018*k,.185*k,.023*k,.11*k);
+      for(const side of [-1,1]){
+        box(hand,0x80684b,xx+side*.047*k,yy+.173*k,.018*k,.011*k,.128*k,.012*k,-side*.12);
+      }
     }
     if(ap.kind==='business-rig'&&ap.accent!=='apron'){
       // Readable at driving distance: contrasting shirt collar and a tie.

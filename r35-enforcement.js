@@ -352,6 +352,51 @@ const r35Enforcement=(()=>{
   supportLights.a.name='r62-red';supportLights.b.name='r62-blue';
   car.root.visible=false;supportCar=car;return car;
  }
+ // R102: fictional accident arrival staging, separate from R92 evidence and
+ // the saved beginner chase controller. One second of distant siren, then
+ // a real moving cruiser enters on a clear lane. A stationary investigation
+ // starts no earlier than three seconds after the measured accident.
+ const R102_ARRIVAL=Object.freeze({entryAfter:1.05,nearAfter:3,deadline:5,nearDistance:21,deferNearUntil:2.5});
+ const r102Elapsed=c=>max(0,trip.time-c.r102Arrival.at);
+ function r102IncomingPose(p){
+  const c=trip.flags.r35Case,a=c?.r102Arrival;
+  if(!a||c.done||a.entryAt!==undefined||impoundScene.active||c.stage==='review')return null;
+  const elapsed=r102Elapsed(c),d=mix(78,44,sat(elapsed/R102_ARRIVAL.entryAfter));
+  // A presentation-only distant sound position; no invisible collision
+  // body, no remote stop order and no invented gameplay evidence.
+  return {x:p.x+sin(p.a)*d,s:p.s-cos(p.a)*d,incoming:true,gainFade:sat(elapsed/.50)};
+ }
+ function r102EntryPending(c){
+  return c?.r102Arrival&&c.r102Arrival.entryAt===undefined&&r102Elapsed(c)<R102_ARRIVAL.deadline;
+ }
+ function r102EarlyReview(c){
+  return c?.r102Arrival&&r102Elapsed(c)<R102_ARRIVAL.nearAfter;
+ }
+ function r102MarkArrival(p,c){
+  const a=c?.r102Arrival;if(!a||a.nearAt!==undefined||!impoundScene.active)return;
+  if(a.entryAt===undefined)r102RecordEntry(p,c);
+  const elapsed=r102Elapsed(c),distance=Math.hypot(impoundScene.x-p.x,impoundScene.s-p.s),near=localPatrol(p,R102_ARRIVAL.nearDistance);
+  // Independent physical proximity timestamp: a player deliberately
+  // reversing toward the approaching cruiser may reach it sooner than
+  // the ordinary 3–5s scene. Do not mislabel the minimum review beat
+  // as a measured physical distance crossing.
+  if(near&&a.physicalAt===undefined){
+   a.physicalAt=trip.time;
+   audit('r102-accident-first-proximity',p,{elapsed,distance:near.dist,unit:near.id,deadlineMet:elapsed<=R102_ARRIVAL.deadline});
+  }
+  if(elapsed>=R102_ARRIVAL.nearAfter&&near){
+   a.nearAt=trip.time;
+   audit('r102-accident-local-arrival',p,{elapsed,physicalElapsed:a.physicalAt-a.at,distance:near.dist,unit:near.id,entryElapsed:a.entryAt-a.at,deadlineMet:elapsed<=R102_ARRIVAL.deadline});
+  }else if(elapsed>R102_ARRIVAL.deadline&&!a.late){
+   a.late=true;audit('r102-accident-approach-obstructed',p,{elapsed,distance,note:'physical traffic and road clearance respected'});
+  }
+ }
+ function r102RecordEntry(p,c){
+  const a=c.r102Arrival;if(!a||a.entryAt!==undefined)return;
+  a.entryAt=trip.time;
+  const z=relative(p,impoundScene,p.a);
+  audit('r102-accident-cruiser-entry',p,{elapsed:r102Elapsed(c),distance:Math.hypot(impoundScene.x-p.x,impoundScene.s-p.s),behind:z.f<0,cruiserSpeed:abs(impoundScene.v)*3.6,pose:[impoundScene.x,impoundScene.s]});
+ }
  // R68 presentation easing for visible game NPC cars. The mesh root remains
  // at the exact collision pose. The shell load is cosmetic only.
  const r68Visual=new WeakMap();
@@ -427,17 +472,17 @@ const r35Enforcement=(()=>{
    r79StreamFade.set(item.layer,0,1);
   }
  }
- function r84Reveal(car,p,q){
+ function r84Reveal(car,p,q,incidentEntry=false){
   if(!context)return;
-  const dist=Math.hypot(q.x-p.x,q.s-p.s);
-  if(dist<45){r84FinishReveal(car);return;}
+  const dist=Math.hypot(q.x-p.x,q.s-p.s),near=incidentEntry?12:45;
+  if(dist<near){r84FinishReveal(car);return;}
   let item=r84Reveals.get(car.root);
   if(!item){
    const lights=new Set([...car.brake,...car.blink.flat(),...impoundBeacons,...impoundHalos,supportLights?.a,supportLights?.b]);
    const layer=r79StreamFade.prepare(car.root,true,o=>!lights.has(o)&&!/^r62-(red|blue)$/.test(o.name));
    item={layer};r84Reveals.set(car.root,item);
   }
-  item.at=trip.time;item.duration=1.55;item.pending=true;item.layer.alwaysFog=true;
+  item.at=trip.time;item.duration=incidentEntry?.9:1.55;item.near=near;item.pending=true;item.layer.alwaysFog=true;
   // Distant arrivals have a visible silhouette before their beacons
   // draw; never show only a light atop a fully discarded collider.
   r79StreamFade.set(item.layer,0,.4);
@@ -453,7 +498,7 @@ const r35Enforcement=(()=>{
   if(!item?.pending)return;
   const dist=Math.hypot(q.x-p.x,q.s-p.s);
   const t=trip.time<item.at?1:sat((trip.time-item.at)/item.duration);
-  if(t>=1||dist<45){r84FinishReveal(car);return;}
+  if(t>=1||dist<(item.near??45)){r84FinishReveal(car);return;}
   r79StreamFade.set(item.layer,0,mix(.4,1,ease(t)));
  }
  // Read-only on-demand QA evidence, not part of the normal render loop.
@@ -1525,7 +1570,7 @@ const r35Enforcement=(()=>{
  function show(msg,sub){
   const b=document.getElementById('impoundBanner');if(!b)return;b.hidden=false;b.dataset.stage='police';b.dataset.r35='yes';
   const c=trip.flags.r35Case;
-  const cue=c?.stage==='review'?[c.r62ArrestGesture?'请下车接受检查':'交警检查','请稍候']:
+  const cue=c?.r102Arrival&&c.r102Arrival.nearAt===undefined&&!c.r65Chasing&&c.stage!=='review'&&c.stage!=='released'?['警车正在赶来','请安全停车']:c?.stage==='review'?[c.r62ArrestGesture?'请下车接受检查':'交警检查','请稍候']:
    c?.r65Chasing&&(c.r99CooperateAge||0)>=R99_BEGINNER.cooperateSeconds&&!playerIntent(state)?['交警正在靠近','请保持停车']:c?.stage==='released'?['检查完毕','可以继续驾驶']:c?.stage==='patrol'?['巡逻搜索','暂时脱离 · 可继续驾驶']:support?.role==='r60-cross'&&c?.stage!=='search'?['前方警车','注意车辆']:c?.stage==='search'?['警笛渐远','注意路况']:c?.stage==='front-lock'||c?.stage==='checkpoint'||c?.stage==='block'||c?.stage==='terminal-close'||c?.stage==='terminal-wait'?['警车靠近','注意车辆']:c?(c.r65Chasing?['逃逸模式','请安全停车']:['交警到场','请安全停车']):['请安全停车','注意路况'];
   document.getElementById('impoundBanTitle').textContent=c?.r65Chasing&&!['review','released','patrol'].includes(c.stage)?'逃逸模式 · '+cue[0].replace(/^逃逸模式$/,'警车追来'):cue[0];
   document.getElementById('impoundBanSub').textContent=cue[1];
@@ -1541,16 +1586,18 @@ const r35Enforcement=(()=>{
  }
  function r92Arrived(p,c){
   if(c.r92PrimaryAt!==undefined)return;
-  c.r92PrimaryAt=trip.time;const z=relative(p,impoundScene,p.a);
+  c.r92PrimaryAt=trip.time;r102RecordEntry(p,c);const z=relative(p,impoundScene,p.a);
   audit('r92-primary-arrived',p,{elapsed:trip.time-(c.r86WarnAt??trip.time),distance:Math.hypot(p.x-impoundScene.x,p.s-impoundScene.s),behind:z.f<0});if(z.f>=0)audit('r92-rear-space-unavailable',p,{note:'safe visible approach instead of overlap'});
  }
  function spawnPatrol(p,g,c,initial=false){
-  const list=cars(p);
+  const list=cars(p),staged=c.r102Arrival&&c.r102Arrival.entryAt===undefined,elapsed=staged?r102Elapsed(c):Infinity;
+  if(staged&&elapsed<R102_ARRIVAL.entryAfter)return false;
   // Use other unobstructed, physical game lanes for incident arrival.
   if((c.r64SpawnRetry||0)>trip.time)return false;
   c.r64SpawnRetry=trip.time+.18;
   if(!g)return r65SpawnLocal(p,c,list);
-  for(const distance of [18,22,14,26,12,30,34,40,48,56,65]){
+  const distances=staged?(elapsed<R102_ARRIVAL.deferNearUntil?[37,33,41,30,45,52,60]:[32,28,24,20,18,14,12,38,46,55,65]):[18,22,14,26,12,30,34,40,48,56,65];
+  for(const distance of distances){
    const m=sat(g.m-g.dir*distance,g.lo,g.hi),own=pose(g,m);
    // Real roadside accident vehicles can obstruct the arrival path.
    // Choose the available adjacent game lane at spawn, and hold it
@@ -1559,10 +1606,11 @@ const r35Enforcement=(()=>{
    const lanes=obstructed?[1,0,.5]:[0,1,.5];
    for(const lane of lanes){
     const q=pose(g,m,lane);
-    if(c.r65Chasing&&!r84ArrivalClear(p,q))continue;
-    if(Math.hypot(q.x-p.x,q.s-p.s)>=11&&safePose(q)&&trafficClearPose(q,list)){
-     if(!placePolice(q,distance<0?0:min(18,max(5,Math.abs(p.v)*.90))))continue;impoundScene.active=true;impoundScene.phase='r35_tail';
-     c.policeM=m;c.policeKey=g.key;c.policeDir=g.dir;c.lane=lane;c.spawned=true;c.accidentBypass=lane===1;if(c.r65Chasing)r84Reveal(impoundCar,p,q);r92Arrived(p,c);return true;
+    if((c.r65Chasing||staged&&elapsed<R102_ARRIVAL.deadline)&&!r84ArrivalClear(p,q))continue;
+    const d=Math.hypot(q.x-p.x,q.s-p.s);
+    if(d>=(staged&&elapsed<R102_ARRIVAL.deferNearUntil?28:11)&&safePose(q)&&trafficClearPose(q,list)){
+     if(!placePolice(q,distance<0?0:min(18,max(staged?7:5,Math.abs(p.v)*.90))))continue;impoundScene.active=true;impoundScene.phase='r35_tail';
+     c.policeM=m;c.policeKey=g.key;c.policeDir=g.dir;c.lane=lane;c.spawned=true;c.accidentBypass=lane===1;if(c.r65Chasing||staged)r84Reveal(impoundCar,p,q,staged);r92Arrived(p,c);return true;
     }
    }
   }
@@ -1570,11 +1618,20 @@ const r35Enforcement=(()=>{
  }
  function r65SpawnLocal(p,c,list){
   // Nearby lawful game spawn on the existing drivable surface only.
-  for(const f of [-1,1])for(const d of [16,12,20,24,28,9,34,42,52])for(const l of [-2.05,2.05,0,-4.1,4.1]){
+  const staged=c.r102Arrival&&c.r102Arrival.entryAt===undefined,early=staged&&r102Elapsed(c)<R102_ARRIVAL.deferNearUntil;
+  const distances=staged?(early?[37,33,41,30,45,52]:[28,24,20,16,12,9,34,42,52]):[16,12,20,24,28,9,34,42,52];
+  for(const f of [-1,1])for(const d of distances)for(const l of [-2.05,2.05,0,-4.1,4.1]){
    const q={x:p.x-f*d*sin(p.a)+l*cos(p.a),s:p.s+f*d*cos(p.a)+l*sin(p.a),a:p.a};
-   if(c.r65Chasing&&!r84ArrivalClear(p,q))continue;
+   if((c.r65Chasing||staged&&r102Elapsed(c)<R102_ARRIVAL.deadline)&&!r84ArrivalClear(p,q))continue;
    if(!safePose(q)||!trafficClearPose(q,list)||carContactDepth(q,p)>0)continue;
-   if(!placePolice(q,0))continue;impoundScene.active=true;impoundScene.phase='r35_tail';c.spawned=true;if(c.r65Chasing)r84Reveal(impoundCar,p,q);const h=frame(q);if(h){c.policeKey=h.key;c.policeDir=h.dir;c.policeM=h.m;c.lane=closestLane(h,q).lane;}r92Arrived(p,c);return true;
+   // A distant generic entry near junctions must connect to the same
+   // physical road/deck. Reserve the proven older local fallback for
+   // obstructed scenes after the initial approach window.
+   if(early){
+    const deck=o=>gradeY(-o.x)+garageDepth(-o.x,o.s)+loopR26.deckOffset(o.x,o.s);
+    if(abs(deck(q)-deck(p))>2.5||![.15,.30,.45,.60,.75,.90].every(t=>roadPointClear(mix(q.x,p.x,t),mix(q.s,p.s,t))))continue;
+   }
+   const h=frame(q);if(!placePolice(q,staged&&h&&f<0?5:0))continue;impoundScene.active=true;impoundScene.phase='r35_tail';c.spawned=true;if(c.r65Chasing||staged)r84Reveal(impoundCar,p,q,staged);if(h){c.policeKey=h.key;c.policeDir=h.dir;c.policeM=h.m;c.lane=closestLane(h,q).lane;}r92Arrived(p,c);return true;
   }return false;
  }
  function startCase(p,g,repeated,reason,accident=false,req={}){
@@ -1589,7 +1646,14 @@ const r35Enforcement=(()=>{
   if(r31Autopilot.enabled)r31Autopilot.takeover('请安全停车');
   f.anchor=null;f.parking=0;f.parkingLock=false;f.parkingWarned=false;f.policeDispatched=false;f.officerWalking=false;
   resetImpoundScene();window._arrestSnapshotUrl='';window._captureArrestSnap=false;
-  spawnPatrol(p,g,c,true);
+  // Some measured vehicle collisions are classified by R92 as dangerous
+  // driving rather than a severe incident. Stage their visual responder too,
+  // without changing the case classification or its evidence/refusal paths.
+  const vehicleImpact=c.r70VehicleRows.some(i=>{const row=trip.infractions[i];return row?.code==='hit'&&row.actualImpact&&row.cause==='vehicle';});
+  if(accident||vehicleImpact){
+   c.r102Arrival={at:Number.isFinite(f.r52Crash?.at)?f.r52Crash.at:c.r86WarnAt};
+   audit('r102-accident-siren-cue',p,{elapsed:r102Elapsed(c),distance:78,entryAfter:R102_ARRIVAL.entryAfter});
+  }else spawnPatrol(p,g,c,true);
   show(accident?'🚨 事故现场检查 · 警车出动':'🚨 危险驾驶 · 警车出动','请停车配合检查');
   flash('请安全停车',1.2);
   if(typeof saveTrip==='function')saveTrip();
@@ -2544,7 +2608,7 @@ const r35Enforcement=(()=>{
   return localPatrol(p,13);
  }
  function r65TryStop(p,c,g,dt){
-  if(c.stage==='review'||c.r65Stopped<(c.r67Blocked?r67BlockedHold:.65))return false;
+  if(r102EarlyReview(c)||c.stage==='review'||c.r65Stopped<(c.r67Blocked?r67BlockedHold:.65))return false;
   const boxed=c.r65Chasing&&captureCandidate(p,c),blocked=!!c.r67Blocked;
   if(c.r65Chasing&&!boxed)return false;
   const willing=!playerIntent(p);
@@ -2614,7 +2678,8 @@ const r35Enforcement=(()=>{
    if(confirmed)r75EnterFlight(c);else{c.r65Chasing=false;c.severe=false;resumeChase(c);}
   }
   if(!c.r65Chasing){c.r75Mode='inspection';c.severe=false;if(support||r62Extra)clearSupport();}
-  if(r99Cooperate(p,c,dt))return true;
+  r102MarkArrival(p,c);
+  if(!r102EntryPending(c)&&!r102EarlyReview(c)&&r99Cooperate(p,c,dt))return true;
   if(c.stage==='patrol')return r83PatrolStep(p,c,dt);
   if(c.r75Mode==='flight'&&c.stage!=='review'){
    const level=r84Level(c),pace=r93Pace(c);
@@ -2945,5 +3010,5 @@ const r35Enforcement=(()=>{
  action.addEventListener('touchstart',e=>{if(!action.disabled){e.preventDefault();e.stopPropagation();rally();}},{passive:false});
  action.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')e.stopPropagation();});
  action.addEventListener('click',e=>{e.stopPropagation();rally();});
- return {beginnerProfile:R99_BEGINNER,audit,r92PoliceImpact,validateResponse,activeChase,activeFlight,r83Surrender,r83SurrenderUnit,r77CaptureReady,pedestrianStory,r65Response,priorityUnits,physicalClosure,roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,r62ExtraPose,renderSupport,r100PatrolVisualEvidence,clearSupport,brakeDirective,parkingPursuit,requestParkingCheck};
+ return {beginnerProfile:R99_BEGINNER,audit,r92PoliceImpact,validateResponse,activeChase,activeFlight,r83Surrender,r83SurrenderUnit,r77CaptureReady,pedestrianStory,r65Response,priorityUnits,physicalClosure,roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,r62ExtraPose,renderSupport,r100PatrolVisualEvidence,r102IncomingPose,clearSupport,brakeDirective,parkingPursuit,requestParkingCheck};
 })();

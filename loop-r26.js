@@ -676,7 +676,7 @@ const loopR26=(()=>{
  // Clear the through lane at the summit rather than stopping at d=850.
  for(let d=922;d<=940;d+=.5)pushNorth(-d,272+7*ease((d-922)/18));
  function northPoint(m){let i=1;while(i<northPath.length-1&&northPath[i].m<m)i++;let a=northPath[i-1],b=northPath[i],t=sat((m-a.m)/(b.m-a.m||1));return {x:mix(a.x,b.x,t),s:mix(a.s,b.s,t),a:Math.atan2(a.x-b.x,b.s-a.s)};}
- function createCar(dir){let mesh=dir>0?buildKyotoTaxi():buildKeiTruck(),kind=dir>0?'taxi':'truck';trafficArt.registerHill(mesh);return {mesh,kind,dir,m:dir>0?115:length-65,v:dir>0?6.5:6.4,pending:false,signalSide:0,serial:1,commitNorth:false,turned:false,met:false,phase:'lane'};}
+ function createCar(dir){let mesh=dir>0?buildKyotoTaxi():buildKeiTruck(),kind=dir>0?'taxi':'truck';trafficArt.registerHill(mesh,kind);return {mesh,kind,dir,m:dir>0?115:length-65,v:dir>0?6.5:6.4,pending:false,signalSide:0,serial:1,commitNorth:false,turned:false,met:false,phase:'lane'};}
  function trafficCars(physical=false){const list=cars.filter(c=>!c.pending&&(physical||c.mesh.root.visible));const bus=typeof r31Stops!=='undefined'?r31Stops.current():null;if(bus&&(physical||bus.mesh.root.visible))list.push(bus);return list;}
  function trafficGap(p,q){
   if(!q)return null;let best=null;

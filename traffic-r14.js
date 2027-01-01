@@ -50,7 +50,7 @@ const trafficR14=(()=>{
           vec3 cR14=diffuseColor.rgb;
           float lumR14=dot(cR14,vec3(.2126,.7152,.0722));
           float paintR14=0.;
-          ${kind==='opposite'?`paintR14=smoothstep(.027,.08,cR14.b-max(cR14.r,cR14.g));`:kind==='bus'?`paintR14=smoothstep(.022,.09,cR14.g-max(cR14.r,cR14.b));`:kind==='taxi'?`paintR14=(1.-smoothstep(.09,.26,lumR14))*smoothstep(.38,.58,trafficP.y)*smoothstep(.80,.93,abs(trafficP.x))*(1.-smoothstep(1.8,2.05,abs(trafficP.z)));`:`paintR14=smoothstep(.26,.52,lumR14)*smoothstep(.30,.55,trafficP.y)*(1.-smoothstep(${kind==='truck'?'1.50':'2.10'},${kind==='truck'?'1.68':'2.37'},abs(trafficP.z)));`}
+          ${kind==='opposite'?`paintR14=smoothstep(.027,.08,cR14.b-max(cR14.r,cR14.g));`:kind==='bus'?`paintR14=smoothstep(.022,.09,cR14.g-max(cR14.r,cR14.b));`:kind==='taxi'?`paintR14=(1.-smoothstep(.09,.26,lumR14))*smoothstep(.36,.55,trafficP.y)*(1.-smoothstep(1.91,2.22,abs(trafficP.z)));`:`paintR14=smoothstep(.26,.52,lumR14)*smoothstep(.30,.55,trafficP.y)*(1.-smoothstep(${kind==='truck'?'1.50':'2.10'},${kind==='truck'?'1.68':'2.37'},abs(trafficP.z)));`}
           paintR14*=1.-glassR14;
           vec3 dyedR14=r14Color*clamp(${kind==='opposite'?'lumR14*4.2':kind==='taxi'?'lumR14*7.0':kind==='bus'?'lumR14*2.7':'lumR14*1.4'},.23,1.25);
           diffuseColor.rgb=mix(cR14,dyedR14,paintR14*.94);

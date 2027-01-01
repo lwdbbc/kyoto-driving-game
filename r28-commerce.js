@@ -4,7 +4,7 @@
 // Moving shoppers are registered with routeLife's shared, bounded skin pool.
 const r28Commerce=(()=>{
  const stats={ninen:0,sannen:0,potteryDisplays:0,teaTerraces:0,ninenVisitors:0,sannenVisitors:0,towers:0,zones:0,shopTypes:{ninen:{},sannen:{}},shopFronts:[],r32DetailZones:0,r32DetailShops:0,r32ActiveZones:0,r32ActiveShops:0,r32DetailTriangles:0,r36WindowInteriors:0,r36DoorInteriors:0,r36InteriorTypes:{},r101ProxyShops:0,r101ProxyOpenings:0,r101OpenSigns:0};
- const built=new Set(),registered=new Set(),photoMats={},nearDetail=new Map(),facadeMats=new Map(),nearAreas=[{name:'ninen',x:-590,s:318},{name:'sannen',x:-115,s:286}];
+ const built=new Set(),registered=new Set(),registeredHot=new Set(),photoMats={},nearDetail=new Map(),facadeMats=new Map(),nearAreas=[{name:'ninen',x:-590,s:318},{name:'sannen',x:-115,s:286}];
  const left=-2.45,right=6.55,frontL=-5.45,frontR=9.55,shopPitch=7.6;
  let lampAmber,lampRed,photo,interior,plasterMap,timberMap,clothMap,stoneWarm,stoneDark,originalWarm,originalDark,stockBound=false,lastSeason='',goodsSigns=new Map(),stockFallback=null,interiorFallback=null,openSign=null;
  const clay=0xbd8b5a,woodGold=0x735136,woodDark=0x342722,woodRed=0x773c33,iron=0x403b39,white=0xf3e7c9,blue=0x344f77;
@@ -537,6 +537,25 @@ const r28Commerce=(()=>{
    routeLife.registerLoopVisitor(e.x,e.y,-e.s,dx,dz,a.name==='ninen'?'r28Pottery':'r28Tea',(a.name==='ninen'?[1,1,0,3,0]:[2,3,0,2,1])[j%5],j*2+(side>0?1:0),{face:q.a+(side<0?PI/2:-PI/2),identityKey:key});
    if(a.name==='ninen')stats.ninenVisitors++;else stats.sannenVisitors++;
   }
+  // Second, independent frontage lane on the real 2.9m stone apron.
+  // Keep the old walking lane and original registration intact. These
+  // narrower steps/visits are clustered near a sight, not ordinary road.
+  const hotStep=5.45;for(let j=Math.max(1,Math.ceil((lo-2.7)/hotStep));j*hotStep+2.7<hi;j++){
+   const m=j*hotStep+2.7,q=loopR26.point(m),a=area(q);if(!a)continue;
+   if(side<0&&(!safeLeft(q,a,2.5)||busClear(m,2.5)))continue;
+   const key=a.name+':hot:'+side+':'+j;if(registeredHot.has(key))continue;
+   const lateral=side<0?left-1.76:right+1.76,e=coord(q,lateral);
+   const dx=-Math.sin(q.a),dz=-Math.cos(q.a);
+   if([-1,0,1].some(t=>{
+     const x=e.x+dx*t*.68,z=-e.s+dz*t*.68;
+     return roadPointClear(x,-z)||!r45Solid.walkerClear(x,e.y,z,.34);
+   }))continue;
+   const profiles=[32,25,34,4,10,13,35,15,33,5,12,36,19,20];
+   routeLife.registerLoopVisitor(e.x,e.y,-e.s,dx,dz,a.name==='ninen'?'r28Pottery':'r28Tea',j%4,j*2+(side>0?1:0),{site:a.name,profile:profiles[(j+(side>0?5:0))%profiles.length],face:q.a+(side<0?PI/2:-PI/2),identityKey:key});
+   registeredHot.add(key);
+   const count=a.name==='ninen'?'r102NinenVisitors':'r102SannenVisitors';
+   stats[count]=(stats[count]||0)+1;
+  }
  }
  // R79: shared placement records drive both the distant silhouettes and
  // original detailed facades. No speculative buildings, shifted entrances
@@ -665,5 +684,5 @@ const r28Commerce=(()=>{
    lastSeason=seasonR21.id;seasonR21.surface?.(stoneWarm,originalWarm,.40);seasonR21.surface?.(stoneDark,originalDark,.39);
   }
  }
- return {build,prepareBuild,proxy,update,stats,sharedStockFallback,sharedInteriorFallback,get registeredVisitors(){return registered.size;}};
+ return {build,prepareBuild,proxy,update,stats,sharedStockFallback,sharedInteriorFallback,get registeredVisitors(){return registered.size;},get registeredHotVisitors(){return registeredHot.size;}};
 })();

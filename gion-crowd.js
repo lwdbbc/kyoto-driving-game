@@ -243,15 +243,16 @@ const gionCrowd=(()=>{
   }
   function load(){
     if(!context||!T.GLTFLoader)return;if(started){if(!peopleAtlas&&!atlasJob)loadFaces();return;}started=true;
+    // Queue all three existing compact sources immediately, not one only
+    // after the previous decode. Apple fetches them concurrently but decodes
+    // one at a time. The exact source meshes, textures and animation clips
+    // are published independently of the heavier face and near-rig assets.
+    for(const k of kinds)startupR20.crowdGLB(root+k+'-r10-lod.glb?v=1').then(a=>liteModels.set(k,a)).catch(e=>{stats.errors++;console.warn('R10 lite rig fallback',k,e);});
     loadFaces();
-    // Publish each completed shared body immediately. The optional face atlas
-    // is prioritized but cannot gate the entire pedestrian roster. A body
-    // preserves the R97 source and motion until its R98 atlas can be fitted.
     (async()=>{for(const k of kinds){
       try{const a=await new T.GLTFLoader().loadAsync(root+k+'-crowd.glb?v=1');models.set(k,a)}
       catch(e){stats.errors++;console.warn('crowd rig fallback',k,e)}finally{nearSettled.add(k);}
     }})();
-    (async()=>{for(const k of kinds){try{const a=await new T.GLTFLoader().loadAsync(root+k+'-r10-lod.glb?v=1');liteModels.set(k,a)}catch(e){stats.errors++;console.warn('R10 lite rig fallback',k,e);}}})();
   }
 
   people.forEach(crowdAppearanceR12.dress);
@@ -308,6 +309,123 @@ const gionCrowd=(()=>{
     const n={g,model,mixer,clip,head,spine,arm,forearm,detail,lite,awaitAtlas:pendingAtlasParts.length>0,pendingAtlasParts,atlasRec:rec,h:rec.h,variant:rec.variant,phase:rec.offset*.65,heading:0,lastX:null,lastS:null,rest:null};
     if(rec.appearance){n.integratedFace=skins.some(o=>!!o.userData.r94Face);crowdAppearanceR12.accessories(n,rec);}crowdMotionR10.capture(n);n.stride=crowdMotionR10.stride(n,rec.h,rec.kind+(lite?'-lite':'-near'));return n;
   }
+  // Cold-network safety: a one-draw articulated pedestrian built from
+  // local primitives, only until the original compact/near GLB is ready.
+  // This is the pre-existing game-like geometry style, not a replacement
+  // for the R98 photographed body/face. No network or new texture is used.
+  // Refit the real mesh in the SAME collision root (below); a casualty
+  // currently owned by incident animation is never swapped underneath it.
+  const starterMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.89,metalness:0,side:T.DoubleSide});
+  let starterBudget=0;
+  function makeStarter(rec,lite=true){
+    const ap=rec.appearance,h=rec.h||1.7,k=h/1.7,w=rec.w||1,g=new T.Group(),model=new T.Group(),bones=[],ids=new Map();
+    const bone=(name,parent,x,y,z)=>{const b=new T.Bone();b.name=name;b.position.set(x*k*w,y*k,z*k);(parent||model).add(b);ids.set(name,bones.length);bones.push(b);return b;};
+    const hips=bone('Hips',null,0,.91,0),spine=bone('Spine02',hips,0,.17,0),mid=bone('Spine01',spine,0,.10,0),chest=bone('Spine',mid,0,.09,0),neck=bone('neck',chest,0,.20,0),head=bone('Head',neck,0,.10,0);
+    for(const [side,sign] of [['Left',-1],['Right',1]]){
+      const up=bone(side+'UpLeg',hips,sign*.088,-.025,0),leg=bone(side+'Leg',up,0,-.38,0),foot=bone(side+'Foot',leg,0,-.408,0);bone(side+'ToeBase',foot,0,-.046,-.070);
+      const shoulder=bone(side+'Shoulder',chest,sign*.142,.105,0),arm=bone(side+'Arm',shoulder,sign*.055,0,0),fore=bone(side+'ForeArm',arm,sign*.015,-.238,0);bone(side+'Hand',fore,0,-.232,0);
+    }
+    g.add(model);g.updateMatrixWorld(true);
+    const pos=[],normal=[],colors=[],si=[],sw=[],matrix=new T.Matrix4(),obj=new T.Object3D(),skin=new T.Color([0xe7bc9c,0xd5ab90,0xe6c3a6,0xcda88e,0xe8bea0][(rec.variant>>>0)%5]);
+    const top=ap?.top??0x59747d,bottom=ap?.bottom??0x394b60,hair=ap?.hair==='silver'?0xb0aaa1:ap?.hair==='brown'?0x634732:0x302722,trim=ap?.trim??0x9b805d,a=ap?.accent||'',kimono=a==='kimono';
+    function part(name,geometry,color,x,y,z,xx=1,yy=1,zz=1,rx=0,ry=0,rz=0){
+      obj.position.set(x*k*w,y*k,z*k);obj.scale.set(xx*k*w,yy*k,zz*k);obj.rotation.set(rx,ry,rz);obj.updateMatrix();
+      const q=geometry.index?geometry.toNonIndexed():geometry;matrix.copy(obj.matrix);q.applyMatrix4(matrix);
+      const v=q.attributes.position,n=q.attributes.normal,c=new T.Color(color),index=ids.get(name)||0;
+      for(let i=0;i<v.count;i++){pos.push(v.getX(i),v.getY(i),v.getZ(i));normal.push(n.getX(i),n.getY(i),n.getZ(i));colors.push(c.r,c.g,c.b);si.push(index,0,0,0);sw.push(1,0,0,0);}
+      if(q!==geometry)q.dispose();geometry.dispose();
+    }
+    const ell=(b,c,x,y,z,dx,dy,dz,rx=0,ry=0,rz=0)=>part(b,new T.SphereGeometry(1,8,6),c,x,y,z,dx,dy,dz,rx,ry,rz);
+    const rect=(b,c,x,y,z,dx,dy,dz,rx=0,ry=0,rz=0)=>part(b,new T.BoxGeometry(1,1,1),c,x,y,z,dx,dy,dz,rx,ry,rz);
+    // Human silhouette and facial details with real depth, no alpha cards.
+    ell('Hips',bottom,0,.91,0,.169,.120,.105);
+    ell('Spine02',top,0,1.11,.005,.168,.245,.102);
+    ell('Spine',top,0,1.30,0,.196,.111,.113);
+    ell('neck',skin,0,1.48,0,.052,.077,.054);
+    const child=ap?.age==='child',hr=child?.109:.096;
+    ell('Head',skin,0,1.57,-.005,hr,.116,.091);
+    ell('Head',hair,0,1.635,.017,hr*1.05,.065,.095);
+    ell('Head',hair,0,1.583,.054,hr*.98,.093,.054);
+    for(const sign of [-1,1]){
+      ell('Head',skin,sign*hr*.92,1.565,.006,.016,.026,.018);
+      ell('Head',0x3e342e,sign*.034,1.589,-.083,.013,.005,.005);
+      ell('Head',0x2d2623,sign*.035,1.604,-.078,.015,.003,.004);
+    }
+    ell('Head',skin,0,1.568,-.095,.014,.019,.018);
+    ell('Head',0x946057,0,1.536,-.079,.025,.0035,.006);
+    if(a==='bun'||a==='pony'||kimono)ell('Head',hair,0,1.61,.103,.049,.053,.045);
+    for(const [side,sign] of [['Left',-1],['Right',1]]){
+      ell(side+'UpLeg',bottom,sign*.088,.697,0,.077,.222,.076);
+      ell(side+'Leg',bottom,sign*.088,.302,0,.063,.216,.063);
+      ell(side+'Foot',0x383633,sign*.088,.046,-.030,.073,.049,.122);
+      const armX=sign*.198;
+      ell(side+'Arm',top,armX,1.274,0,.067,.151,.063,0,0,sign*.10);
+      ell(side+'ForeArm',kimono?top:skin,sign*.212,1.05,0,.050,.131,.049);
+      ell(side+'Hand',skin,sign*.212,.911,0,.044,.073,.037);
+    }
+    if(kimono){
+      // Low-polygon seamed robe and obi, short natural steps in hem.
+      part('Hips',new T.CylinderGeometry(.164,.222,.80,12,4,true),top,0,.47,0,1,1,.79);
+      rect('Spine02',bottom,0,.98,0,.352,.172,.239);
+      rect('Spine02',bottom,0,1.003,.151,.23,.164,.075);
+      rect('Spine02',trim,0,.978,-.126,.356,.023,.019);
+      for(const sign of [-1,1])rect('Spine',0xe5dcd0,sign*.048,1.27,-.105,.041,.217,.019,0,0,-sign*.53);
+    }else if(a==='sunhat'||a==='flatcap'||a==='basecap'){
+      ell('Head',trim,0,1.651,-.005,.121,.047,.116);
+      ell('Head',trim,0,1.633,a==='sunhat'?0:-.052,a==='sunhat'?.167:.118,.012,a==='sunhat'?.16:.129);
+    }else if(a==='camera'){
+      rect('Spine',0x302e2d,0,1.19,-.142,.12,.09,.053);
+      ell('Spine',0x25272b,0,1.192,-.184,.039,.036,.027);
+      for(const sign of [-1,1])rect('Spine',0x574337,sign*.064,1.28,-.105,.013,.17,.016,0,0,-sign*.14);
+    }else if(a==='backpack'||a==='childpack'){
+      ell('Spine02',trim,0,1.18,.133,.138,.193,.09);
+      for(const sign of [-1,1])rect('Spine',trim,sign*.103,1.25,-.093,.025,.26,.019);
+    }else if(['shoppingbag','tote','briefcase','crossbody'].includes(a)){
+      rect('RightHand',trim,.247,.795,0,.16,.213,.102);
+      for(const sign of [-1,1])rect('RightHand',0x7d694e,.247+sign*.042,.941,0,.013,.082,.013);
+    }else if(a==='apron')rect('Spine02',trim,0,1.12,-.106,.29,.29,.023);
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));geometry.setAttribute('normal',new T.Float32BufferAttribute(normal,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4));geometry.computeBoundingSphere();
+    const body=new T.SkinnedMesh(geometry,starterMat);body.name='R102 temporary articulated pedestrian';body.castShadow=false;body.receiveShadow=true;
+    model.add(body);g.updateMatrixWorld(true);body.bind(new T.Skeleton(bones));
+    const times=[0,.25,.5,.75,1],tracks=[];
+    function track(name,angles){const out=[];for(const a of angles){const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),a);out.push(q.x,q.y,q.z,q.w);}tracks.push(new T.QuaternionKeyframeTrack(name+'.quaternion',times,out));}
+    for(const [side,sign] of [['Left',1],['Right',-1]]){
+      const step=kimono?.25:.43,leg=kimono?.19:.45,arm=kimono?.12:.30;
+      track(side+'UpLeg',[0,step*sign,0,-step*sign,0]);
+      track(side+'Leg',[.05,sign>0?0:-leg,.05,sign>0?-leg:0,.05]);
+      track(side+'Arm',[0,-arm*sign,0,arm*sign,0]);
+      track(side+'ForeArm',[-.11,-.23,-.11,-.23,-.11]);
+    }
+    const clip=new T.AnimationClip('walk',1,tracks),mixer=new T.AnimationMixer(model);mixer.clipAction(clip).play();
+    const shadeMesh=shadow(g,0,0,.57*w*(h/1.7),.38*(h/1.7),.009);shadeMesh.castShadow=false;
+    g.visible=false;scene.add(g);
+    const n={g,model,mixer,clip,head,spine,detail:false,lite,starter:true,starterGeometry:geometry,atlasRec:rec,h,appearance:ap,variant:rec.variant,phase:rec.offset*.65,heading:0,lastX:null,lastS:null,rest:null};
+    crowdMotionR10.capture(n);n.stride=(kimono?.72:1.07)*k;return n;
+  }
+  function disposeStarter(n){
+    if(!n?.starter)return;
+    n.starterGeometry?.dispose();
+    n.g.traverse(o=>{if(o.isSkinnedMesh)o.skeleton?.dispose?.();});
+    for(const prop of Object.values(n.props||{})){scene.remove(prop);prop.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});}
+    n.props=null; // a promoted photographer must acquire a live held prop
+    n.mixer?.stopAllAction();n.mixer?.uncacheRoot(n.model);
+  }
+  function promoteStarter(n){
+    if(!n?.starter||starterBudget<=0||r62Incident.activeSource(n.g))return false;
+    const r=n.atlasRec,canNear=models.has(r.kind),canLite=liteModels.has(r.kind);
+    if(!canNear&&!canLite)return false;
+    const lite=n.lite?canLite:!canNear;
+    const actualLite=lite&&canLite;
+    const real=makePerson(r,false,null,actualLite);if(!real)return false;
+    starterBudget--;const root=n.g,pose={lastX:n.lastX,lastS:n.lastS,phase:n.phase,heading:n.heading},show=root.visible;
+    disposeStarter(n);
+    // Transfer the full authored skeleton to the existing root (its
+    // world transform, pedestrian collision identity and visibility stay).
+    root.clear();for(const o of [...real.g.children])root.add(o);
+    scene.remove(real.g);Object.assign(n,real,pose,{g:root,starter:false,starterGeometry:null,animTime:null});
+    root.visible=show;root.updateMatrixWorld(true);stats.r102Promoted=(stats.r102Promoted||0)+1;return true;
+  }
   // Promote the original actor's mesh and material in place as the optional
   // atlas arrives. Never remove a visible person, reset their walk phase,
   // replace their skeleton or change the collision/incident root. The source
@@ -353,7 +471,7 @@ const gionCrowd=(()=>{
   let lastTime=null;
   function update(active,cam,originals){
     Object.assign(stats,{behaviors:{},walkers:0,portraitVisitors:0,nearRigs:0,farRigs:0,total:0,moving:0,gesturing:0,static:0,visible:0,visibleMoving:0,visibleGesturing:0,visibleStatic:0,avoided:0,overlaps:0,activeFeet:0,rigMissing:0});
-    atlasPromoteBudget=typeof r97SceneBudget==='function'&&r97SceneBudget()>=2?1:2;
+    atlasPromoteBudget=typeof r97SceneBudget==='function'&&r97SceneBudget()>=2?1:2;starterBudget=typeof r97SceneBudget==='function'&&r97SceneBudget()>=2?1:2;
     if(active)load();const time=typeof state!=='undefined'?state.time:0;
     const dt=lastTime===null||time<lastTime||time-lastTime>.6?.18:Math.max(0,time-lastTime);lastTime=time;
     if(!cam)return;cam.getWorldDirection(viewDir);cam.updateMatrixWorld(true);
@@ -362,7 +480,7 @@ const gionCrowd=(()=>{
     for(const rec of people){
       const p=sample(rec,time);rec.pose=p;const dist=Math.hypot(p.x-cam.position.x,p.s+cam.position.z);rec.dist=dist;
       rec.relevance=dist+((p.x-cam.position.x)*viewDir.x+(-p.s-cam.position.z)*viewDir.z<-2?45:0);
-      if(active&&dist<56&&p.action!=='inside'&&(models.has(rec.kind)||liteModels.has(rec.kind)))eligible.push(rec);
+      if(active&&dist<56&&p.action!=='inside')eligible.push(rec);
     }
     eligible.sort((a,b)=>a.relevance-b.relevance);
     const weak=typeof shadowRes==='number'&&shadowRes<=512, mobile=typeof touchDevice!=='undefined'&&touchDevice;
@@ -398,25 +516,28 @@ const gionCrowd=(()=>{
     }
     for(const [idx,rec] of chosen.entries()){
       const preferNear=idx<nearLimit&&rec.dist<24;
-      if(preferNear&&!models.has(rec.kind)&&!nearSettled.has(rec.kind)){visible.delete(rec);continue;}
-      const useNear=preferNear&&models.has(rec.kind),useLite=!useNear&&liteModels.has(rec.kind);
+      // A ready authored compact rig is preferable to an empty sidewalk.
+      const useNear=(preferNear||!liteModels.has(rec.kind))&&models.has(rec.kind),useLite=!useNear&&liteModels.has(rec.kind);
       // If optional compact assets have not arrived, do not replace static
       // cutouts with dozens of costly full rigs. Let the crowd populate as
       // the 3 shared LOD files finish; still retain the original street.
-      if(!useNear&&!useLite){stats.rigMissing++;visible.delete(rec);continue;}
-      rec.nodes??={};let key=useLite?'lite':'near';
+      const ready=useNear||useLite;
+      if(!ready){stats.rigMissing++;sphere.center.set(rec.pose.x,rec.h*.56,-rec.pose.s);
+        if(rec.dist>14&&!frustum.intersectsSphere(sphere)){visible.delete(rec);continue;}}
+      rec.nodes??={};let key=ready?(useLite?'lite':'near'):(preferNear?'near':'lite');
       // LOD hysteresis, no abrupt change at the camera's nearest range.
       if(rec.activeKey==='near'&&rec.dist<17&&rec.nodes.near&&idx<nearLimit+3)key='near';
       if(rec.activeKey==='lite'&&rec.dist>20&&rec.nodes.lite)key='lite';
+      if(rec.activeKey&&rec.nodes[rec.activeKey]?.starter&&rec.nodes[rec.activeKey].g.visible)key=rec.activeKey;
       if(rec.activeKey&&rec.activeKey!==key&&rec.nodes[rec.activeKey]?.g.visible&&rec.dist<22){sphere.center.set(rec.pose.x,.97,-rec.pose.s);if(frustum.intersectsSphere(sphere))key=rec.activeKey;}
-      if(!rec.nodes[key]&&budget>0){const hero=key==='near'&&highTier&&!weak&&idx<2&&rec.dist<15&&originals?.has(rec.kind);rec.nodes[key]=makePerson(rec,hero,originals,key==='lite');budget--;}
+      if(!rec.nodes[key]&&budget>0){const hero=key==='near'&&highTier&&!weak&&idx<2&&rec.dist<15&&originals?.has(rec.kind);rec.nodes[key]=ready?makePerson(rec,hero,originals,key==='lite'):makeStarter(rec,key==='lite');budget--;}
       if(!rec.nodes[key]){key=rec.activeKey||key;if(!rec.nodes[key]){visible.delete(rec);continue;}}
       rec.activeKey=key;rec.node=rec.nodes[key];
     }
     const placed=chosen.filter(rec=>rec.node?.g.visible&&rec.node.lastX!==null).map(rec=>({id:rec.variant,x:rec.node.lastX,s:rec.node.lastS}));
     for(const rec of people){
       const n=rec.node,p=rec.pose;
-      if(visible.has(rec)&&n?.awaitAtlas)promoteAtlas(n);
+      if(visible.has(rec)&&n?.starter)promoteStarter(n);if(visible.has(rec)&&n?.awaitAtlas)promoteAtlas(n);
       for(const v of Object.values(rec.nodes||{})){v.g.visible=visible.has(rec)&&v===n&&!p.blocked&&!r62Incident.activeSource(v.g);if(!v.g.visible){crowdMotionR10.hide(v);v.lastX=v.lastS=null;v.lastPoseTime=null;v.animTime=null;}}
       if(!n||!n.g.visible){if(n){n.lastX=n.lastS=null;n.lastPoseTime=null;}continue;}
       // Paths are continuous by construction. Smooth added avoidance shifts
@@ -465,7 +586,7 @@ const gionCrowd=(()=>{
     const inView=activePeople.filter(r=>{sphere.center.set(r.node.g.position.x,r.h*.55,r.node.g.position.z);return frustum.intersectsSphere(sphere);});
     stats.visibleAppearances=new Set(inView.map(r=>r.appearance?.id)).size;stats.visibleIndividualLooks=new Set(inView.map(r=>r.appearance?.lookID)).size;
     stats.visibleWardrobeCombos=new Set(inView.map(r=>{const p=r.appearance;return [p.kind,p.top,p.bottom,p.pattern,p.hair,p.accent,p.trim].join('/');})).size;
-    stats.total=stats.walkers;stats.r101NearReady=models.size;stats.r101LiteReady=liteModels.size;stats.r101AtlasReady=!!peopleAtlas;stats.r101Fallback=activePeople.filter(r=>r.node?.awaitAtlas).length;stats.ready=models.size===3&&liteModels.size===3;stats.staticRatio=stats.walkers?stats.static/stats.walkers:0;
+    stats.total=stats.walkers;stats.r101NearReady=models.size;stats.r101LiteReady=liteModels.size;stats.r101AtlasReady=!!peopleAtlas;stats.r101Fallback=activePeople.filter(r=>r.node?.awaitAtlas).length;stats.r102Starter=activePeople.filter(r=>r.node?.starter).length;stats.ready=models.size===3&&liteModels.size===3;stats.staticRatio=stats.walkers?stats.static/stats.walkers:0;
   }
-  return {update,stats,people,registerClerk,promoteAtlas,compactHead,compactReady:()=>!!peopleAtlas,preloadShared:load,nearSettled:(kind)=>nearSettled.has(kind),sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
+  return {update,stats,people,registerClerk,promoteAtlas,promoteStarter,makeStarter,disposeStarter,compactHead,compactReady:()=>!!peopleAtlas,preloadShared:load,nearSettled:(kind)=>nearSettled.has(kind),sharedRig:(kind)=>models.get(kind),sharedLite:(kind)=>liteModels.get(kind),cloneWalker:(rec,lite=false)=>makePerson({h:1.7,w:1,variant:0,offset:0,...rec},false,null,lite)};
 })();

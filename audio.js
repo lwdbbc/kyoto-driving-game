@@ -566,12 +566,16 @@ const r40PoliceAudio=(()=>{
     if(f.trapped||f.impounded||c&&!c.done&&['review','intercept','detained','patrol'].includes(c.stage))return poses;
     const first=primaryPose(c);
     if(first)poses.push(['primary',first]);
+    else if(c&&!c.done&&typeof r35Enforcement!=='undefined'&&typeof r35Enforcement.r102IncomingPose==='function'){
+      const incoming=r35Enforcement.r102IncomingPose(p);
+      if(incoming)poses.push(['primary',incoming]);
+    }
     if(c&&!c.done&&typeof window.r40SupportPolicePose==='function'){
       try{const second=window.r40SupportPolicePose();if(second&&second.active!==false)poses.push(['support',second]);}catch{}
     }
     if(c?.r65Chasing&&!c.done){const extra=r35Enforcement.r62ExtraPose();if(extra)poses.push(['reinforcement',extra]);}
     return poses.filter(([id,q])=>Number.isFinite(q.x)&&Number.isFinite(q.s))
-      .map(([id,q])=>({id,dx:q.x-p.x,ds:q.s-p.s,d:Math.hypot(q.x-p.x,q.s-p.s)}));
+      .map(([id,q])=>({id,dx:q.x-p.x,ds:q.s-p.s,d:Math.hypot(q.x-p.x,q.s-p.s),incoming:!!q.incoming,gainFade:q.gainFade??1}));
   }
   function tick(p,isPaused=false,external=false,at){
     if(!enabled||muted||isPaused||document.hidden||!p?.go||p.finish||trip?.ended||typeof showingTour!=='undefined'&&showingTour){
@@ -589,7 +593,7 @@ const r40PoliceAudio=(()=>{
       return;
     }
     if(!ensure()){if(channels.size||hailUtterance||hailSource||hailPending)stop(true,'audio-unavailable');return;}
-    hail(p,poses);
+    hail(p,poses.filter(q=>!q.incoming));
     const t=ctx.currentTime;
     // Do not rely on AudioParam.value reflecting previous scheduled events.
     // Reopen the bus explicitly after a stop, including same-context recontact.
@@ -598,7 +602,7 @@ const r40PoliceAudio=(()=>{
     poses=poses.map(q=>{
       // A gradual geometric roll-off and distance-related high frequency
       // loss. A physically distant/escaped car cannot keep a loud siren.
-      const raw=.059*ext/Math.pow(1+q.d/12,1.39)*(1-smooth((q.d-67)/27));
+      const raw=.059*ext/Math.pow(1+q.d/12,1.39)*(1-smooth((q.d-67)/27))*q.gainFade;
       const lateral=q.dx*Math.cos(p.a||0)+q.ds*Math.sin(p.a||0);
       return {...q,raw,cutoff:external?700+1500/(1+q.d/20):470+730/(1+q.d/20),pan:clamp(lateral/Math.max(4,q.d)*.62,-.62,.62)};
     }).filter(q=>q.raw>.0004);
@@ -607,7 +611,7 @@ const r40PoliceAudio=(()=>{
       closeVoice(v,false);channels.delete(id);
     }
     lastMix=poses.map(q=>{
-      const obj={id:q.id,distance:q.d,targetGain:q.raw*scale,cutoff:q.cutoff,pan:q.pan};
+      const obj={id:q.id,distance:q.d,targetGain:q.raw*scale,cutoff:q.cutoff,pan:q.pan,...(q.incoming?{incoming:true}:{})};
       let v=channels.get(q.id);
       try{
         if(!v)v=createVoice(q.id);

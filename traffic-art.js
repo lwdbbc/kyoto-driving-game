@@ -33,9 +33,58 @@ const trafficArt=(()=>{
     add('lead',lead,true);add('opposite',opposite,true);
     for(const x of extraTraffic)add(x.kind,x.mesh,false);
   }
-  function registerHill(car){initialize();add('truck',car,false);}
+  // Ring vehicles use the same authored taxi or kei truck assets as the
+  // old traffic fleet. Never substitute a truck shell/wheels/plate for a
+  // taxi: registration controls rendering only, not collision dimensions.
+  function registerHill(car,kind='truck'){initialize();add(kind==='taxi'?'taxi':'truck',car,false);}
   function registerStopBus(car){initialize();add('bus',car,false);}
   const r31Service=car=>typeof r31Stops!=='undefined'&&r31Stops.current()?.mesh===car?r31Stops.current():null;
+  const serviceOf=(car,ring,kind)=>extraTraffic.find(c=>c.mesh===car)||r31Service(car)||
+    (typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===car?hillMeetR24.current():null)||
+    (kind==='taxi'?ring.find(c=>c.mesh===car):null);
+  let taxiSignMat=null,taxiDoorMat=null;
+  function taxiSign(g,body){
+    const trim=group(g);
+    // Real, low-profile roof lantern with wrap-around ivory housing and
+    // green Kyoto taxi mark. Same materials/textures shared by both routes.
+    box(trim,0x262d2b,0,1.441,.04,.402,.034,.252);
+    oval(trim,unlit(0xfff3ce),0,1.506,.04,.222,.077,.145,0,0,16);
+    if(!taxiSignMat)taxiSignMat=ink(canvas(256,100,(a,w,h)=>{
+      a.fillStyle='#fff3cf';a.fillRect(0,0,w,h);a.fillStyle='#186746';a.fillRect(0,0,w,11);a.fillRect(0,89,w,11);
+      a.font='bold 41px sans-serif';a.textAlign='center';a.textBaseline='middle';a.fillText('京 都',128,37);a.font='bold 22px sans-serif';a.fillText('TAXI',128,73);
+    }),true,{toneMapped:false});
+    plane(trim,taxiSignMat,0,1.505,-.108,.337,.106,PI);
+    plane(trim,taxiSignMat,0,1.505,.188,.337,.106,0);
+    bake(trim);
+    // Fit the service mark directly to the curved door by ray sampling;
+    // no floating plane, no new collision geometry. Both sides share one
+    // material/draw and do not cover handles or window frames.
+    if(!taxiDoorMat)taxiDoorMat=ink(canvas(384,96,(a,w,h)=>{
+      a.clearRect(0,0,w,h);a.strokeStyle='#dbc784';a.lineWidth=4;
+      a.beginPath();a.rect(4,4,w-8,h-8);a.fillStyle='rgba(20,69,52,.90)';a.fill();a.stroke();
+      a.fillStyle='#fff3cb';a.textAlign='center';a.textBaseline='middle';a.font='bold 35px sans-serif';a.fillText('京都タクシー',w/2,29);
+      a.font='bold 24px sans-serif';a.fillText('KYOTO TAXI',w/2,68);
+    }),false,{transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.36,metalness:.16,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+    const ray=new T.Raycaster(),p=[],u=[],idx=[];
+    body.updateWorldMatrix(true,true);
+    for(const side of [-1,1]){
+      const row=[],start=p.length/3;let ok=true;
+      for(let j=0;j<3;j++)for(let i=0;i<5;i++){
+        const z=.20+(i/4-.5)*.46*side,y=.69+(j/2-.5)*.117;
+        ray.set(V(side*1.35,y,z),V(-side,0,0));ray.far=.62;
+        const hit=ray.intersectObject(body,true)[0];
+        if(!hit||Math.abs(hit.point.x)<.68){ok=false;break;}
+        row.push(hit.point.x+side*.005,hit.point.y,hit.point.z);
+      }
+      if(!ok||row.length!==45)continue;p.push(...row);
+      for(let j=0;j<3;j++)for(let i=0;i<5;i++)u.push(i/4,j/2);
+      for(let j=0;j<2;j++)for(let i=0;i<4;i++){const a=start+j*5+i,b=a+1,c=a+5,d=c+1;idx.push(a,c,b,b,c,d);}
+    }
+    if(idx.length){
+      const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(u,2));geo.setIndex(idx);geo.computeVertexNormals();
+      const m=new T.Mesh(geo,taxiDoorMat);m.name='Kyoto Taxi curved door badges';g.add(m);
+    }
+  }
   function getModel(kind){
     if(requested.has(kind)||loading)return;
     requested.add(kind);loading=true;
@@ -52,7 +101,7 @@ const trafficArt=(()=>{
     plane(g,p,0,c.plateY,c.fp-.022,c.plateW,rec.kind==='bus'?.18:h,PI);
     plane(g,p,0,c.plateY,c.rp+.020,c.plateW,rec.kind==='bus'?.18:h,0);
   }
-  function addVehicleExtras(rec,g){
+  function addVehicleExtras(rec,g,body){
     const c=rec.c;
     if(rec.kind==='bus'){
       // Source GLB has a dark blank destination recess; match the existing
@@ -65,13 +114,7 @@ const trafficArt=(()=>{
       const sideDest=label('207　祇園','#172823','#ffd17b',264,80,44,'sans-serif');
       plane(g,sideDest,-1.135,2.12,-1.56,.64,.18,-PI/2);
     }else if(rec.kind==='taxi'){
-      // Same Kyoto taxi identity and commercial green plate, on the
-      // fitted dark sedan rather than the old rectangular model.
-      box(g,0x2c3230,0,1.433,.04,.31,.042,.19);
-      oval(g,lit,0,1.495,.04,.145,.085,.085,0,0,16);
-      const sign=label('京 都','#f4e5b9','#4d3e27',180,80,47,'sans-serif');
-      plane(g,sign,0,1.51,-.052,.215,.060,PI);
-      plane(g,sign,0,1.51,.132,.215,.060);
+      taxiSign(g,body);
     }else if(rec.kind==='truck'){
       // Keep the existing Uji tea cargo and blue canvas roll, but fit to
       // the actual open bed of the downloaded kei truck exterior.
@@ -103,17 +146,19 @@ const trafficArt=(()=>{
           *(1.0-smoothstep(${(span-.14).toFixed(3)},${span.toFixed(3)},abs(trafficP.z)))
           *(1.0-smoothstep(.06,.30,brightness))*neutral
           *(1.0-smoothstep(.78,.96,abs(normalize(trafficN).y)));
+        ${kind==='taxi'?'float taxiPaint=(1.-smoothstep(.11,.28,brightness))*smoothstep(.36,.53,trafficP.y)*(1.-tm); roughnessFactor=mix(roughnessFactor,.165,taxiPaint*.86);':''}
         roughnessFactor=mix(roughnessFactor,${detailed?'.075':'.105'},tm*.94);
       `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+        ${kind==='taxi'?'metalnessFactor=mix(metalnessFactor,.44,taxiPaint*.88);':''}
         metalnessFactor=mix(metalnessFactor,.22,tm*.92);
         // Glazing tint and roughness act on the already scheduled IBL
         // lookup, rather than doing a second expensive environment sample.
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.047,.071),tm*.54);
       `);
     };
-    m.customProgramCacheKey=()=> 'trafficGlass-r98-'+category+'-'+(detailed?'high':'standard');
+    m.customProgramCacheKey=()=> 'trafficGlass-r98-'+category+'-'+(kind==='taxi'?'r102Taxi-':'')+(detailed?'high':'standard');
     if('clearcoat' in m&&detailed){m.clearcoat=.76;m.clearcoatRoughness=.11;}
-    m.envMapIntensity=detailed?1.45:1.12;
+    m.envMapIntensity=kind==='taxi'?(detailed?1.60:1.40):detailed?1.45:1.12;
   }
   // Wheel faces are perspective-correct rotating meshes, not a screen HUD.
   // The existing wheel, tire, brake/suspension and spin transforms remain;
@@ -199,22 +244,22 @@ const trafficArt=(()=>{
   // ray sampling. No detached billboard/box or geometry through the body.
   // Existing source headlights remain; the strip adds a daytime running
   // detail and a physically located emitter when the weather is dark.
-  function frontLens(body,rec,side){
-    const [hx,hy,hz]=rec.c.head,kind=rec.kind;
-    const width=kind==='truck'?.105:kind==='bus'?.19:.19;
-    const height=kind==='truck'?.033:kind==='bus'?.049:.035;
+  function frontLens(body,rec,side,rear=false){
+    const [hx,hy,hz]=rear?rec.c.tail:rec.c.head,kind=rec.kind;
+    const width=rear?.19:kind==='truck'?.105:kind==='bus'?.19:.19;
+    const height=rear?.048:kind==='truck'?.033:kind==='bus'?.049:.035;
     const ray=new T.Raycaster(),pts=[],uv=[],idx=[];
     body.updateWorldMatrix(true,true);
     for(let j=0;j<=2;j++)for(let i=0;i<=4;i++){
       const x=side*hx+(i/4-.5)*width,y=hy+(j/2-.5)*height;
-      ray.set(V(x,y,hz-1.4),V(0,0,1));ray.far=2.5;
+      ray.set(V(x,y,hz+(rear?1.4:-1.4)),V(0,0,rear?-1:1));ray.far=2.5;
       const hit=ray.intersectObject(body,true)[0];if(!hit)return null;
       if(abs(hit.point.z-hz)>.48)return null;
-      pts.push(hit.point.x,hit.point.y,hit.point.z-.004);uv.push(i/4,j/2);
+      pts.push(hit.point.x,hit.point.y,hit.point.z+(rear?.006:-.004));uv.push(i/4,j/2);
     }
-    for(let j=0;j<2;j++)for(let i=0;i<4;i++){const a=j*5+i,b=a+1,c=a+5,d=c+1;idx.push(a,c,b,b,c,d);}
+    for(let j=0;j<2;j++)for(let i=0;i<4;i++){const a=j*5+i,b=a+1,c=a+5,d=c+1;if(rear)idx.push(a,b,c,b,d,c);else idx.push(a,c,b,b,c,d);}
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
-    const mat=registerEnvMat(new T.MeshStandardMaterial({color:0xf0efdc,envMap:environment,envMapIntensity:1.0,metalness:.25,roughness:.19,emissive:0xfff1db,emissiveIntensity:.07,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    const mat=rear?redLens:registerEnvMat(new T.MeshStandardMaterial({color:0xf0efdc,envMap:environment,envMapIntensity:1.0,metalness:.25,roughness:.19,emissive:0xfff1db,emissiveIntensity:.07,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
     const m=new T.Mesh(geo,mat);m.visible=false;return m;
   }
   function setDetail(rec,detailed,near){
@@ -272,7 +317,7 @@ const trafficArt=(()=>{
       if(rec.kind==='opposite')rec.roofRails=trafficR14.rails(rec,g);
       if(rec.kind==='bus')rec.door=trafficR14.busDoor(g);
     }else addPlate(rec,g);
-    addVehicleExtras(rec,g);
+    addVehicleExtras(rec,g,body);
     const c=rec.c,authored=[],blink=[[],[]],headGlows=[],lenses=[];
     // The bus and truck source rear textures lack usable red brake lenses;
     // this thin, actual rear fixture is positioned on the measured rear
@@ -296,6 +341,10 @@ const trafficArt=(()=>{
         a.visible=f.visible=false;blink[i].push(a,f);
       }
       const lens=frontLens(body,rec,d);if(lens){g.add(lens);lenses.push(lens);}
+      // In the taxi source atlas rear LEDs are a blurred patch. A thin red
+      // strip conforms to the actual housing and uses the same existing
+      // brake material and physical brake state as the other traffic cars.
+      if(rec.kind==='taxi'){const tail=frontLens(body,rec,d,true);if(tail){tail.visible=true;g.add(tail);authored.push(tail);}}
       if(context){
         const hh=new T.Sprite(headHaloMat);hh.position.set(d*hx,hy,hz-.033);
         hh.scale.set(rec.kind==='bus'?.66:.50,.27,1);hh.visible=false;g.add(hh);headGlows.push(hh);
@@ -321,14 +370,13 @@ const trafficArt=(()=>{
     // Detail visibility is reconciled after switching body shells.
     renderer.shadowMap.needsUpdate=true;
   }
-  function syncLamps(rec){
+  function syncLamps(rec,service){
     if(!rec.active)return false;
     const brakes=rec.sedan?rec.car.brake:rec.car.brakeLamps;
     const braking=!!brakes?.some(m=>m.material===lampOn);
     for(const m of rec.brakeMats){m.emissive.setHex(braking?0xff563c:0x8d1b13);m.emissiveIntensity=braking?1.6:.16;}
     for(const m of rec.authored)m.material=braking?lampOn:redLens;
     for(let i=0;i<2;i++){
-      const service=(extraTraffic.find(c=>c.mesh===rec.car)||r31Service(rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null));
       const signal=rec.sedan?rec.car.blink[i].some(m=>m.material===turnOn):!!(service?.signalSide===i+1&&sin(((typeof trafficClock==='function'?trafficClock():0)+.001)*PI/.39)>0);
       for(const m of rec.signalMats[i]){m.emissive.setHex(signal?0xffbd42:0x573710);m.emissiveIntensity=signal?1.7:.08;}
       for(const o of rec.blink[i])o.visible=!!signal;
@@ -355,10 +403,12 @@ const trafficArt=(()=>{
       if(next)getModel(next);
     }
     const activeKinds=[];let brakeActive=0,detailedCount=0;
+    const ring=typeof loopR26!=='undefined'?loopR26.trafficCars(true):[];
     const busService=extraTraffic.find(c=>c.kind==='bus');
     const nearCars=new Set(candidates.filter(({rec,d})=>enabled&&rec.car.root.visible&&(d<34||rec.kind==='bus'&&(r31Service(rec.car)||busService)?.doorOpen>.01&&d<46)&&loaded.has(rec.kind)).sort((a,b)=>(b.rec.kind==='bus'&&(r31Service(b.rec.car)||busService)?.doorOpen>.01?100:0)-(a.rec.kind==='bus'&&(r31Service(a.rec.car)||busService)?.doorOpen>.01?100:0)+a.d-b.d).slice(0,mode==='high'?2:1).map(x=>x.rec));
     const fleet=[];let cabinCount=0,occupantCount=0,openDoors=0;
     for(const {rec,d} of candidates){
+      const c=serviceOf(rec.car,ring,rec.kind);
       const threshold=mode==='high'?(rec.active?rec.c.exit:rec.c.entry):(rec.active?80:70);
       const show=!!(enabled&&rec.car.root.visible&&d<threshold&&loaded.has(rec.kind));
       if(show&&!rec.node)build(rec);
@@ -366,7 +416,6 @@ const trafficArt=(()=>{
         setMode(rec,show);
         setDetail(rec,show&&mode==='high'&&d<(rec.detailed?42:34),show&&d<(rec.near?40:30));
         if(hasR14&&typeof trafficDriverState==='function'){
-        const c=(extraTraffic.find(x=>x.mesh===rec.car)||r31Service(rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null));
         const serial=rec.kind==='opposite'?(trafficDriverState()?.passSerial||0):(c?.serial||0);
         const near=show&&nearCars.has(rec);
         trafficR14.sync(rec,serial+rec.paletteSeed,near,c,trafficClock());
@@ -374,10 +423,10 @@ const trafficArt=(()=>{
         }
       }
       if(rec.car.r23Blink){
-        const c=(extraTraffic.find(x=>x.mesh===rec.car)||r31Service(rec.car)||(typeof hillMeetR24!=='undefined'&&hillMeetR24.current()?.mesh===rec.car?hillMeetR24.current():null)),on=sin((trafficClock()+.001)*PI/.39)>0;
+        const on=sin((trafficClock()+.001)*PI/.39)>0;
         for(let i=0;i<2;i++)for(const m of rec.car.r23Blink[i])m.visible=!rec.active&&on&&c?.signalSide===i+1;
       }
-      if(rec.active){activeKinds.push(rec.kind);if(syncLamps(rec))brakeActive++;if(rec.detailed)detailedCount++;}
+      if(rec.active){activeKinds.push(rec.kind);if(syncLamps(rec,c))brakeActive++;if(rec.detailed)detailedCount++;}
     }
     if(hasR14&&typeof trafficDriverState==='function'){
       const busRec=records.find(r=>r.kind==='bus');
@@ -386,6 +435,10 @@ const trafficArt=(()=>{
     }
     state.active=activeKinds.length;state.activeKinds=activeKinds;state.loaded=loaded.size;state.requested=requested.size;
     state.errors=errorCount;state.originalsRestored=state.active===0;state.brakeActive=brakeActive;state.mode=mode;state.detailed=detailedCount;state.fleet=fleet;state.cabins=cabinCount;state.occupants=occupantCount;state.openDoors=openDoors;
+    if(/[?&]qaFPS=1(?:&|$)/.test(location.search)||location.hash==='#capture')state.taxis=records.filter(r=>r.kind==='taxi').map(r=>({active:r.active,detailed:r.detailed,
+      profile:r.profile?.name||null,source:extraTraffic.some(c=>c.mesh===r.car)?'cross':'ring',
+      registeredKind:r.kind,bodyKind:r.node?'taxi':null,visible:r.car.root.visible,
+      wheelX:r.wheels.map(w=>w.position.x)}));
   }
   return {update,state,registerHill,registerStopBus};
 })();

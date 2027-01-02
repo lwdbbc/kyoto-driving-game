@@ -163,7 +163,7 @@ function newTrip(mode = 'standard') {
     km: 0,
     amount: PRICES.start[mode] ?? PRICES.start.standard,
     depositDeducted: 0,
-    fuel: PRICES.tank * (mode === 'standard' ? 1 : mode === 'master' ? 0.45 : PRICES.initial),
+    fuel: PRICES.tank * (mode === 'master' ? 0.45 : PRICES.initial),
     ledger: [],
     infractions: [],
     track: [],

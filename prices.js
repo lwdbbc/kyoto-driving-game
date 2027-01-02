@@ -2,7 +2,7 @@
 // 仅为游戏内模拟日元。所有金额以整日元记账。
 const PRICES = {
   start: { free: 0, standard: 10000, challenge: 5000, master: 4000 },
-  tank: 52,
+  tank: 50,
   initial: 0.6,
   litre: 180,
   rescue: 900,
@@ -58,7 +58,7 @@ const DIFFICULTIES = [
     locked: false,
     assistDefault: true,
     summary: '¥10,000 初始旅费，体验完整交规、停车计费、违规追逐检查与沿途赏景。',
-    meta: '资金 ¥10,000 · 满油 52 L · 随时切换辅助',
+    meta: '资金 ¥10,000 · 初始油量 60% / 30 L · 随时切换辅助',
   },
   {
     id: 'challenge',

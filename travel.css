@@ -2623,3 +2623,28 @@ html.force-landscape .r104-ending-metrics{grid-template-columns:repeat(4,minmax(
 #fuelBox #fuelReceipt{font-weight:650;min-height:16px}
 html.force-landscape #fuelBox[open]{position:fixed;inset:0;margin:auto;transform:rotate(90deg);width:min(360px,62vh);max-height:min(78vw,calc(var(--fl-h, 100dvw) - 20px))}
 #meter .r104-fuel-hint{display:block;max-width:145px;white-space:normal;color:#ffd483;font-weight:650;line-height:1.1;margin-top:3px;font-size:10px}
+
+
+/* R105: permanent compact gauge + separate edge warning. The card is on
+   the car side of the speedometer, not over the road horizon or controls. */
+#meter #r105FuelGauge{display:inline-flex;align-items:center;gap:4px;margin-left:5px;font-weight:700;color:#d6f4d5;white-space:nowrap;font-size:12px;vertical-align:middle}
+#meter .r105-fuel-track{display:inline-block;width:34px;height:7px;border:1px solid currentColor;border-radius:2px;overflow:hidden;background:#091d1d}
+#meter .r105-fuel-track i{display:block;height:100%;background:#9fe4b5}
+#meter #r105FuelGauge:not([data-level="0"]){color:#ff726b;font-size:16px;font-weight:900;animation:r105FuelPulse var(--r105-rate,2.6s) ease-in-out infinite}
+#meter #r105FuelGauge:not([data-level="0"]) .r105-fuel-track{height:10px;width:39px}
+#meter #r105FuelGauge:not([data-level="0"]) .r105-fuel-track i{background:#ff3d38}
+#meter #r105FuelBanner{position:absolute;left:0;bottom:calc(100% + 7px);width:max-content;max-width:270px;box-sizing:border-box;white-space:normal;padding:6px 10px;border:1.5px solid #ff9585;border-radius:7px;background:#651d19e8;color:#fff0df;pointer-events:none;text-align:left;line-height:1.2;z-index:8;animation:r105FuelBorder var(--r105-rate,2.6s) ease-in-out infinite}
+#meter #r105FuelBanner[hidden]{display:none!important}
+#meter #r105FuelBanner strong{display:block;color:#ffac9b;font-size:19px;line-height:1.15;font-weight:850}
+#meter #r105FuelBanner span{display:block;font-size:11px;margin-top:2px}
+#meter [data-level="2"]{--r105-rate:1.7s}
+#meter [data-level="3"]{--r105-rate:.95s}
+@keyframes r105FuelPulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes r105FuelBorder{0%,100%{border-color:#ff9585}50%{border-color:#fa3028}}
+@media (orientation:landscape) and (any-pointer:coarse){
+ #meter #r105FuelBanner{left:50%;transform:translateX(-50%);max-width:min(260px,43vw);text-align:center}
+ #meter #r105FuelGauge{font-size:11px}
+ #meter #r105FuelGauge:not([data-level="0"]){font-size:15px}
+}
+html.force-landscape #meter #r105FuelBanner{left:50%;transform:translateX(-50%);max-width:min(260px,43vh);text-align:center}
+@media(prefers-reduced-motion:reduce){#meter #r105FuelGauge,#meter #r105FuelBanner{animation:none!important}}

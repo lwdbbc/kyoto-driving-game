@@ -228,10 +228,19 @@ function fuelStep(p, dt, last) {
     }
     return;
   }
-  const warning=r104FuelWarning(p),f=trip.flags.r104Fuel;
-  if(warning?.low&&!f.warned){
-    f.warned=true;flash('油量低 · 东山给油所 '+Math.ceil(warning.distance)+'m · '+warning.route+'，请按限速前往',4);
-  }else if(!warning?.low)f.warned=false;
+  // Keep R104's estimator warm; the persistent warning replaces the old
+  // transient flash, which could be overwritten by other driving cues.
+  r104FuelWarning(p);
+}
+// No fixed-percent trigger: use exactly the R104 cached path reserve and
+// live litres. Urgency changes only presentation, never the fuel calculation.
+function r105FuelAlert(p){
+  if(!p.go||unlimited()||trip.ended||trip.fuel<=0||inBay(p,spotBy('gas')))return null;
+  const q=r104FuelWarning(p);
+  if(!q||q.distance<=0||trip.fuel>q.threshold)return null;
+  const ratio=trip.fuel/max(.001,q.threshold);
+  const level=ratio<=.35||trip.fuel<=2?3:ratio<=.70||trip.fuel<=4?2:1;
+  return {...q,level,insufficient:trip.fuel<q.need};
 }
 let r104Pump=null;
 function r104CanRefuel(p=state){

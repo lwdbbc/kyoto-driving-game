@@ -72,6 +72,8 @@ function loadTrip(data) {
   state = item.state;
   ai = item.ai;
   trip = item.trip;
+  // R105: older saves keep their remaining fuel, capped only at the new 50 L tank.
+  trip.fuel = Math.min(PRICES.tank, trip.fuel);
   r36LegacyJournal(trip);
   if(!trip.ended)r35Enforcement.validateResponse(state);
   // R85: same physical parking IDs with new display labels only.

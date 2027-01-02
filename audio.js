@@ -58,6 +58,7 @@ function shouldPlayBgm() {
 }
 
 function stopAllAudioNow() {
+  r105FuelAudio.stop();
   window.r40PoliceAudio?.stop(true);
   window.r42DrivingAudio?.stop(true);
   if(typeof streetSoundR16!=='undefined')streetSoundR16.suspend();
@@ -672,6 +673,38 @@ function playPoliceSiren(){
     r40PoliceAudio.tick(state,paused,external);
 }
 
+// R105: a short dashboard beep on the existing SFX bus, with a hard
+// amplitude cap. No new downloads, music volume changes or police mixing.
+const r105FuelAudio=(()=>{
+  let owner=null,next=0,voice=null,lastLevel=0,count=0,last=null;
+  const intervals=[0,2.6,1.7,.95], duration=.105;
+  function stop(){
+    if(voice){try{voice.g.gain.cancelScheduledValues(ac.currentTime);voice.g.gain.setValueAtTime(0,ac.currentTime);voice.o.stop();}catch{}voice=null;}
+    next=0;lastLevel=0;owner=null;
+  }
+  function tick(p,isPaused){
+    if(!ac||ac.state!=='running'||!master||muted||isPaused||document.hidden||typeof trip==='undefined'||typeof r105FuelAlert!=='function'){stop();return;}
+    const alert=r105FuelAlert(p);
+    if(!alert){stop();return;}
+    if(owner!==trip){stop();owner=trip;}
+    const now=ac.currentTime,level=alert.level;
+    if(level>lastLevel)next=min(next,now);
+    lastLevel=level;
+    if(now<next)return;
+    try{
+      const c=trip.flags?.r35Case;
+      const o=ac.createOscillator(),g=ac.createGain(),amp=c&&!c.done?.016:.032;
+      o.type='sine';o.frequency.value=level===3?1040:880;
+      g.gain.setValueAtTime(.0001,now);g.gain.linearRampToValueAtTime(amp,now+.009);
+      g.gain.exponentialRampToValueAtTime(.0001,now+duration);
+      o.connect(g);g.connect(master);
+      const v={o,g};voice=v;o.onended=()=>{o.disconnect();g.disconnect();if(voice===v)voice=null;};
+      o.start(now);o.stop(now+duration+.005);next=now+intervals[level];count++;
+      last={at:now,level,interval:intervals[level],amp,duration};
+    }catch{next=now+intervals[level];}
+  }
+  return {tick,stop,stats:()=>({count,last,next,level:lastLevel,active:!!voice})};
+})();
 let nextPing = 0,
   lastBird = -10;
 function soundMix(state, paused, external = false, at) {
@@ -686,6 +719,7 @@ function soundMix(state, paused, external = false, at) {
     }
   }
   r40PoliceAudio.tick(state,paused,external,at);
+  r105FuelAudio.tick(state,paused);
   if (!ac) return;
   let now = at ?? ac.currentTime,
     r = sat(abs(state.v) / 13),

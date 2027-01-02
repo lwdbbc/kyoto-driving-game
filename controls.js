@@ -340,10 +340,8 @@ function travelHUD(p, nav) {
     v = Math.round(abs(p.v) * 3.6),
     f = trip.flags;
   const trafficWarning=r35Enforcement.lawfulWait(p)?'':r35Enforcement.warning(p);
-  const wh=r104FuelWarning(p);
-  const fuelHint=wh?.low
-    ? '油量低 · 加油站 '+Math.ceil(wh.distance/5)*5+'m'+(wh.route.includes('A 路口')?' · 经 A':wh.route.includes('B 路口')?' · 经 B':'')+(wh.insufficient?' · 续航紧张':'')
-    : '';
+  const wh=r105FuelAlert(p);
+  const fuelHint=wh?'东山给油所 · '+Math.ceil(wh.distance/5)*5+' m' : '';
   const status = trip.fuel<=0?'燃油耗尽 · 车辆抛锚':
     f.parkingLock&&f.anchor?'请驶离禁停区':f.anchor&&f.parking>=2?'请驶离禁停区':trafficWarning||fuelHint;
   const gear =
@@ -356,32 +354,37 @@ function travelHUD(p, nav) {
       : dep > 0
         ? '<span class="dep-warn">扣保证金 −¥' + dep.toLocaleString() + '</span>'
         : '¥ 0';
-  const html =
-    '<div class="speed"><em title="道路限速">' +
-    limit +
-    '</em><b>' +
-    v +
-    '</b><span>km/h</span><strong>' +
-    gear +
-    '</strong></div><div class="wallet">' +
-    walletTxt +
-    '　油 ' +
-    (trip.fuel<=0?0:max(1,Math.floor((100*trip.fuel)/PRICES.tank+1e-9))) +
-    '%<small>' +
-    trip.km.toFixed(2) +
-    ' km　' +
-    activeVisitCount() +
-    '/' +
-    sights.length +
-    ' 景</small>' +
-    (fuelHint?'<span class="r104-fuel-hint" title="'+wh.route+(wh.turnaround?' · 请在安全位置调头':'')+' · 按限速前往">'+fuelHint+'</span>':'')+'</div>' +
-    r39Sport.panel(p);
+  // Keep the fuel elements mounted; changing speed or rpm must not restart
+  // the flashing animation each frame. Update only the other affected nodes.
+  if(!m.querySelector('#r105FuelGauge')){
+    m.innerHTML='<div class="speed"></div><div class="wallet"><span id="r105Wallet"></span><span id="r105FuelGauge"><span id="r105FuelText"></span><span class="r105-fuel-track" aria-hidden="true"><i id="r105FuelFill"></i></span></span><small id="r105Mileage"></small></div><div id="r105FuelBanner" hidden role="status"><strong>低油警告 · 尽快加油</strong><span id="r105FuelRoute"></span><span id="r105FuelDirection"></span></div>';
+  }
+  const speed='<em title="道路限速">'+limit+'</em><b>'+v+'</b><span>km/h</span><strong>'+gear+'</strong>';
+  const speedNode=m.querySelector('.speed');
+  if(speedNode.dataset.v!==speed){speedNode.innerHTML=speed;speedNode.dataset.v=speed;}
+  const wallet=el('r105Wallet');if(wallet.dataset.v!==walletTxt){wallet.innerHTML=walletTxt;wallet.dataset.v=walletTxt;}
+  const percent=trip.fuel<=0?0:max(1,Math.floor((100*trip.fuel)/PRICES.tank+1e-9));
+  const gauge=el('r105FuelGauge'), banner=el('r105FuelBanner');
+  changeText(el('r105FuelText'),unlimited()?'油量不限':'油 '+min(100,percent)+'% · '+trip.fuel.toFixed(1)+' L');
+  const fill=min(100,percent)+'%';
+  if(el('r105FuelFill').style.width!==fill)el('r105FuelFill').style.width=fill;
+  changeText(el('r105Mileage'),trip.km.toFixed(2)+' km　'+activeVisitCount()+'/'+sights.length+' 景');
+  const level=String(wh?.level||0);
+  if(gauge.dataset.level!==level)gauge.dataset.level=level;
+  if(banner.dataset.level!==level)banner.dataset.level=level;
+  banner.hidden=!wh;
+  if(wh){
+    changeText(el('r105FuelRoute'),fuelHint+(wh.insufficient?' · 续航紧张':''));
+    changeText(el('r105FuelDirection'),wh.route+(wh.turnaround?' · 安全处调头':'')+' · 按限速前往');
+  }
+  const panel=r39Sport.panel(p);
+  if(m.dataset.r105Sport!==panel){
+    m.querySelector('.r39-revs')?.remove();
+    if(panel)m.insertAdjacentHTML('beforeend',panel);
+    m.dataset.r105Sport=panel;
+  }
   m.dataset.r39Telemetry=r39Sport.active(p)?'yes':'no';
   m.title=status;
-  if (m.dataset.v !== html) {
-    m.innerHTML = html;
-    m.dataset.v = html;
-  }
 }
 addSection(
   `<dialog id="roadBook" class="book"><button class="close" id="roadBack">返回驾驶</button><div class="cap">京 都　 /　 沿 途 路 线</div><h1 id="roadTitle"></h1><div id="roadNow"></div><section id="r26Overview" style="margin:8px 0"></section><section id="r29Loop"></section><section id="r18Overview"></section><section id="r17RoadPlan"></section><section id="r17RoadDetail" hidden></section><div id="roadList"></div><p id="roadHelp">路线按实际道路顺序排列。临近选停地点时按 G，再按住 W 驶入。山顶按 R 倒车入位。</p></dialog>`,

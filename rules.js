@@ -245,9 +245,10 @@ function incident(code, speed = 0, detail={}) {
 // A final decision takes priority over temporary in-drive alerts.
 function r53ClearEndingAlerts(){
  if(vbTimer){clearTimeout(vbTimer);vbTimer=0;}
- for(const id of ['violationBanner','impoundBanner','r47Contest']){
+ for(const id of ['violationBanner','impoundBanner','r47Contest','r105FuelBanner']){
   const n=document.getElementById(id);if(n){n.hidden=true;n.classList.remove('show');}
  }
+ const fuelGauge=document.getElementById('r105FuelGauge');if(fuelGauge)fuelGauge.dataset.level='0';
  const notice=document.getElementById('notice');if(notice)notice.textContent='';
  if(typeof noticeUntil!=='undefined')noticeUntil=0;
 }

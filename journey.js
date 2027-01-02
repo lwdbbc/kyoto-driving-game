@@ -116,6 +116,7 @@ el('mode').onchange = (e) => {
 syncDifficultyUI();
 function travelKey(e) {
   let k = e.code;
+  if(r106Hideout.key(e))return true;
   if (showingTour) {
     if (k === 'Escape') {
       e.preventDefault();
@@ -205,7 +206,7 @@ function r104FuelChoices(receipt=''){
   el('fuelChoices').innerHTML=html+
     '<input id="yen" type="number" min="1" step="1" placeholder="输入日元" aria-label="加油金额" '+(disabled?'disabled':'')+'>'+
     '<button data-f="yen" class="prim" '+(disabled?'disabled':'')+'>按金额加油</button>'+
-    (r104InspectionActive()?'':'<button data-f="photos">📷 加油站实景</button>');
+    (r104InspectionActive()||r106Hideout.active()?'':'<button data-f="photos">📷 加油站实景</button>');
   if(disabled&&!receipt)el('fuelReceipt').textContent=remaining<=1e-7?'油箱已满。':'余额不足，无法加油。';
 }
 function r104PaintPump(pump,done=false){
@@ -225,12 +226,13 @@ function r104PaintPump(pump,done=false){
 }
 function fuelPanel() {
   if(trip.ended)return;
-  if(!inBay(state,spotBy('gas'))){
+  if(!inBay(state,spotBy('gas'))&&!r106Hideout.refuelHere(state)){
     if(!trip.fuel)return flash('燃油已耗尽');
     const q=r104FuelPath(state);return flash('东山给油所 '+Math.ceil(q.distance)+' m · 请驶入黄色车位',3);
   }
   if(!r104CanRefuel(state))return flash('停稳挂 P 挡，再按 I 熄火');
   if(r104Pump)return;
+  el('fuelTitle').textContent=r106Hideout.refuelHere(state)==='mall'?'商场 B1 · 休息区补给':'东山给油所';
   r104FuelChoices();
   const node=el('fuelBox');
   if(!node.open){

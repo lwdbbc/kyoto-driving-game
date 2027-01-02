@@ -2648,3 +2648,28 @@ html.force-landscape #fuelBox[open]{position:fixed;inset:0;margin:auto;transform
 }
 html.force-landscape #meter #r105FuelBanner{left:50%;transform:translateX(-50%);max-width:min(260px,43vh);text-align:center}
 @media(prefers-reduced-motion:reduce){#meter #r105FuelGauge,#meter #r105FuelBanner{animation:none!important}}
+
+/* R106: optional parking-area room; no overlay during road driving. */
+#r106HideEntrance{position:absolute;z-index:29;top:35%;left:50%;transform:translateX(-50%);padding:8px 14px;border:1px solid #d1b783;border-radius:9px;background:#243d39e8;color:#fff1cd;font-weight:700;font-size:14px;pointer-events:auto;touch-action:manipulation}
+#r106HideoutPanel{position:absolute;z-index:31;left:50%;top:50%;transform:translate(-50%,-50%);width:min(366px,55%);max-height:71%;overflow:auto;background:linear-gradient(150deg,#182c2af5,#0b181bf5);color:#fff5dc;border:1px solid #c4a976;border-radius:12px;padding:12px 14px;box-shadow:0 12px 35px #0007;pointer-events:auto;text-align:center}
+#r106HideoutPanel[hidden],#r106HideEntrance[hidden]{display:none!important}
+#r106HideoutPanel .r106-cap{font-size:12px;letter-spacing:.12em;color:#b8dac6}
+#r106HideoutPanel .r106-room-scene{position:relative;margin:8px 0;height:70px;overflow:hidden;border-radius:6px;background:linear-gradient(180deg,#232f35 0 60%,#555c5a 61% 100%);border:1px solid #70807b}
+#r106HideoutPanel[data-site=gas] .r106-room-scene{background:linear-gradient(180deg,#777f72 0 35%,#3b5850 36% 60%,#454d48 61% 100%)}
+#r106HideoutPanel .r106-room-scene i{position:absolute;left:9%;width:20%;height:100%;background:linear-gradient(90deg,#2e3434,#888c82,#444846);border-left:4px solid #d7c67b;border-right:4px solid #d7c67b}
+#r106HideoutPanel .r106-room-scene b{position:absolute;right:7%;width:22%;height:100%;background:repeating-linear-gradient(#58605c 0 8px,#39423f 9px 10px);border:1px solid #a2afa0}
+#r106RoomFigure{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:38px}
+#r106RoomStatus{display:block;font-size:17px;margin:.3em 0}
+#r106RoomDetail{display:block;color:#d5e3d6;margin-bottom:10px;font-size:12px}
+#r106HideoutPanel[data-phase=watched]{border-color:#f2a38d}
+#r106HideoutPanel[data-phase=watched] #r106RoomStatus{color:#ffb8a4}
+#r106HideoutPanel .r106-room-actions{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+#r106HideoutPanel button{font-size:12px;padding:7px 9px;min-height:34px;border-radius:6px;background:#294b42;color:#fff2da;border:1px solid #829788;touch-action:manipulation}
+#r106HideoutPanel button:disabled{opacity:.45}
+/* Actual game scenery remains the room backdrop, including arriving cars. */
+#r106HideoutPanel{top:auto;bottom:65px;left:50%;transform:translateX(-50%);width:min(330px,48%);padding:8px 10px}
+#r106HideoutPanel .r106-room-scene{display:none}
+#r106HideoutPanel .r106-cap{font-size:11px}
+#r106RoomStatus{font-size:15px;margin:3px 0}
+#r106RoomDetail{margin-bottom:7px}
+body:has(#fuelBox[open]) #r106HideoutPanel{left:8px;top:34%;bottom:auto;transform:none;width:min(260px,39%);box-sizing:border-box}

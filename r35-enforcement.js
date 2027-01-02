@@ -2325,10 +2325,10 @@ const r35Enforcement=(()=>{
    }},
   ].filter(o=>o.unit);
  }
- function r83Dispatch(p,c,g,list){
+ function r83Dispatch(p,c,g,list,level=c.r83Alert||1){
   const count=r83PatrolUnits().length;
-  if(count>=min(3,1+(c.r83Alert||1))||(c.r83PatrolRetry||0)>trip.time)return;
-  c.r83PatrolRetry=trip.time+[0,1.65,1.2,.9][c.r83Alert||1];
+  if(count>=min(3,1+level)||(c.r83PatrolRetry||0)>trip.time)return;
+  c.r83PatrolRetry=trip.time+[0,1.65,1.2,.9][level];
   const checkpoints=[
    {key:'loop',lo:12,hi:loopR26.length-12,m:loopR26.length-62,dir:-1},
    {key:'loop',lo:12,hi:loopR26.length-12,m:64,dir:1},
@@ -2357,13 +2357,14 @@ const r35Enforcement=(()=>{
    r84Reveal(key==='primary'?impoundCar:key==='support'?supportCar:r62ExtraCar,p,q);return;
   }
  }
- function r83PatrolStep(p,c,dt){
-  const g=frame(p),list=cars(p),level=c.r83Alert||1;
+ function r83PatrolStep(p,c,dt,room=null){
+  const target=room?(room.phase==='watched'?room.door:room.lastSeen):p;
+  const g=frame(target),list=cars(p),level=room?.phase==='watched'?3:c.r83Alert||1;
   // Reassign distant units after the player leaves their sector. The
   // near field retains every visible body and its previous physical pose.
   const present=r83PatrolUnits(),age=trip.time-c.r83PatrolAt;
   if(age>8&&(c.r83PatrolRetry||0)<=trip.time){
-   const distant=present.map(o=>({...o,dist:Math.hypot(o.unit.x-p.x,o.unit.s-p.s)}))
+   const distant=present.map(o=>({...o,dist:Math.hypot(o.unit.x-target.x,o.unit.s-target.s)}))
     .filter(o=>o.dist>230||(present.length>min(3,1+level)&&o.dist>150))
     .sort((a,b)=>b.dist-a.dist)[0];
    if(distant?.id==='reinforcement')r62ClearExtra();
@@ -2372,25 +2373,32 @@ const r35Enforcement=(()=>{
   }
   // One dispatch per retry interval, including on restored trips.
   if(!r83PatrolUnits().length){
-   c.r83Alert=max(1,level);
-   r83Dispatch(p,c,g,list);
-  }else if(age>3.8)r83Dispatch(p,c,g,list);
+   if(!room)c.r83Alert=max(1,level);
+   r83Dispatch(target,c,g,list,level);
+  }else if(age>3.8)r83Dispatch(target,c,g,list,level);
   const units=r83PatrolUnits();
   const range=22+level*8;
   let seen=null;
   for(const {id,unit,move} of units){
    const h=frame(unit);
+   // An optional fictional room uses the normal patrol bodies. A watched
+   // doorway can hold cars only after they physically reach the approach.
+   const doorDistance=room?Math.hypot(unit.x-target.x,unit.s-target.s):Infinity;
+   if(room?.phase==='watched'&&doorDistance<=13&&abs((gradeY(-unit.x)+garageDepth(-unit.x,unit.s))-(gradeY(-target.x)+garageDepth(-target.x,target.s)))<1.5){
+    unit.v=0;continue;
+   }
    if(h&&!r84Pinned(unit,p)){
     const road=h.key+':'+h.dir;
     if(unit.r83PatrolRoad!==road){unit.r83PatrolRoad=road;unit.r83PatrolLane=closestLane(h,unit);}
     const lane=unit.r83PatrolLane;
     const v=toward(unit.v||0,min(7.5+level*.35,max(0,(h.dir>0?h.hi-h.m:h.m-h.lo)*.8)),dt*2.8);
-    if(v>.04&&lane.d<1.2){
+    if(v>(room ? .001 : .04)&&lane.d<1.2){
      const q=pose(h,h.m+h.dir*v*dt,lane.lane);
      if(safePose(q)&&trafficClearPose(q,id==='reinforcement'?list.filter(o=>o.id!=='r62extra'):list)&&r74MotionClear(p,id,unit,q))move(q,v,dt);
      else unit.v=0;
     }
    }
+   if(room)continue; // concealed vehicle is not an outdoor patrol target
    const dist=Math.hypot(unit.x-p.x,unit.s-p.s);
    const z=relative(unit,p,unit.a);
    if(dist>range||dist>9&&z.f<dist*.42)continue;
@@ -2402,6 +2410,11 @@ const r35Enforcement=(()=>{
     visible=roadPointClear(x,s)&&r45Solid.walkerClear(x,height({x,s})+.9,-s,.15);
    }
    if(visible&&(!seen||dist<seen.dist))seen={id,unit,dist};
+  }
+  if(room){
+   show(room.phase==='watched'?'入口外有巡逻车':'巡逻搜索','休息区');
+   contestPresentation(null);
+   return true;
   }
   if(c.r83Rows!==trip.infractions.length){c.r83Rows=trip.infractions.length;c.r83Clean=0;}
   if(seen)c.r83Clean=0;
@@ -2661,6 +2674,59 @@ const r35Enforcement=(()=>{
   if(a.seconds>=R92_RULE.refusalSeconds-1e-7&&trip.time-a.at>=R92_RULE.refusalSeconds-.02){r92StartRefusal(p,c,{kind:'refusal',warningAt:a.at,seconds:a.seconds,travel:a.travel});}
  }
 
+ function hideoutVisible(p){
+  const c=trip.flags.r35Case,level=c?.r83Alert||c?.r84Level||1,range=22+min(3,level)*8;
+  const height=q=>gradeY(-q.x)+garageDepth(-q.x,q.s)+loopR26.deckOffset(q.x,q.s);
+  for(const {q} of r77PatrolBodies(p)){
+   const d=Math.hypot(q.x-p.x,q.s-p.s),z=relative(q,p,q.a);
+   if(d>range||d>9&&z.f<d*.42||abs(height(q)-height(p))>1.5)continue;
+   let visible=true;
+   for(let i=1;i<8&&visible;i++){
+    const x=mix(q.x,p.x,i/8),s=mix(q.s,p.s,i/8);
+    visible=roadPointClear(x,s)&&r45Solid.walkerClear(x,height({x,s})+.9,-s,.15);
+   }
+   if(visible)return true;
+  }
+  return false;
+ }
+ function hideoutBegin(p,c,q){
+  if(!c?.r65Chasing||c.done)return;
+  c.r83PatrolAt=trip.time;c.r83Clean=0;c.r83Seen=0;c.r83Rows=trip.infractions.length;
+  c.r83Alert=max(1,c.r83Alert||c.r84Level||1);c.r99CooperateAge=0;delete c.r99CooperateAnchor;
+  c.stage=q.phase==='watched'?'tail':'patrol';
+ }
+ function hideoutEnd(p,c,q,reason){
+  if(!c?.r65Chasing||c.done)return;
+  c.r99CooperateAge=0;delete c.r99CooperateAnchor;
+  if(q.phase==='watched'||reason==='found'||reason==='surrender'||reason==='interrupt'){
+   resumeChase(c);c.r83Alert=max(c.r83Alert||1,q.phase==='watched'?3:1);
+   if(q.phase==='watched'){
+    // Convert the actual waiting units back to their existing moving
+    // pursuit roles at the same positions. No new bodies are teleported.
+    delete impoundScene.r84Pinned;
+    if(support){delete support.r84Pinned;support.role='tail';support.r68Entry=null;support.r65Turn=null;}
+    if(r62Extra){delete r62Extra.r84Pinned;r62Extra.role='side';r62Extra.r93Role='side';}
+   }
+   audit('r106-rejoin',p,{site:q.id,witnessed:q.phase==='watched',reason});
+   flash('警车追来 · 注意前方',2);
+  }else{
+   c.stage=q.phase==='confirm'&&q.priorStage==='search'?'search':'patrol';c.r83PatrolAt=trip.time;c.r83Seen=0;c.r83Clean=0;
+  }
+ }
+ function hideoutPoliceStep(p,c,dt){
+  r106Hideout.observe(p,c,hideoutVisible);
+  const q=r106Hideout.policeTick(p,c,dt,hideoutVisible);
+  if(!q)return false;
+  if(q.phase==='watched'){
+   c.stage='tail';
+   // Preserve every real game car. An available cruiser approaches along
+   // its mapped road; it waits outside the actual entrance, not inside.
+   const near=r83PatrolUnits().some(({unit})=>Math.hypot(unit.x-q.door.x,unit.s-q.door.s)<=13);
+   if(!near)r99SurrenderApproach(q.door,c,frame(q.door),dt);
+   if(near&&!q.guard){q.guard=true;audit('r106-guard-arrived',p,{site:q.id,seconds:trip.time-q.entryAt});}
+  }else c.stage='patrol';
+  return r83PatrolStep(p,c,dt,q);
+ }
  function policeStep(p,dt){
   const f=trip.flags,c=f.r35Case;
   if(!c){contestPresentation(null);if(support||r62Extra)clearSupport();const a=f.r52Crash;if(a&&!['resolved','fled'].includes(a.phase)&&f.r38Pursuit?.pending?.accident){show('⚠ 交通事故',a.clearB&&!a.clearBExit?'安全驶离路口后停车等候检查':'请安全停车等候检查');return true;}return false;}
@@ -2679,6 +2745,7 @@ const r35Enforcement=(()=>{
   }
   if(!c.r65Chasing){c.r75Mode='inspection';c.severe=false;if(support||r62Extra)clearSupport();}
   r102MarkArrival(p,c);
+  if(c.r65Chasing&&hideoutPoliceStep(p,c,dt))return true;
   if(!r102EntryPending(c)&&!r102EarlyReview(c)&&r99Cooperate(p,c,dt))return true;
   if(c.stage==='patrol')return r83PatrolStep(p,c,dt);
   if(c.r75Mode==='flight'&&c.stage!=='review'){
@@ -3010,5 +3077,5 @@ const r35Enforcement=(()=>{
  action.addEventListener('touchstart',e=>{if(!action.disabled){e.preventDefault();e.stopPropagation();rally();}},{passive:false});
  action.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')e.stopPropagation();});
  action.addEventListener('click',e=>{e.stopPropagation();rally();});
- return {beginnerProfile:R99_BEGINNER,audit,r92PoliceImpact,validateResponse,activeChase,activeFlight,r83Surrender,r83SurrenderUnit,r77CaptureReady,pedestrianStory,r65Response,priorityUnits,physicalClosure,roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,r62ExtraPose,renderSupport,r100PatrolVisualEvidence,r102IncomingPose,clearSupport,brakeDirective,parkingPursuit,requestParkingCheck};
+ return {beginnerProfile:R99_BEGINNER,audit,hideoutVisible,hideoutBegin,hideoutEnd,r92PoliceImpact,validateResponse,activeChase,activeFlight,r83Surrender,r83SurrenderUnit,r77CaptureReady,pedestrianStory,r65Response,priorityUnits,physicalClosure,roadRules,policeStep,lawfulWait,warning,frame,pose,album,archiveRestart,hydrateAlbum,registerOffense,pursuitStats,updateLevel,rallyAvailable,settleOutstanding,supportPose,r62ExtraPose,renderSupport,r100PatrolVisualEvidence,r102IncomingPose,clearSupport,brakeDirective,parkingPursuit,requestParkingCheck};
 })();

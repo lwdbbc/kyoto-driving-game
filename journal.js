@@ -721,6 +721,7 @@ function r104StopInput(){
 function r104Surrender(kind){
  if(!r35Enforcement.activeFlight()||trip.ended)return false;
  trip.flags.r104StopIntent=kind;
+ if(r106Hideout.active())r106Hideout.leave('surrender',false);
  r104CloseDialogs();
  r31Autopilot.takeover();
  r104StopInput();
@@ -754,6 +755,7 @@ el('r104EndCancel').onclick=()=>el('r104EndConfirm').close();
 el('r104EndAccept').onclick=()=>{
  if(trip.ended)return r104CloseDialogs();
  if(r35Enforcement.activeFlight())return r104Surrender('voluntary');
+ if(r106Hideout.active())r106Hideout.leave('end',false);
  r104CloseDialogs();
  result('主动结束','voluntary');
 };

@@ -219,6 +219,15 @@ function buildForecourt(b) {
         PI,
       );
     }
+    if (mall || gas) {
+      const d=mid+3.5,wallS=-lineS(d)+back,y=Y(d,back);
+      // Unmarked service access at the existing wall; the optional room
+      // is entered by its contextual interaction from the parked bay.
+      box(g,0x394547,-d,y+.92,wallS-(mall?.52:.24),1.12,1.84,.09);
+      box(g,0x63706e,-d,y+.92,wallS-(mall?.575:.295),1.02,1.72,.035);
+      box(g,0xb6a887,-d+.37,y+.9,wallS-(mall?.61:.33),.10,.12,.06);
+      box(g,0x4b5653,-d,y+1.88,wallS-(mall?.58:.30),1.20,.09,.09);
+    }
     if (!street && !mall) {
       for (let j of [-15, -5, 5, 15]) {
         let d = mid + j;

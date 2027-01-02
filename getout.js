@@ -338,6 +338,7 @@
   }
 
   async function openGetOut(forcedSpot = null) {
+    if(r106Hideout.active())return;
     // An explicit album close performs one same-page history pop. Do not
     // reopen while that asynchronous Safari pop is still in flight.
     if(window.kyotoAlbumBackPending)await new Promise(resolve=>{

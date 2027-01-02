@@ -94,7 +94,7 @@ function enterSite(b) {
 // R104: the physically short map uses a time-compressed fuel economy.
 // Manual, assisted and autonomous driving share this one integration.
 const R104_FUEL = Object.freeze({
-  base:30, flightStart:4, flightEnd:5, rampSeconds:90,
+  base:30, flightStart:3.5, flightEnd:4.25, rampSeconds:90,
   setup:1.5, litresPerSec:2, margin:1.3, reserve:1,
   plannedMovingPerM:.00011, updateSeconds:.5,
 });
@@ -185,7 +185,7 @@ function r104FuelEstimate(p,observed=R104_FUEL.plannedMovingPerM){
   // the active fictional pursuit will reach by arrival. If recent actual
   // acceleration/speed cost more, reserve for that measured consumption.
   const c=trip.flags?.r35Case;
-  const projectedFactor=factor===1?1:mix(4,5,sat((trip.time-(c?.r92FlightAt??c?.r65ChaseAt??trip.time)+path.seconds)/90));
+  const projectedFactor=factor===1?1:mix(R104_FUEL.flightStart,R104_FUEL.flightEnd,sat((trip.time-(c?.r92FlightAt??c?.r65ChaseAt??trip.time)+path.seconds)/R104_FUEL.rampSeconds));
   const rate=max(R104_FUEL.plannedMovingPerM,Number.isFinite(observed)?observed:0);
   const need=R104_FUEL.base*(path.seconds*.82/3600+path.distance*rate*projectedFactor);
   const threshold=path.distance===0?0:R104_FUEL.margin*need+R104_FUEL.reserve;
@@ -235,7 +235,7 @@ function fuelStep(p, dt, last) {
 // No fixed-percent trigger: use exactly the R104 cached path reserve and
 // live litres. Urgency changes only presentation, never the fuel calculation.
 function r105FuelAlert(p){
-  if(!p.go||unlimited()||trip.ended||trip.fuel<=0||inBay(p,spotBy('gas')))return null;
+  if(!p.go||unlimited()||trip.ended||trip.fuel<=0||inBay(p,spotBy('gas'))||r106Hideout.refuelHere(p))return null;
   const q=r104FuelWarning(p);
   if(!q||q.distance<=0||trip.fuel>q.threshold)return null;
   const ratio=trip.fuel/max(.001,q.threshold);
@@ -244,7 +244,7 @@ function r105FuelAlert(p){
 }
 let r104Pump=null;
 function r104CanRefuel(p=state){
-  return !trip.ended&&trip.fuel>0&&inBay(p,spotBy('gas'))&&p.gear===0&&!p.engine&&abs(p.v)<=.00001;
+  return !trip.ended&&trip.fuel>0&&(inBay(p,spotBy('gas'))||r106Hideout.refuelHere(p))&&p.gear===0&&!p.engine&&abs(p.v)<=.00001;
 }
 function refuel(p,want,unit='litres'){
   if(!r104CanRefuel(p)||r104Pump||!Number.isFinite(want)||want<=0)return null;
@@ -254,7 +254,7 @@ function refuel(p,want,unit='litres'){
   if(!Number.isFinite(qty)||qty<=1e-7)return null;
   // A single sale remains attached to its owning trip. Metered amount and
   // cash move together in each physics step; no reservation/deposit credit.
-  r104Pump={owner:trip,qty,yen:unlimited()?0:Math.ceil(qty*PRICES.litre-1e-7),delivered:0,paid:0,elapsed:0,row:null};
+  r104Pump={owner:trip,qty,yen:unlimited()?0:Math.ceil(qty*PRICES.litre-1e-7),delivered:0,paid:0,elapsed:0,row:null,where:r106Hideout.refuelHere(p)==='mall'?'商场 B1 · 休息区':spotBy('gas').name};
   return r104Pump;
 }
 function r104RefuelStep(p,dt){
@@ -273,7 +273,7 @@ function r104RefuelStep(p,dt){
       if(!unlimited()){
         trip.amount-=delta;
         if(!a.row){
-          a.row={what:'加油',where:spotBy('gas').name,amount:0,deposit:0,due:0,at:trip.time,when:new Date().toISOString(),left:trip.amount,litres:0};
+          a.row={what:'加油',where:a.where,amount:0,deposit:0,due:0,at:trip.time,when:new Date().toISOString(),left:trip.amount,litres:0};
           trip.ledger.push(a.row);
         }
         Object.assign(a.row,{what:'加油 '+delivered.toFixed(3)+' L',amount:total,due:total,left:trip.amount,litres:delivered});

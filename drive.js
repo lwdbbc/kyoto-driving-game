@@ -1024,6 +1024,7 @@ function step(dt) {
   let p = state;
   if (paused || !p.go || p.finish || trip.ended || (typeof showingTour !== 'undefined' && showingTour))
     return;
+  r106Hideout.preStep(p);
   r35Enforcement.validateResponse(p);
   if(r104PendingStop())r104StopInput();
   r31Autopilot.beforeStep(p);
@@ -1235,6 +1236,7 @@ function updateHUD() {
   $('glassfilm').style.display = external ? 'none' : 'block';
   r36Hud.tick(p);
   r39Sport.view(p);
+  r106Hideout.sync(p);
 }
 // Keep the accepted fixed follow camera. At higher manual road speeds only,
 // slightly widen its angle for a more natural peripheral sense of motion.
@@ -1342,6 +1344,7 @@ function render(audioTime) {
     r50Camera.apply(p,cam,root.position,backing,lastFrameDt);
     r40PoliceVisual.interceptionShot(p,cam,root.position,lastFrameDt);
     r62Incident.camera(p,cam,root.position);r62Incident.arrestCamera(p,cam,root.position);
+    r106Hideout.view(cam,p);
   } else {
     r50Camera.reset();
     cam.position

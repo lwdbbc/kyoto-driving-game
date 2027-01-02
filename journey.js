@@ -169,7 +169,7 @@ function travelKey(e) {
   return false;
 }
 addSection(
-  `<dialog class="book" id="fuelBox" aria-label="东山给油所"><button type="button" id="fuelBack" class="close">返回驾驶</button><div class="cap">東 山　 /　 SERVICE</div><h1 id="fuelTitle">东山给油所</h1><p id="tankInfo"></p><p id="fuelTiming">准备 1.5 秒 · 实际流速 2 L/秒 · ¥180/L</p><div id="fuelChoices" class="tools"></div><p id="fuelReceipt" role="status" aria-live="polite"></p><progress id="fuelProgress" hidden max="1" value="0"></progress></dialog>`,
+  `<dialog class="book" id="fuelBox" aria-label="加油"><div class="r107-pump-head"><h1 id="fuelTitle">东山给油所</h1><button type="button" id="fuelPhotos" data-f="photos" hidden>看照片</button><button type="button" id="fuelBack" aria-label="返回驾驶">关闭</button></div><p id="tankInfo"></p><div class="r107-rate-line"><p id="fuelTiming">¥180/L · 2 L/秒</p><button type="button" id="fuelCustomToggle" aria-expanded="false">自定金额</button></div><div id="fuelChoices" class="r107-options"></div><p id="fuelReceipt" role="status" aria-live="polite"></p><progress id="fuelProgress" hidden max="1" value="0"></progress></dialog>`,
 );
 function subDialog(node) {
   if(el('fuelBox')?.open)r104CancelRefuel();
@@ -191,22 +191,44 @@ function r104TankText(){
 function r104InspectionActive(){
   const c=trip.flags?.r35Case;return !!(c&&!c.done);
 }
+// The original station photographs remain a first-class action; never
+// open the pausing album during an active traffic case or a live sale.
+function r107StationPhotoReady(){
+  return !trip.ended&&!r104InspectionActive()&&inBay(state,spotBy('gas'))&&state.go&&state.gear===0&&abs(state.v)<.001;
+}
+function r107SyncFuelPhotos(busy){
+  const b=el('fuelPhotos');b.hidden=!r107StationPhotoReady();b.disabled=!!busy;
+}
+function r107OpenStationPhotos(){
+  if(!r107StationPhotoReady()||r104Pump)return false;
+  r104CancelRefuel();
+  const q=r106Hideout.active();
+  if(q){if(q.flight||q.id!=='gas')return false;r106Hideout.leave('photos',false);}
+  openSpotPhotos('gas');return true;
+}
+el('fuelPhotos').onclick=r107OpenStationPhotos;
+el('fuelCustomToggle').onclick=()=>{
+  const row=el('fuelChoices').querySelector('.r107-custom');if(!row)return;
+  row.hidden=!row.hidden;el('fuelCustomToggle').setAttribute('aria-expanded',String(!row.hidden));
+};
 function r104FuelChoices(receipt=''){
   r104TankText();
   el('fuelProgress').hidden=true;
-  el('fuelReceipt').textContent=receipt||'停车、P 挡并熄火后可按升或按金额购买。';
+  el('fuelReceipt').textContent=receipt||'';
+  r107SyncFuelPhotos(false);
+  const custom=el('fuelCustomToggle');custom.hidden=false;custom.setAttribute('aria-expanded','false');
   const affordable=unlimited()?Infinity:trip.amount/PRICES.litre,remaining=max(0,PRICES.tank-trip.fuel),
     disabled=remaining<=1e-7||affordable<=1e-7;
   const html=[5,10,20,9999].map(n=>{
-    const qty=min(n,remaining,affordable),yen=unlimited()?0:Math.ceil(qty*PRICES.litre-1e-7),sec=R104_FUEL.setup+qty/R104_FUEL.litresPerSec,
+    const qty=min(n,remaining,affordable),yen=unlimited()?0:Math.ceil(qty*PRICES.litre-1e-7),
       name=n===9999?'加满':n+' L';
     return '<button type="button" data-f="'+n+'" '+(disabled?'disabled':'')+'>'+name+
-      '<small>'+qty.toFixed(2)+' L · ¥'+yen+' · '+sec.toFixed(1)+'秒</small></button>';
+      '<small>'+(n===9999||qty<n-1e-6?qty.toFixed(2)+' L · ':'')+'¥'+yen.toLocaleString()+'</small></button>';
   }).join('');
   el('fuelChoices').innerHTML=html+
-    '<input id="yen" type="number" min="1" step="1" placeholder="输入日元" aria-label="加油金额" '+(disabled?'disabled':'')+'>'+
-    '<button data-f="yen" class="prim" '+(disabled?'disabled':'')+'>按金额加油</button>'+
-    (r104InspectionActive()||r106Hideout.active()?'':'<button data-f="photos">📷 加油站实景</button>');
+    '<div class="r107-custom" hidden><input id="yen" type="number" inputmode="numeric" min="1" step="1" placeholder="金额 ¥" aria-label="加油金额" '+(disabled?'disabled':'')+'>'+
+    '<button type="button" data-f="yen" class="prim" '+(disabled?'disabled':'')+'>按金额加油</button></div>';
+  custom.disabled=disabled;
   if(disabled&&!receipt)el('fuelReceipt').textContent=remaining<=1e-7?'油箱已满。':'余额不足，无法加油。';
 }
 function r104PaintPump(pump,done=false){
@@ -215,6 +237,7 @@ function r104PaintPump(pump,done=false){
   if(!done&&pump.paintAt!==undefined&&pump.elapsed-pump.paintAt<.25)return;
   pump.paintAt=pump.elapsed;
   r104TankText();
+  r107SyncFuelPhotos(!done);
   const bar=el('fuelProgress');bar.hidden=false;bar.value=pump.delivered/max(pump.qty,.000001);
   const left=max(0,R104_FUEL.setup+pump.qty/R104_FUEL.litresPerSec-pump.elapsed);
   el('fuelReceipt').textContent=(pump.elapsed<R104_FUEL.setup?'准备加油':'正在加油')+
@@ -246,17 +269,14 @@ function fuelPanel() {
 el('fuelChoices').onclick=e=>{
   const f=e.target.closest('[data-f]')?.dataset.f;
   if(!f)return;
-  if(f==='photos'){
-    if(r104InspectionActive())return flash('请先完成交通检查');
-    r104CancelRefuel();return openSpotPhotos('gas');
-  }
   if(f==='cancel'){
     const a=r104CancelRefuel(false);
     return r104FuelChoices(a?'已结束加油 · '+a.delivered.toFixed(2)+' L · 实付 ¥'+a.paid:'已结束加油');
   }
   const a=refuel(state,f==='yen'?Number(el('yen').value):Number(f),f==='yen'?'yen':'litres');
   if(!a){el('fuelReceipt').textContent='请检查余额、金额或车辆停稳状态';return;}
-  el('fuelChoices').innerHTML='<button type="button" data-f="cancel" class="prim">停止加油，保留已加油量</button>';
+  el('fuelCustomToggle').hidden=true;
+  el('fuelChoices').innerHTML='<button type="button" data-f="cancel" class="prim r107-cancel">停止加油</button>';
   a.paintAt=-Infinity;r104PaintPump(a);
 };
 el('fuelBack').onclick = () => {

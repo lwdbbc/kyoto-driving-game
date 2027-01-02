@@ -132,7 +132,7 @@
   function available(p) {
     const b=el('quickKeys').hidden ? accessibleSpot(p) : null;
     const guidedStop=assisted||r31Autopilot.guidedStop;
-    return b&&(!guidedStop||!tourR18.hasReturned(b)) ? b : null;
+    return b&&(b.id==='gas'||!guidedStop||!tourR18.hasReturned(b)) ? b : null;
   }
   function fitButton() {
     if(btn.hidden)return;
@@ -345,7 +345,7 @@
       const done=()=>{clearTimeout(timer);removeEventListener('popstate',done);resolve();};
       const timer=setTimeout(done,1700);addEventListener('popstate',done,{once:true});
     });
-    const b = forcedSpot?.id==='gas'&&state.go&&!trip.ended&&inBay(state,forcedSpot)&&Math.abs(state.v)<.001&&state.gear===0 ? forcedSpot : forcedSpot ? accessibleSpot(state) : available(state);
+    const b = forcedSpot?.id==='gas'&&state.go&&!trip.ended&&(!trip.flags?.r35Case||trip.flags.r35Case.done)&&inBay(state,forcedSpot)&&Math.abs(state.v)<.001&&state.gear===0 ? forcedSpot : forcedSpot ? accessibleSpot(state) : available(state);
     if (!b || getOutOpen || showingTour || (forcedSpot&&forcedSpot.id!==b.id)) return;
     if (typeof kyotoSyncViewport === 'function') kyotoSyncViewport();
     getOutOpen = true;

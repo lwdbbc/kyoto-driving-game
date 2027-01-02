@@ -94,7 +94,7 @@ function enterSite(b) {
 // R104: the physically short map uses a time-compressed fuel economy.
 // Manual, assisted and autonomous driving share this one integration.
 const R104_FUEL = Object.freeze({
-  base:30, flightStart:3.5, flightEnd:4.25, rampSeconds:90,
+  base:30, flightStart:2.5, flightEnd:3.0, rampSeconds:90,
   setup:1.5, litresPerSec:2, margin:1.3, reserve:1,
   plannedMovingPerM:.00011, updateSeconds:.5,
 });

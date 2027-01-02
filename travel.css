@@ -2610,18 +2610,32 @@ body:has(#journal[open] .r53-verdict) #notice{display:none!important}
 #r104EndConfirm{max-width:min(480px,88vw)}
 @media (max-width:500px) and (orientation:portrait){.r104-ending-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 html.force-landscape .r104-ending-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
-/* R104: compact, non-modal live pump (traffic keeps moving in the scene). */
-#fuelBox[open]{position:absolute;inset:auto max(8px,env(safe-area-inset-right)) 15% auto;margin:0;z-index:35;width:min(360px,49vw);max-height:78%;overflow:auto;padding:13px 14px;background:#f5f2e8f5;color:#193d35;box-shadow:0 8px 26px #152c2c75;font-size:12px;box-sizing:border-box;border-radius:10px}
-#fuelBox .close{float:right;margin:0;padding:6px 8px;font-size:12px}
-#fuelBox h1{font-size:19px;margin:.25em 0}
-#fuelBox .cap,#fuelBox p{font-size:11px;margin:6px 0;line-height:1.35}
-#fuelBox .tools{gap:4px;display:flex}
-#fuelBox button{padding:6px 8px;min-height:36px;font-size:12px}
-#fuelBox input{width:85px;padding:7px 6px;font-size:12px;min-height:36px;box-sizing:border-box}
-#fuelBox button small{display:block;font-size:9px;margin-top:3px;white-space:nowrap}
-#fuelBox progress{width:100%;accent-color:#17514b}
-#fuelBox #fuelReceipt{font-weight:650;min-height:16px}
-html.force-landscape #fuelBox[open]{position:fixed;inset:0;margin:auto;transform:rotate(90deg);width:min(360px,62vh);max-height:min(78vw,calc(var(--fl-h, 100dvw) - 20px))}
+/* R107: compact non-modal live pump in the logical game viewport.
+   A top-layer showModal() dialog is separately rotated by the generic
+   forced-landscape rule; this show() dialog is a body child, so rotation
+   is inherited exactly once. The photo button never scrolls off screen. */
+#fuelBox[open]{position:absolute;inset:54px 10px auto auto;margin:0;transform:none;z-index:35;width:min(312px,53%);max-width:calc(100% - 20px);max-height:calc(100% - 68px);overflow:auto;padding:9px 10px;background:#f5f2e8;color:#193d35;box-shadow:0 8px 26px #152c2c75;font-size:13px;box-sizing:border-box;border-radius:10px;border:1px solid #9bb4a8}
+html.force-landscape #fuelBox[open]{position:absolute;inset:54px 10px auto auto;margin:0;transform:none;width:min(312px,53%);max-width:calc(100% - 20px);max-height:calc(100% - 68px)}
+#fuelBox .r107-pump-head{display:flex;align-items:center;gap:5px}
+#fuelBox h1{font-size:16px;line-height:1.2;letter-spacing:0;flex:1;margin:0}
+#fuelBox .r107-pump-head button{white-space:nowrap;min-height:30px;padding:4px 7px;font-size:12px}
+#fuelBox #fuelPhotos{background:#17514b;color:#fff}
+#fuelBox #tankInfo,#fuelBox #fuelTiming{font-size:12px;margin:4px 0;line-height:1.25;letter-spacing:0}
+#fuelBox #fuelTiming{font-size:11px}
+#fuelBox .r107-rate-line{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#fuelBox #fuelCustomToggle{min-height:24px;padding:3px 5px;font-size:11px;background:transparent;color:#17514b;text-decoration:underline;white-space:nowrap}
+body:has(#fuelBox[open]) #r106HideEntrance{display:none!important}
+#fuelBox .r107-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#fuelBox .r107-options>button{min-height:35px;padding:4px 5px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;white-space:nowrap}
+#fuelBox button small{display:inline;font-size:10px;line-height:1.15;letter-spacing:0;white-space:normal}
+#fuelBox .r107-custom{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+#fuelBox .r107-custom input,#fuelBox .r107-custom button{width:auto;min-width:0;min-height:33px;box-sizing:border-box;font-size:12px;padding:5px 8px}
+#fuelBox .r107-cancel{grid-column:1/-1}
+#fuelBox #fuelReceipt{font-size:12px;font-weight:650;line-height:1.25;margin:5px 0 0;letter-spacing:0}
+#fuelBox #fuelReceipt:empty{display:none}
+#fuelBox progress{width:100%;height:8px;accent-color:#17514b;margin:2px 0 0}
+@media (max-height:340px) and (orientation:landscape){#fuelBox[open]{top:45px;padding:7px 8px}#fuelBox .r107-options>button{min-height:31px}#fuelBox .r107-custom input,#fuelBox .r107-custom button{min-height:30px}}
+html.force-landscape #fuelBox .r107-options>button{min-height:34px}
 #meter .r104-fuel-hint{display:block;max-width:145px;white-space:normal;color:#ffd483;font-weight:650;line-height:1.1;margin-top:3px;font-size:10px}
 
 

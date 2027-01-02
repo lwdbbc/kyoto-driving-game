@@ -188,7 +188,7 @@ const r106Hideout=(()=>{
      q.phase==='watched'?'这里并不安全 · 离开后追捕继续':
      q.walk?'步行参观 · 可返回车内':q.flight?'可补给或短暂停留 · 游戏记录保留':q.id==='gas'?'可补给、参观或返回驾驶':'可参观或返回停车位';
    el('r106RoomFigure').textContent=q.walk?'🚶':'🚘';
-   el('r106RoomWalk').textContent=q.walk?'返回车内':'下车参观';
+   el('r106RoomWalk').textContent=!q.flight&&q.id==='gas'?'看实景照片':q.walk?'返回车内':'下车参观';
    el('r106RoomWalk').disabled=q.phase==='confirm';
    el('r106RoomFuel').hidden=q.id==='mall'&&!q.flight;
    el('r106RoomFuel').disabled=q.walk||q.phase==='confirm';
@@ -196,7 +196,7 @@ const r106Hideout=(()=>{
  }
  button.onclick=enter;
  el('r106RoomFuel').onclick=()=>{const q=active();if(q&&refuelHere(state)&&!q.walk&&q.phase!=='confirm')fuelPanel();};
- el('r106RoomWalk').onclick=()=>{const q=active();if(!q||q.phase==='confirm')return;r104CancelRefuel();q.walk=!q.walk;q.walkAt=trip.time;if(q.walk)q.walkPose=walkerPose(q);record(q,q.walk?'walk':'return-car',trip.flags.r35Case);sync(state);};
+ el('r106RoomWalk').onclick=()=>{const q=active();if(!q||q.phase==='confirm')return;if(!q.flight&&q.id==='gas'){r107OpenStationPhotos();return;}r104CancelRefuel();q.walk=!q.walk;q.walkAt=trip.time;if(q.walk)q.walkPose=walkerPose(q);record(q,q.walk?'walk':'return-car',trip.flags.r35Case);sync(state);};
  el('r106RoomExit').onclick=()=>leave();
  return {CONFIG,active,refuelHere,observe,preStep,policeTick,key,sync,leave,view};
 })();

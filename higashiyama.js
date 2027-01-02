@@ -449,7 +449,11 @@ function roadside(g, d0, d1, sign, style) {
       }
     } else {
       let S = centerS(d) + sign * (roadSpan(d) + 3.69);
-      tree(g, -d, -S, rand(6.4, 10.7), gradeY(d), true);
+      const h=rand(6.4,10.7);
+      // Inside the B outbound bend: the d=665m lower-side foliage
+      // intersects the driver's actual ray to the far-side signal.
+      if(d===665&&sign<0)r103SignalTree(g,-d,-S,h,gradeY(d),true,"z",.40);
+      else tree(g,-d,-S,h,gradeY(d),true);
       if (style === 'pine') tree(g, -d - 2.8, -S - sign * 5, 10.65, gradeY(d), true);
       if (style === 'wall' && flat) {
         let Y = gradeY(d);

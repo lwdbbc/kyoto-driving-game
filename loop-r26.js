@@ -465,7 +465,7 @@ const loopR26=(()=>{
   }
   signAudit.push({skipped:true,txt,x:p.x,s:p.s,a:p.a});
  }
- let base,hardware,hardwareWork=null,hardwareReady=false,bSurveyReady=false;
+ let base,hardware,vehicleHardware,hardwareWork=null,hardwareReady=false,bSurveyReady=false;
  function createBase(){
   base=group();
   // Low, continuous supporting ground between old road and new path. Avoid
@@ -530,6 +530,7 @@ const loopR26=(()=>{
  }
  function* createHardware(){
   hardware=group();hardware.visible=false;
+  vehicleHardware=group();vehicleHardware.visible=false;
   const yellow=unlit(0xffe0a1);
   const approaches=[
    {dir:0,stopX:-689,stopS:centerS(689),a:bearing(689),headX:-706,headS:265.8,txt:'清水寺　直進'},
@@ -538,9 +539,9 @@ const loopR26=(()=>{
    {dir:3,stopX:-700,stopS:254,a:0,headX:-705.2,headS:263.8,txt:'清水寺　左折　八幡　右折'}
   ];
   for(const a of approaches){
-   const upgraded=typeof r37BJunction!=='undefined'&&r37BJunction.build(hardware,a,lamps);
+   const upgraded=typeof r37BJunction!=='undefined'&&r37BJunction.build(vehicleHardware,a,lamps);
    if(!upgraded){
-   const node=group(hardware,a.headX,gradeY(-a.headX),-a.headS,a.a);
+   const node=group(vehicleHardware,a.headX,gradeY(-a.headX),-a.headS,a.a);
    rod(node,0x696a62,[0,0,0],[0,4.2,0],.10);
    // One vehicle head per approach; the legacy low duplicate is retired.
    rod(node,0x696a62,[0,4.1,0],[2.3,4.1,0],.08);
@@ -854,6 +855,10 @@ const loopR26=(()=>{
    // Establish the cheap silhouettes first and then nearest detail before
    // unrelated far construction. Keep B's actual signal logic independent;
    // finishing visible B geometry remains first inside its own intersection.
+   // Signal heads are safety furniture: build four before discretionary
+   // silhouettes/plazas and display as soon as the heads are all present.
+   // Do not wait for the later pedestrian plazas, shop decorations or signs.
+   if(bd<270+v*3.0&&!hardwareReady&&lamps.length<4)run('B signals',()=>{if(!hardwareWork)hardwareWork=createHardware();hardwareWork.next();});
    if(context&&base&&bd>32&&typeof r28Commerce!=='undefined'){
     const near=shopPatches.map(z=>({z,d:streamRange(p,z).dist})).filter(a=>a.d<94&&!a.z.full).sort((a,b)=>a.d-b.d);
     const missingShell=near.find(a=>!a.z.shell),missingDetail=near[0];
@@ -866,6 +871,7 @@ const loopR26=(()=>{
    // Interleave offscreen crossing rows with upcoming commercial work.
    // At the junction itself the unfinished safety geometry has priority.
    if(bd<270+v*3.0&&!hardwareReady&&(bd<180||streamTick%2===0))run('B signals',()=>{if(!hardwareWork)hardwareWork=createHardware();hardwareWork.next();});
+   if(vehicleHardware)vehicleHardware.visible=lamps.length===4&&bd<220;
    if(hardware)hardware.visible=hardwareReady&&(Math.abs(p.x+B)<145||p.x<-640);
    for(const a of lamps)for(let i=0;i<3;i++)a.list[i].color.set(i===aspect(p,a.dir)?[0x26e78c,0xffbd38,0xff3433][i]:0x29332e);
    if(hardwareReady&&typeof r37BJunction!=='undefined'&&r37BJunction.updateCrossings)r37BJunction.updateCrossings(p,pedestrianAspect(p));

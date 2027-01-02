@@ -1007,19 +1007,36 @@ for (let side of [-1, 1]) {
     }
   }
 }
+// R103: keep the established trunks, tree pits, species and random draw
+// sequence. Only compress the crown/branches across the measured signal
+// sight corridor; the root/post stays at its original coordinates.
+function r103SignalTree(parent,x,z,h,y,far,axis,factor){
+  // Build against the original owner so sceneDetails' seasonal planting
+  // registration is not attached to a temporary group removed by bake().
+  const first=parent.children.length;
+  tree(parent,x,z,h,y,far);
+  const branches=parent.children.slice(first);
+  const t=group(parent);
+  for(const child of branches)t.add(child);
+  t.scale[axis]=factor;
+  t.position[axis]=(axis==='x'?x:z)*(1-factor);
+}
 const props = group();
 for (let d of [-1, 1]) {
   for (let s of [166, 188, 211, 250]) {
     let b = group();
     const h=rand(5.7,8);
-    tree(b,d*6.33,-s,h,0.16,s>242);
+    if(d===-1&&(s===188||s===211))r103SignalTree(b,d*6.33,-s,h,.16,s>242,"x",.48);
+    else tree(b,d*6.33,-s,h,0.16,s>242);
     gionPilot.registerTree(b,d*6.33,-s,h);
     segment(b, d * 6.33, -s, 139);
   }
   for (let x of [-113, -81, -54, -23, 20, 45]) {
     let b = group();
     if (d > 0 && x < -44 && x > -86) continue;
-    tree(b, x, -232 + d * 6.3, rand(5, 8), 0.16, x > 0);
+    const h=rand(5,8);
+    if(d===-1&&x===-23)r103SignalTree(b,x,-232+d*6.3,h,.16,x>0,"z",.48);
+    else tree(b,x,-232+d*6.3,h,0.16,x>0);
     segment(b, x, -232 + d * 6.3, 99);
   }
   for (let s of [-18, 0, 19]) tree(props, d === -1 ? -15.6 : 6.11, -s, rand(7, 9));

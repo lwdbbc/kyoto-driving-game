@@ -1025,6 +1025,7 @@ function step(dt) {
   if (paused || !p.go || p.finish || trip.ended || (typeof showingTour !== 'undefined' && showingTour))
     return;
   r35Enforcement.validateResponse(p);
+  if(r104PendingStop())r104StopInput();
   r31Autopilot.beforeStep(p);
   p.time += dt;
   p.cool -= dt;
@@ -1448,13 +1449,17 @@ function start() {
   }
 }
 function toggleMenu(value) {
+  if(value&&r104PendingStop())return flash('请等候交警到场完成结算',1.5);
+  if(value&&trip.ended)return r104ShowEnding();
   if (value === paused) return;
   paused = value;
   keys = {};
   if (paused) {
+    if(typeof r104CancelRefuel==='function')r104CancelRefuel();
     r40PoliceVisual.hideExterior('menu');
     const hadReverse=reverseR25.state.active;reverseR25.hide();if(hadReverse)render();
     r31Autopilot.syncUI();
+    $('endRunMenu').hidden=!state.go||trip.mode==='demo'||!!trip.ended;
     $('panel').showModal();
     r96ResolutionInfo(true);
     $('panel').scrollTop = 0;
@@ -1512,6 +1517,7 @@ function assistToggle(fromButton=false) {
 addEventListener('keydown', (e) => {
   let k = e.code;
   if (e.repeat) return;
+  if(r104PendingStop())return;
   if (shortcutKey(k)) return;
   if (travelKey(e)) return;
   if (k === 'Escape') {
@@ -1752,18 +1758,9 @@ $('resume').onclick = () => {
   toggleMenu(false);
   audioStart();
 };
-$('again').onclick = $('reset').onclick = () => {
-  if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
-  newDrive();
-};
+$('again').onclick = $('reset').onclick = newDrive;
 if ($('impoundRestartBtn')) {
-  $('impoundRestartBtn').onclick = () => {
-    if (typeof hideImpoundUI === 'function') hideImpoundUI();
-    if (typeof resetImpoundScene === 'function') resetImpoundScene();
-  r35Enforcement.clearSupport();
-    if (typeof applyAtmosphere === 'function') applyAtmosphere('day', false);
-    newDrive();
-  };
+  $('impoundRestartBtn').onclick = r104Replay;
 }
 if ($('impoundReportBtn')) {
   $('impoundReportBtn').onclick = () => {
@@ -1771,6 +1768,8 @@ if ($('impoundReportBtn')) {
   };
 }
 $('demo').onclick = $('watch').onclick = () => {
+  if(r35Enforcement.activeFlight()||state.go&&!trip.ended&&trip.mode!=='demo')return r104RequestEnd();
+  if(trip.ended)return r104ReturnMenu();
   toggleMenu(false);
   audioStart();
   reset(true);

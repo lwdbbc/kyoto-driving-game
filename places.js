@@ -163,7 +163,7 @@ function newTrip(mode = 'standard') {
     km: 0,
     amount: PRICES.start[mode] ?? PRICES.start.standard,
     depositDeducted: 0,
-    fuel: PRICES.tank * (mode === 'master' ? 0.45 : PRICES.initial),
+    fuel: PRICES.tank * (mode === 'standard' ? 1 : mode === 'master' ? 0.45 : PRICES.initial),
     ledger: [],
     infractions: [],
     track: [],
@@ -209,7 +209,7 @@ function chooseGear(p, key) {
   }
   if (key === 'KeyI') {
     if (p.gear !== 0) return flash('请先挂 P 挡');
-    if (!p.engine && trip.fuel <= 0) return flash('请先加油');
+    if (!p.engine && trip.fuel <= 0) return flash('燃油耗尽 · 车辆无法启动');
     p.engine = !p.engine;
     if (trip.active?.id === 'gas' && !p.engine) trip.active.pump = true;
     flash(p.engine ? '发动机已启动' : '发动机已关闭');

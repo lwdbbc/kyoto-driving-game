@@ -2596,3 +2596,30 @@ body:has(#journal[open] .r53-verdict) #notice{display:none!important}
   touch-action: manipulation;
 }
 #r83Surrender[hidden], body.album-open #r83Surrender, body:has(dialog[open]) #r83Surrender {display:none;}
+
+/* R104: one settlement view for all outcomes, with eight shared metrics. */
+#impoundModal .im-visual[hidden],#impoundModal .im-lightbar[hidden]{display:none!important}
+#impoundModal[data-outcome="voluntary"] .im-card,#impoundModal[data-outcome="fuel"] .im-card{border-color:#668a7c}
+.r104-ending-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:5px 0 9px}
+.r104-ending-metrics>div{min-width:0;border:1px solid #aabeb4;border-radius:6px;background:#f1f5e9;padding:5px 7px;color:#203c34}
+.r104-ending-metrics small,.r104-ending-metrics strong{display:block;line-height:1.3}
+.r104-ending-metrics small{font-size:11px;opacity:.85}
+.r104-ending-metrics strong{font-size:14px;color:#134d3d;overflow-wrap:anywhere}
+#impoundModal .r104-ending-metrics>div{background:#344748;border-color:#6b857c;color:#e6f1df}
+#impoundModal .r104-ending-metrics strong{color:#f2e4b5}
+#r104EndConfirm{max-width:min(480px,88vw)}
+@media (max-width:500px) and (orientation:portrait){.r104-ending-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+html.force-landscape .r104-ending-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+/* R104: compact, non-modal live pump (traffic keeps moving in the scene). */
+#fuelBox[open]{position:absolute;inset:auto max(8px,env(safe-area-inset-right)) 15% auto;margin:0;z-index:35;width:min(360px,49vw);max-height:78%;overflow:auto;padding:13px 14px;background:#f5f2e8f5;color:#193d35;box-shadow:0 8px 26px #152c2c75;font-size:12px;box-sizing:border-box;border-radius:10px}
+#fuelBox .close{float:right;margin:0;padding:6px 8px;font-size:12px}
+#fuelBox h1{font-size:19px;margin:.25em 0}
+#fuelBox .cap,#fuelBox p{font-size:11px;margin:6px 0;line-height:1.35}
+#fuelBox .tools{gap:4px;display:flex}
+#fuelBox button{padding:6px 8px;min-height:36px;font-size:12px}
+#fuelBox input{width:85px;padding:7px 6px;font-size:12px;min-height:36px;box-sizing:border-box}
+#fuelBox button small{display:block;font-size:9px;margin-top:3px;white-space:nowrap}
+#fuelBox progress{width:100%;accent-color:#17514b}
+#fuelBox #fuelReceipt{font-weight:650;min-height:16px}
+html.force-landscape #fuelBox[open]{position:fixed;inset:0;margin:auto;transform:rotate(90deg);width:min(360px,62vh);max-height:min(78vw,calc(var(--fl-h, 100dvw) - 20px))}
+#meter .r104-fuel-hint{display:block;max-width:145px;white-space:normal;color:#ffd483;font-weight:650;line-height:1.1;margin-top:3px;font-size:10px}

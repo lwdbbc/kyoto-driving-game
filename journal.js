@@ -6,8 +6,14 @@ addSection(`<dialog id="journal" class="book"><button class="close" id="jClose">
 <div class="cap" id="jName">京都旅行日志</div><h1 id="jTitle">旅行日志</h1>
 <div class="tools tabs"><button data-tab="overview">旅程</button><button data-tab="route">行驶路线</button><button data-tab="photos">景点与收藏</button><button data-tab="money">账本</button><button data-tab="traffic">交通记录</button></div>
 <div id="logContent"></div><p id="jNote" role="status"></p>
-<div class="tools foot"><button id="savePNG" class="prim">保存成绩单 PNG</button><button id="endTrip">结束旅行</button><button id="restartTrip">重新出发</button></div></dialog>
-<div id="arrived" hidden><span id="arriveText"></span><button id="showReport">旅行成绩单</button><button id="restartHill">重新出发</button></div>`);
+<div class="tools foot"><button id="savePNG" class="prim">保存成绩单 PNG</button><button id="endTrip">结束本局</button><button id="returnMenuTrip" hidden>返回菜单</button><button id="restartTrip">再来一局</button></div></dialog>
+<div id="arrived" hidden><span id="arriveText"></span><button id="showReport">旅行成绩单</button><button id="restartHill">重新出发</button></div>
+<dialog id="r104EndConfirm" class="book" aria-labelledby="r104EndTitle">
+<div class="cap">京都兜风 · 本局结算</div>
+<h1 id="r104EndTitle">结束本局？</h1>
+<p id="r104EndCopy"></p>
+<div class="tools foot"><button type="button" id="r104EndCancel">继续驾驶</button><button type="button" id="r104EndAccept" class="prim">确认结束</button></div>
+</dialog>`);
 el('menuExtra').insertAdjacentHTML(
   'beforeend',
   '<div class="tools" id="restoreLine"><button hidden id="restoreSave" class="prim">继续上次行程</button><span id="saveStatus"></span></div>',
@@ -24,20 +30,24 @@ function saveSnapshot() {
 }
 async function saveTrip(force = false) {
   if (!state?.go || trip.mode === 'demo' || (recording && force !== true)) return;
+  const owner=trip;
   let data = saveSnapshot();
   try {
     await storage('journey', data);
-    showResume(data);
+    if(trip===owner)showResume(data);
     return data;
   } catch (err) {
     el('saveStatus').textContent = '未能保存，请检查站点存储空间';
   }
 }
 function showResume(data) {
-  if (data?.version !== 2) return;
+  if (data?.version !== 2 || data.trip?.ended) {
+    saveAvailable=null;el('restoreSave').hidden=true;el('saveStatus').textContent='';
+    return;
+  }
   saveAvailable = data;
   el('restoreSave').hidden = false;
-  el('restoreSave').textContent = data.trip.ended ? '上次成绩单' : '继续上次行程';
+  el('restoreSave').textContent = '继续上次行程';
   el('saveStatus').textContent =
     modeNames[data.trip.mode] + ' · ' + namedPlace(data.state) + ' · ' + stampTime(data.trip.time)+(r49Memory.recovery?' · 上次行程可能被中断，继续最近保存':'');
 }
@@ -54,7 +64,8 @@ function r36LegacyJournal(t){
  for(const key of ['infractions','ledger','log'])for(const event of t[key]||[])if(event.what)event.what=r36LegacyCopy(event.what);
 }
 function loadTrip(data) {
-  if (!data || data.version !== 2) return;
+  if (!data || data.version !== 2 || data.trip?.ended) return;
+  if (r35Enforcement.activeFlight()) return r104RequestEnd();
   let item = structuredClone(data);
   if (paused && el('panel').open) toggleMenu(false);
   reset();
@@ -152,6 +163,8 @@ function loadTrip(data) {
   else flash('行程已恢复 · ' + namedPlace(state));
 }
 function restoreSaved() {
+  if(r35Enforcement.activeFlight())return r104RequestEnd();
+  if(trip.ended)return r104ReturnMenu();
   loadTrip(saveAvailable);
 }
 function reasons(t) {
@@ -218,6 +231,7 @@ function r38Yen(n){return '¥'+r38Number(n).toLocaleString('zh-CN');}
 // available in saved telemetry for tests, never in the visible report.
 function r58GameLabel(x){return String(x||'游戏记录').replace(/^实际(?=车辆事故|行人事故|自行车事故)/,'游戏内').replace(/实际事故/g,'游戏事故');}
 function r58Outcome(t,v=r53Verdict(t)){
+ if(t?.ended)return r104OutcomeLabel(t);
  if(t?.flags?.r35Case?.r65Outcome==='escaped')return '追逐挑战 · 成功脱离';
  if(v.free&&!v.dispositions)return '自由观光 · 旅程记录';
  if(v.dispositions)return t?.flags?.r35Case?.r65Outcome==='inspection'?'检查完成 · 本局结束':t?.flags?.r35Case?.stage==='detained'?'拦截完成 · 本局结束':'本局行程结束，可重新出发';
@@ -381,12 +395,40 @@ function r74VerdictCard(t){
  '<h3>'+htmlText(v.name)+'</h3><p>'+htmlText(v.words)+'</p>'+
  '<div class="r74-verdict-kpis"><span>违章 <b>'+v.count+'</b> 次</span><span>种类 <b>'+v.types+'</b> 项</span><span>严重 <b>'+v.major+'</b> 次</span><span>扣分 <b>'+v.points+'</b></span></div></div></section>';
 }
+function r104EndingKind(t=trip){
+ if(t?.r104Ending)return t.r104Ending;
+ if(t?.flags?.impounded||t?.flags?.r35Case?.stage==='detained')return 'police';
+ if(/燃油|油尽|抛锚/.test(t?.ended||''))return 'fuel';
+ if(/违章|违停|违规|检查|停车|停驶|行程中止/.test(t?.ended||''))return 'police';
+ return 'voluntary';
+}
+function r104OutcomeLabel(t=trip){
+ const kind=r104EndingKind(t);
+ if(kind==='police')return t.flags?.r35Case?.stage==='detained'&&t.flags?.r35Case?.r65Outcome!=='inspection'?'被警车抓获 · 本局结束':'交通检查 · 本局结束';
+ return kind==='fuel'?'油尽抛锚 · 本局结束':'主动结束 · 本局结算';
+}
+function r104EndingFields(t){
+ const verdict=r74VerdictData(t),ledger=t.ledger||[];
+ const sum=f=>ledger.filter(f).reduce((n,l)=>n+r38Number(l.amount)+r38Number(l.deposit),0);
+ // Keep distinct actual costs: the old itemized ledger still shows all
+ // repairs, dispositions and expenses, not mislabeled as traffic fines.
+ const fine=(t.infractions||[]).map(row=>({row,r:r38TrafficRow(row,t)})).filter(({row,r})=>(r.category==='driving'||r.category==='plot')&&!R54_IMPACT_CODES.includes(row.code)).reduce((n,{r})=>n+r.cash+r.deposit,0);
+ const parking=sum(l=>l.what==='停车费'||String(l.token||'').startsWith('parking/'));
+ const fuel=sum(l=>/^(加油|送油救援)/.test(String(l.what||'')));
+ const current=sights.filter(b=>t.visited?.includes(b.id)).length,checkins=sights.filter(b=>t.r17Checkins?.[b.id]).length;
+ return [['行驶时间',stampTime(t.time||0)],['里程',(t.km||0).toFixed(2)+' km'],['十景进度',current+'/'+sights.length+' · 打卡 '+checkins+'/'+sights.length],['违章次数',verdict.count+' 次'],
+  ['交通罚款',r38Yen(fine)],['停车费',r38Yen(parking)],['燃油支出',r38Yen(fuel)],['剩余油量',(t.mode==='free'||t.mode==='demo')?'不限':Math.max(0,t.fuel||0).toFixed(2)+' L']];
+}
+function r104EndingMetrics(t){
+ return '<div class="r104-ending-metrics" aria-label="统一结算指标">'+r104EndingFields(t).map(([k,v])=>'<div><small>'+htmlText(k)+'</small><strong>'+htmlText(v)+'</strong></div>').join('')+'</div>';
+}
 function r53VerdictPanel(t){
  const v=r53Verdict(t),r=r38ReportStats(t),actual=v.actionCash+v.dispositionCash;
  const balance=v.free?'免扣（应计 '+r38Yen(v.actionDue+v.dispositionDue)+'）':r38Yen(actual);
  const terms=v.cases.map(g=>'<li><span><b>'+htmlText(r58GameLabel(g.label))+'</b></span><strong>'+g.count+' 次 · '+r38Yen(g.cash)+'</strong></li>').join('');
  const caught=t?.flags?.r35Case?.stage==='detained'&&!!v.dispositions;
- const decision=t?.flags?.r35Case?.r65Outcome==='escaped'?'成功脱离追踪，本局已发生的违章与费用仍计入成绩；未触发停驶处置。':t?.flags?.r35Case?.r65Outcome==='inspection'?'停车检查完成，本次驾驶挑战结束。':v.free&&!caught?'观光记录，不作扣款':caught?(v.cases.some(g=>g.code==='hitAndRun')?'事故后离开现场，追逃剧情结束；本局驾驶资格终止，车辆停驶。':v.actions?'事故剧情处理完成；本局驾驶资格终止，车辆停驶。':'追逃挑战结束；本局驾驶资格终止，车辆停驶。'):v.dispositions?'本局车辆停驶，行程结束。':'本次旅程结束。';
+ const kind=t?.ended?r104EndingKind(t):null;
+ const decision=kind==='voluntary'?'玩家主动结束本局，保留既有真实游戏记录；本次结束不增加违章或扣款。':kind==='fuel'?'车辆燃油耗尽并停驶，本次行程结束；保留已发生的真实游戏记录。':t?.flags?.r35Case?.r65Outcome==='escaped'?'成功脱离追踪，本局已发生的违章与费用仍计入成绩；未触发停驶处置。':t?.flags?.r35Case?.r65Outcome==='inspection'?'停车检查完成，本次驾驶挑战结束。':v.free&&!caught?'观光记录，不作扣款':caught?(v.cases.some(g=>g.code==='hitAndRun')?'事故后离开现场，追逃剧情结束；本局驾驶资格终止，车辆停驶。':v.actions?'事故剧情处理完成；本局驾驶资格终止，车辆停驶。':'追逃挑战结束；本局驾驶资格终止，车辆停驶。'):v.dispositions?'本局车辆停驶，行程结束。':'本次旅程结束。';
  const profile=t?.flags?.r35Case?.r66Result;
  const pursuit=t?.flags?.r38Pursuit;
  const pursuitRows=pursuit?.r83CaughtAt?[
@@ -397,8 +439,9 @@ function r53VerdictPanel(t){
  ]:[];
  return '<section class="r53-verdict" aria-label="游戏旅程结果">'+
  '<div class="r53-verdict-top"><span class="r53-case-mark">本局</span><div><small>京都兜风 · 游戏情节</small><b>'+htmlText(r58Outcome(t,v))+'</b></div><span class="r53-case-seal">游戏判决</span></div>'+
+ (t?.ended?r104EndingMetrics(t):'')+
  r74VerdictCard(t)+
- '<div class="r53-conclusion"><div><small>旅程结果</small><strong>'+htmlText(t?.flags?.r35Case?.r65Outcome==='escaped'?'成功脱离':t?.flags?.r35Case?.r65Outcome==='inspection'?'检查完成':v.dispositions?'车辆暂停使用':v.free?'自由观光':'旅程结束')+'</strong><span>收藏照片保留，可重新出发</span></div>'+
+ '<div class="r53-conclusion"><div><small>旅程结果</small><strong>'+htmlText(t?.ended?r104OutcomeLabel(t):t?.flags?.r35Case?.r65Outcome==='escaped'?'成功脱离':t?.flags?.r35Case?.r65Outcome==='inspection'?'检查完成':v.dispositions?'车辆暂停使用':v.free?'自由观光':'旅程结束')+'</strong><span>收藏照片保留，可重新出发</span></div>'+
  '<div><small>本局费用（含维修与停驶）</small><strong>'+htmlText(balance)+'</strong><span>游戏币结算，非现实处罚</span></div></div>'+
  '<div class="r59-decision"><b>本局处罚结果'+(profile?' · '+htmlText(profile.tier):'')+'</b><span>'+htmlText(decision)+'</span></div>'+
  '<div class="r53-tier-strip" aria-label="驾驶评分"><span>本局交通事件 '+r.total+' 次 · 重大行人事故 '+(r.counts.pedestrianHit||0)+' 次 · 驾驶扣分 '+r.points+' 分 · 评分 '+r.baseScore+' 分</span></div>'+
@@ -466,6 +509,10 @@ function reportCard() {
   let map = canvas(1310, 375);
   routeSketch(map);
   q.drawImage(map, 65, 429);
+  if(trip.ended){
+   const fields=r104EndingFields(trip).slice(4);
+   print(fields.map(([k,v])=>k+' '+v).join('    ·    '),68,834,22,'#153d35','sans-serif',1300);
+  }
   print('解锁地点 '+stats.count+' / '+sights.length+'     ·     每千日元游览 '+(stats.efficiency ?? '—')+' 处',68,864,29);
   q.fillStyle='#e8eee5';q.fillRect(65,900,1310,278+rowCount*47);
   print('驾驶表现与费用结算',85,944,34,'#204238');
@@ -638,43 +685,131 @@ function journalTab(tab = 'overview') {
   root.scrollTop = 0;
 }
 function openReport() {
+  if(r104PendingStop())return flash('请等候交警到场完成结算',1.5);
   if (el('journal').open) return;
   if(trip.ended&&typeof r53ClearEndingAlerts==='function')r53ClearEndingAlerts();
   el('jName').textContent = '京 都   /   ' + modeNames[trip.mode] + '　' + stampTime(trip.time);
-  el('jTitle').textContent = trip.ended || '旅行日志';
-  el('endTrip').hidden = !!trip.ended || !state.go || trip.mode === 'demo' || r35Enforcement.activeFlight();
+  el('jTitle').textContent = trip.ended ? r104OutcomeLabel(trip) : '旅行日志';
+  el('endTrip').hidden = !!trip.ended || !state.go || trip.mode === 'demo';
   el('restartTrip').hidden = !trip.ended;
+  el('returnMenuTrip').hidden = !trip.ended;
   journalTab();
   subDialog(el('journal'));
 }
-function scheduleReport() {
-  if(trip.ended&&typeof r53ClearEndingAlerts==='function')r53ClearEndingAlerts();
-  saveTrip();
-  soundMix(state, true, external);
-  const openWhenReady = () => {
-    if (!trip.ended) return;
-    if (showingTour) {
-      setTimeout(openWhenReady, 200);
-      return;
-    }
-    if (el('fuelBox').open) el('fuelBox').close();
-    setTimeout(() => {
-      if (trip.ended) openReport();
-    }, 80);
-  };
-  setTimeout(openWhenReady, 130);
+function r104CloseDialogs() {
+  // Leaving any nested menu restores simulation; no confirmation dialog
+  // may inadvertently freeze the existing police or fuel clocks.
+  if(typeof r104CancelRefuel==='function')r104CancelRefuel();
+  for(const d of document.querySelectorAll('dialog[open]'))d.close();
+  paused=false;
+  prev=performance.now();
 }
-function newDrive() {
-  const priorAlbum=r35Enforcement.archiveRestart(trip);
-  if (el('journal').open) el('journal').close();
-  if (el('panel').open) toggleMenu(false);
-  modeChoice = el('mode').value;
-  paused = false;
+function r104PendingStop(){
+ return !!trip?.flags?.r104StopIntent&&!trip.ended&&r35Enforcement.activeFlight();
+}
+function r104StopInput(){
+ // An explicit surrender (or an empty tank) is a physical stopped-player
+ // request, not a capture. Real braking/standstill, responder arrival,
+ // officer beside vehicle and raised hands remain the existing R83/R99
+ // capture gate; never force any police positions or alter their timers.
+ if(typeof clearPhone==='function')clearPhone();
+ if(typeof releaseDriveKeys==='function')releaseDriveKeys();
+ keys={};state.engine=false;state.gas=0;
+}
+function r104Surrender(kind){
+ if(!r35Enforcement.activeFlight()||trip.ended)return false;
+ trip.flags.r104StopIntent=kind;
+ r104CloseDialogs();
+ r31Autopilot.takeover();
+ r104StopInput();
+ soundMix(state,false,external);
+ flash(kind==='fuel'?'油尽抛锚 · 请等候交警':'已请求主动投降 · 请等候交警',3);
+ saveTrip();
+ return true;
+}
+function r104EndForFuel(){
+ if(trip.ended)return;
+ if(r35Enforcement.activeFlight()){
+  if(!r104PendingStop())r104Surrender('fuel');
+  else r104StopInput();
+  return;
+ }
+ r104CloseDialogs();
+ result('油尽抛锚','fuel');
+}
+function r104RequestEnd(){
+ if(trip.ended){r104ShowEnding();return;}
+ if(!state.go||trip.mode==='demo'||r104PendingStop())return;
+ const flight=r35Enforcement.activeFlight();
+ const dlg=el('r104EndConfirm');
+ if(dlg.open)return;
+ el('r104EndTitle').textContent=flight?'主动投降，按抓获结算':'结束本局？';
+ el('r104EndCopy').textContent=flight?'当前正处于游戏追捕流程。确认后车辆将安全停车，仍需由交警到场、完成举手动作和既有抓获结算。无法跳过处罚。':'确认后将保留本局驾驶、景点、交通和费用记录，生成成绩单；不会增加违章、罚款或出警。';
+ el('r104EndAccept').textContent=flight?'确认投降':'确认结束';
+ subDialog(dlg);
+}
+el('r104EndCancel').onclick=()=>el('r104EndConfirm').close();
+el('r104EndAccept').onclick=()=>{
+ if(trip.ended)return r104CloseDialogs();
+ if(r35Enforcement.activeFlight())return r104Surrender('voluntary');
+ r104CloseDialogs();
+ result('主动结束','voluntary');
+};
+function r104ShowEnding(){
+ if(!trip?.ended)return;
+ const existing=trip.flags?.r61Settlement;
+ r61ShowCommittedEnding(existing||{where:namedPlace(state),reasonTitle:r104OutcomeLabel(trip),reasonDesc:'本局游戏记录已结算',fee:0,customTitle:r104OutcomeLabel(trip)});
+}
+function scheduleReport() {
+  if(!trip.ended)return;
+  if(typeof r53ClearEndingAlerts==='function')r53ClearEndingAlerts();
+  r35Enforcement.archiveRestart(trip);
+  saveTrip();
+  soundMix(state,true,external);
+  const owner=trip;
+  if(!showingTour){r104CloseDialogs();r104ShowEnding();return;}
+  const openWhenReady=()=>{
+    if(trip!==owner||!trip.ended)return;
+    if(showingTour){setTimeout(openWhenReady,200);return;}
+    r104CloseDialogs();r104ShowEnding();
+  };
+  setTimeout(openWhenReady,130);
+}
+function r104ResetJourney(replay, mode=trip.mode) {
+  // Preserve photos, individual postcard references and favorites before
+  // resetting the current journey; score/check-in progress never carries.
+  const chosen=modeChoice,priorAlbum=r35Enforcement.archiveRestart(trip);
+  r104CloseDialogs();
+  if(typeof clearPhone==='function')clearPhone();
+  if(typeof releaseDriveKeys==='function')releaseDriveKeys();
+  keys={};saveAvailable=null;el('restoreSave').hidden=true;el('saveStatus').textContent='';
+  if(replay){modeChoice=mode==='demo'?'standard':mode;el('mode').value=modeChoice;}
+  else{modeChoice=chosen==='demo'?'standard':chosen;el('mode').value=modeChoice;}
   reset();
   trip.r35Album=priorAlbum;
-  el('arrived').hidden = true;
-  prev = performance.now();
+  syncDifficultyUI();
+  if(typeof setAssist==='function')setAssist(difficultyInfo(modeChoice).assistDefault,true);
+  el('arrived').hidden=true;
+  paused=false;prev=performance.now();
+  if(replay){start();saveTrip(true);}
+  else storage('journey',null).catch(()=>{});
   render();
+}
+function r104Replay(){
+ if(r35Enforcement.activeFlight())return r104RequestEnd();
+ if(!trip.ended){if(state.go)return r104RequestEnd();return r104ResetJourney(true,modeChoice);}
+ r104ResetJourney(true,trip.mode);
+}
+function r104ReturnMenu(){
+ if(r35Enforcement.activeFlight())return r104RequestEnd();
+ if(state.go&&!trip.ended&&trip.mode!=='demo')return r104RequestEnd();
+ r104ResetJourney(false);
+}
+function newDrive() {
+ if(r35Enforcement.activeFlight())return r104RequestEnd();
+ if(state.go&&!trip.ended&&trip.mode!=='demo')return r104RequestEnd();
+ if(trip.ended)return r104Replay();
+ r104ResetJourney(false);
 }
 el('journal').onclick = async (e) => {
   let { fav, look, tab, r17Card } = e.target.dataset;
@@ -689,16 +824,12 @@ el('journal').onclick = async (e) => {
 };
 el('jClose').onclick = () => el('journal').close();
 el('savePNG').onclick = () => reportCard().toBlob((b) => downloadFile(b, 'Kyoto-' + Date.now() + '.png'));
-el('endTrip').onclick = () => {
-  if(r35Enforcement.activeFlight())return;
-  if (confirm('结束当前旅行并生成成绩单？')) {
-    el('journal').close();
-    result('本次旅行已结束');
-  }
-};
+el('endTrip').onclick = el('endRunMenu').onclick = r104RequestEnd;
+el('returnMenuTrip').onclick = el('impoundMenuBtn').onclick = r104ReturnMenu;
 el('journalBtn').onclick = el('showReport').onclick = openReport;
 el('restoreSave').onclick = restoreSaved;
-el('restartTrip').onclick = el('restartHill').onclick = newDrive;
+el('restartTrip').onclick = r104Replay;
+el('restartHill').onclick = ()=>trip.ended?r104Replay():newDrive();
 function arrivalBar(p) {
   let box = el('arrived');
   box.hidden = !(

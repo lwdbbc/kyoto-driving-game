@@ -325,6 +325,10 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   mod.hidden=false;mod.scrollTop=0;
   r53ClearEndingAlerts();mod.dataset.r35='yes';
   const f = trip.flags || {};
+  const police=r104EndingKind(trip)==='police';
+  mod.dataset.outcome=r104EndingKind(trip);
+  mod.querySelector('.im-visual').hidden=!police||!f.impounded;
+  mod.querySelector('.im-lightbar').hidden=!police;
   const moving=!!(f.r35Case?.done&&f.r35Case.stage==='detained');
   const depTotal = trip.depositDeducted || 0;
   const fineCash = trip.infractions.reduce((sum, x) => sum + (x.code === 'impound' ? 0 : x.amount || 0), 0);
@@ -340,8 +344,8 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
   const detSub = document.getElementById('impoundDetSub');
   const gridEl = document.getElementById('impoundGrid');
 
-  if (badgeEl) badgeEl.textContent = '🚔 游戏挑战 · 行程结算';
-  if (headEl) headEl.textContent = moving?(f.r35Case.r65Outcome==='inspection'?'检查完成 · 行程结束':f.r35Case.r62Pedestrian?'抓捕完成 · 行程结束':'拦截完成 · 行程结束'):customTitle || '行程中止';
+  if (badgeEl) badgeEl.textContent = police?'🚔 游戏挑战 · 行程结算':'京都兜风 · 行程结算';
+  if (headEl) headEl.textContent = r104OutcomeLabel(trip);
   if (stampEl) stampEl.textContent = moving?'现场检查完毕':'停车检查';
   if (camLoc) camLoc.textContent = where;
 
@@ -357,7 +361,7 @@ function showImpoundEnding(where, reasonTitle, reasonDesc, fee, customTitle = ''
     detTitle.textContent = f.r35Case?.r65Outcome==='inspection'?'检查完成':'车辆暂停使用';
   }
   if(detSub)detSub.textContent='本次行程结束，可以重新出发';
-  if(descEl)descEl.textContent=f.r35Case?.r65Outcome==='inspection'?'本次停车检查完成，游戏记录已结算。':moving||isWanted?'本次驾驶挑战已结束。车辆暂停使用，已收藏的照片仍保留。':'本次行程结束，可重新出发。';
+  if(descEl)descEl.textContent=police&&f.r104StopIntent==='fuel'?'追捕期间燃油耗尽，已停稳并完成既有抓获流程。收藏照片保留。':!police?(r104EndingKind(trip)==='fuel'?'燃油已耗尽，车辆抛锚。':'主动结束本局，不增加违章、罚款或出警。')+' 已有游戏记录和收藏照片保留。':f.r35Case?.r65Outcome==='inspection'?'本次停车检查完成，游戏记录已结算。':moving||isWanted?'本次驾驶挑战已结束。车辆暂停使用，已收藏的照片仍保留。':'本次行程结束，可重新出发。';
   if (gridEl) {
     const fineVal = unlimited() ? '自由观光免扣' : '−¥' + totalRoadFine.toLocaleString();
     const depVal = unlimited() ? '免扣' : depTotal > 0 ? '−¥' + depTotal.toLocaleString() : '¥0';
@@ -394,10 +398,14 @@ function r61ShowCommittedEnding(c){
     if(!mod)return;
     mod.dataset.r35='yes';mod.hidden=false;mod.scrollTop=0;
     const head=mod.querySelector('h2'),desc=document.getElementById('impoundDesc'),grid=document.getElementById('impoundGrid');
-    if(head)head.textContent=trip.flags?.r35Case?.stage==='detained'?(trip.flags.r35Case.r65Outcome==='inspection'?'检查完成 · 行程结束':trip.flags.r35Case.r62Pedestrian?'抓捕完成 · 行程结束':'拦截完成 · 行程结束'):c.customTitle||'行程中止';
-    if(desc)desc.textContent='本局车辆暂停使用，可查看记录或重新出发。';
+    const police=r104EndingKind(trip)==='police';
+    mod.querySelector('.im-visual').hidden=!police||!trip.flags?.impounded;
+    mod.querySelector('.im-lightbar').hidden=!police;
+    if(head)head.textContent=r104OutcomeLabel(trip);
+    if(desc)desc.textContent='本局行程已结束，可查看记录、返回菜单或再来一局。';
     if(grid){
      grid.replaceChildren();
+     try{grid.insertAdjacentHTML('afterbegin',r104EndingMetrics(trip));}catch(_){}
      const title=document.createElement('b');title.textContent='游戏判决 · 本局处罚结果';grid.appendChild(title);
      const summary=document.createElement('p');const rows=Array.isArray(trip.infractions)?trip.infractions:[];
      const driving=rows.filter(x=>['red','wrong','fast','priority','parking','crosswalk','horn','line','danger'].includes(x.code)||x.r65Confirmed||x.r92HardContact);
@@ -474,13 +482,18 @@ function finalizeImpoundCase(p, where, reasonTitle, reasonDesc, customTitle = ''
   f.r61Settlement={where,reasonTitle,reasonDesc,fee:scaled,customTitle,customDesc,isWanted};
   if(movingCase){movingCase.done=true;movingCase.stage='detained';impoundScene.phase='r35_detained';}
   else if (typeof finalizeImpoundArrival === 'function') {try{finalizeImpoundArrival();}catch(e){console.warn('现场动作结束不可用',e);}}
+  trip.r104Ending='police';
+  if(typeof r104CancelRefuel==='function')r104CancelRefuel();
   trip.ended = customTitle || '行程中止';
+  if(typeof r104CloseDialogs==='function')r104CloseDialogs();
+  if(typeof clearPhone==='function')clearPhone();
   p.v = p.gas = p.brake = 0;
   p.engine = false;
   p.hand = true;
   keys = {};
   r61ShowCommittedEnding(f.r61Settlement);
   if (typeof playPoliceSiren === 'function') {try{playPoliceSiren(2,1);}catch(e){console.warn('检查音效不可用',e);}}
+  r35Enforcement.archiveRestart(trip);
   if (typeof saveTrip === 'function') {try{Promise.resolve(saveTrip()).catch(e=>console.warn('结算暂未保存',e));}catch(e){console.warn('结算暂未保存',e);}}
   if(f.r35Case?.stage==='detained'&&!window._arrestSnapshotUrl)window._captureArrestSnap=true;
 }

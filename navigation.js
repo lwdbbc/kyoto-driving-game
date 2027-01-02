@@ -227,7 +227,8 @@ function navParking(p, b, make) {
     return show('挂入驻车挡', '按 P 驻车 · ' + rate, 'P');
   }
   if (gas) {
-    if (!p.engine && trip.active?.filled) return show('加油完成', '按 I 重新启动发动机', 'I');
+    if(r104Pump?.owner===trip)return show('正在加油','可停止加油后离场','');
+    if (!p.engine && trip.active?.filled) return show('加油已结束', '按 I 重新启动发动机', 'I');
     if (p.engine && trip.active?.pump)
       return p.hand
         ? show('发动机已启动', '按 B 松手刹', 'B')
@@ -280,9 +281,9 @@ function navigate(p, albumSpot = window.kyotoGetOut?.available(p)) {
   if (albumSpot && albumSpot.id !== 'gas') {
     const depart=r31Autopilot.canDepart(p);
     return make('done','已停稳 · 可下车赏景',
-      depart?'点「下车」看实景 · 可重新启动离场':'点「下车」或按 O 看实景',depart?'':trip.fuel<=0?'H':p.engine?'':'I',albumSpot.name);
+      depart?'点「下车」看实景 · 可重新启动离场':'点「下车」或按 O 看实景',depart?'':trip.fuel<=0?'':p.engine?'':'I',albumSpot.name);
   }
-  if (trip.fuel <= 0 && bay?.id !== 'gas') return make('stop', '燃油已耗尽', '按 H 申请送油救援', 'H');
+  if (trip.fuel <= 0) return make('stop','燃油已耗尽',r35Enforcement.activeFlight()?'车辆抛锚 · 请等候交警到场':'车辆抛锚 · 本局结束','');
   if (p.hand && p.gear !== 0 && bay && (bay.id !== 'peak' || p.reverseOK) && stopped)
     return make('park', '已拉手刹', '按 P 挂入驻车挡', 'P');
   if (p.hand && p.gear !== 0) return make('park', '手刹已拉起', '按 B 松开手刹', 'B');

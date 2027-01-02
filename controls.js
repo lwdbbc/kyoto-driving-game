@@ -78,7 +78,7 @@ function shortcutKey(k) {
   return true;
 }
 function tapDrive(k) {
-  if (showingTour || paused || trip.ended || document.querySelector('dialog[open]')) return;
+  if (showingTour || paused || trip.ended || r104PendingStop() || document.querySelector('dialog[open]')) return;
   if (k !== 'K') openKeys(false);
   if (k === 'K') return openKeys(el('quickKeys').hidden);
   if (keys['Key' + k]) return;
@@ -88,7 +88,7 @@ function tapDrive(k) {
 function bindDriveButton(b) {
   const continuous = () => ['W', 'S', 'A', 'D'].includes(b.dataset.code);
   b.addEventListener('pointerdown', (e) => {
-    if (!continuous() || e.button !== 0 || paused || trip.ended || showingTour) return;
+    if (!continuous() || e.button !== 0 || paused || trip.ended || r104PendingStop() || showingTour) return;
     let k = b.dataset.code;
     if (keys['Key' + k]) return;
     b.setPointerCapture(e.pointerId);
@@ -145,7 +145,7 @@ function keyLabel(k, p) {
     case 'T':
       return p.home?'取消返程':'返程引导';
     case 'H':
-      return trip.fuel <= 0 && !inBay(p, spotBy('gas')) ? '救援' : '加油';
+      return '加油';
     default:
       return extraActions[k] || k;
   }
@@ -340,20 +340,12 @@ function travelHUD(p, nav) {
     v = Math.round(abs(p.v) * 3.6),
     f = trip.flags;
   const trafficWarning=r35Enforcement.lawfulWait(p)?'':r35Enforcement.warning(p);
-  const status =
-    trip.fuel <= 0
-      ? '燃油耗尽 · H 救援'
-      : f.parkingLock && f.anchor
-        ? '请驶离禁停区'
-        : f.anchor && f.parking >= 2
-          ? '请驶离禁停区'
-          : trafficWarning
-            ? trafficWarning
-            : trip.fuel < PRICES.tank * 0.1
-                ? '油量不足 10% · 请尽快加油'
-                : trip.fuel < PRICES.tank * 0.2
-                  ? '油量不足 20%'
-                  : '';
+  const wh=r104FuelWarning(p);
+  const fuelHint=wh?.low
+    ? '油量低 · 加油站 '+Math.ceil(wh.distance/5)*5+'m'+(wh.route.includes('A 路口')?' · 经 A':wh.route.includes('B 路口')?' · 经 B':'')+(wh.insufficient?' · 续航紧张':'')
+    : '';
+  const status = trip.fuel<=0?'燃油耗尽 · 车辆抛锚':
+    f.parkingLock&&f.anchor?'请驶离禁停区':f.anchor&&f.parking>=2?'请驶离禁停区':trafficWarning||fuelHint;
   const gear =
     (r39Sport.active(p)?r39Sport.label(p):p.gear === 0 ? 'P' : p.gear > 0 ? 'D' : 'R') + (p.hand ? ' 手刹' : '') + (!p.engine ? ' 熄火' : '');
   const dep = trip.depositDeducted || 0;
@@ -374,14 +366,15 @@ function travelHUD(p, nav) {
     '</strong></div><div class="wallet">' +
     walletTxt +
     '　油 ' +
-    Math.ceil((100 * trip.fuel) / PRICES.tank) +
+    (trip.fuel<=0?0:max(1,Math.floor((100*trip.fuel)/PRICES.tank+1e-9))) +
     '%<small>' +
     trip.km.toFixed(2) +
     ' km　' +
     activeVisitCount() +
     '/' +
     sights.length +
-    ' 景</small></div>' +
+    ' 景</small>' +
+    (fuelHint?'<span class="r104-fuel-hint" title="'+wh.route+(wh.turnaround?' · 请在安全位置调头':'')+' · 按限速前往">'+fuelHint+'</span>':'')+'</div>' +
     r39Sport.panel(p);
   m.dataset.r39Telemetry=r39Sport.active(p)?'yes':'no';
   m.title=status;
@@ -508,7 +501,7 @@ const nativeTouch = 'ontouchstart' in window;
 const touchLocks = new Set();
 function phoneGestureActive(){ return phonePointers.size > 0 || touchLocks.size > 0; }
 function phoneAllowed(kind){
-  return !paused && !showingTour && !trip.ended && !document.querySelector('dialog[open]') && !touchDrive[kind];
+  return !paused && !showingTour && !trip.ended && !r104PendingStop() && !document.querySelector('dialog[open]') && !touchDrive[kind];
 }
 function beginPhone(id,node,kind,code,e){
   if(!phoneAllowed(kind)) return false;

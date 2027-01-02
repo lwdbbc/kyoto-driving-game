@@ -18,7 +18,7 @@ function syncDifficultyUI() {
 }
 el('menuExtra').innerHTML =
   `<div class="tools"><button id="myPhotos" class="prim">我的京都相册</button><button id="journalBtn">旅行日志</button><button type="button" id="modeOpen">难度：标准驾驶 ▾</button><select id="mode" hidden aria-label="旅行模式"><option value="standard">标准旅行</option><option value="free">自由观光</option><option value="challenge">挑战旅行</option><option value="master">拟真大师</option></select></div>
-<p>N 沿途景点　V 辅助开关　K 更多按键<br>G 引导进出车位　P 驻车 / D 挡　B 手刹　I 点火 / 熄火<br>O 下车看实景　J 日志　H 加油 / 救援　T 山顶返程</p>`;
+<p>N 沿途景点　V 辅助开关　K 更多按键<br>G 引导进出车位　P 驻车 / D 挡　B 手刹　I 点火 / 熄火<br>O 下车看实景　J 日志　H 加油　T 山顶返程</p>`;
 addSection('<div hidden id="meter"></div>');
 addSection(
   `<dialog class="book" id="difficultyDialog" aria-label="驾驶难度选择">
@@ -72,6 +72,11 @@ function openDifficultyDialog() {
 function commitDifficulty(restartNow = false) {
   const info = difficultyInfo(pendingDifficulty);
   if (info.locked) return;
+  // Difficulty cannot substitute a new run while the active game chase
+  // is unresolved. Even a temporarily lost patrol owns the same case.
+  if(r35Enforcement.activeFlight())return r104RequestEnd();
+  if(trip.ended)return r104ReturnMenu();
+  if(restartNow&&state.go)return r104RequestEnd();
   modeChoice = info.id;
   if (!state.go && typeof setAssist === 'function') setAssist(info.assistDefault, true);
   syncDifficultyUI();
@@ -103,6 +108,7 @@ el('difficultyBtn')?.addEventListener('click', openDifficultyDialog);
 el('modeOpen').onclick = openDifficultyDialog;
 el('myPhotos').onclick = () => openAlbum();
 el('mode').onchange = (e) => {
+  if(r35Enforcement.activeFlight()){e.target.value=modeChoice;return r104RequestEnd();}
   modeChoice = e.target.value;
   syncDifficultyUI();
   if (!state.go) beginJourney(state, false, 0);
@@ -162,106 +168,104 @@ function travelKey(e) {
   return false;
 }
 addSection(
-  `<dialog class="book" id="fuelBox"><button id="fuelBack" class="close">返回</button><div class="cap">東 山　 /　 SERVICE</div><h1 id="fuelTitle"></h1><p id="tankInfo"></p><div id="fuelChoices" class="tools"></div><p id="fuelReceipt" role="status"></p></dialog>`,
+  `<dialog class="book" id="fuelBox" aria-label="东山给油所"><button type="button" id="fuelBack" class="close">返回驾驶</button><div class="cap">東 山　 /　 SERVICE</div><h1 id="fuelTitle">东山给油所</h1><p id="tankInfo"></p><p id="fuelTiming">准备 1.5 秒 · 实际流速 2 L/秒 · ¥180/L</p><div id="fuelChoices" class="tools"></div><p id="fuelReceipt" role="status" aria-live="polite"></p><progress id="fuelProgress" hidden max="1" value="0"></progress></dialog>`,
 );
 function subDialog(node) {
+  if(el('fuelBox')?.open)r104CancelRefuel();
   paused = true;
   keys = {};
   soundMix(state, true, external);
   node.onclose = () => {
-    paused = el('panel').open || !!document.querySelector('dialog[open]:not(#tour)');
+    paused = el('panel').open || !!document.querySelector('dialog[open]:not(#tour):not(#fuelBox)');
     prev = performance.now();
     soundMix(state, paused, external);
     if (typeof saveTrip === 'function') saveTrip();
   };
   node.showModal();
 }
-let fuelPhotoTimer = 0;
-function clearFuelPhotoTimer() {
-  if (fuelPhotoTimer) {
-    clearTimeout(fuelPhotoTimer);
-    fuelPhotoTimer = 0;
+function r104TankText(){
+  el('tankInfo').textContent='油箱 '+trip.fuel.toFixed(2)+' / '+PRICES.tank+' L · '+
+    (unlimited()?'自由观光 · 费用全免':'余额 ¥'+trip.amount.toLocaleString());
+}
+function r104InspectionActive(){
+  const c=trip.flags?.r35Case;return !!(c&&!c.done);
+}
+function r104FuelChoices(receipt=''){
+  r104TankText();
+  el('fuelProgress').hidden=true;
+  el('fuelReceipt').textContent=receipt||'停车、P 挡并熄火后可按升或按金额购买。';
+  const affordable=unlimited()?Infinity:trip.amount/PRICES.litre,remaining=max(0,PRICES.tank-trip.fuel),
+    disabled=remaining<=1e-7||affordable<=1e-7;
+  const html=[5,10,20,9999].map(n=>{
+    const qty=min(n,remaining,affordable),yen=unlimited()?0:Math.ceil(qty*PRICES.litre-1e-7),sec=R104_FUEL.setup+qty/R104_FUEL.litresPerSec,
+      name=n===9999?'加满':n+' L';
+    return '<button type="button" data-f="'+n+'" '+(disabled?'disabled':'')+'>'+name+
+      '<small>'+qty.toFixed(2)+' L · ¥'+yen+' · '+sec.toFixed(1)+'秒</small></button>';
+  }).join('');
+  el('fuelChoices').innerHTML=html+
+    '<input id="yen" type="number" min="1" step="1" placeholder="输入日元" aria-label="加油金额" '+(disabled?'disabled':'')+'>'+
+    '<button data-f="yen" class="prim" '+(disabled?'disabled':'')+'>按金额加油</button>'+
+    (r104InspectionActive()?'':'<button data-f="photos">📷 加油站实景</button>');
+  if(disabled&&!receipt)el('fuelReceipt').textContent=remaining<=1e-7?'油箱已满。':'余额不足，无法加油。';
+}
+function r104PaintPump(pump,done=false){
+  const dialog=el('fuelBox');if(!dialog.open)return;
+  // 4-Hz visible meter, exact consumption and billing still run every step.
+  if(!done&&pump.paintAt!==undefined&&pump.elapsed-pump.paintAt<.25)return;
+  pump.paintAt=pump.elapsed;
+  r104TankText();
+  const bar=el('fuelProgress');bar.hidden=false;bar.value=pump.delivered/max(pump.qty,.000001);
+  const left=max(0,R104_FUEL.setup+pump.qty/R104_FUEL.litresPerSec-pump.elapsed);
+  el('fuelReceipt').textContent=(pump.elapsed<R104_FUEL.setup?'准备加油':'正在加油')+
+    ' · '+pump.delivered.toFixed(2)+' / '+pump.qty.toFixed(2)+' L · 已付 ¥'+pump.paid+
+    ' · 余 '+left.toFixed(1)+' 秒'+(r35Enforcement.activeFlight()?' · 警车仍在行动':'');
+  if(done){
+    r104FuelChoices('加油完成 · '+pump.delivered.toFixed(2)+' L · 支付 ¥'+pump.paid+' · 用时 '+pump.elapsed.toFixed(2)+' 秒');
   }
 }
 function fuelPanel() {
-  clearFuelPhotoTimer();
-  let gas = inBay(state, spotBy('gas'));
-  if (!gas && trip.fuel) return flash('请先驶入东山给油所的黄色车位');
-  if (gas && (state.gear !== 0 || state.engine)) return flash('停稳按 P，再按 I 熄火');
-  let txt = () =>
-    (el('tankInfo').textContent =
-      '油箱 ' +
-      trip.fuel.toFixed(2) +
-      ' / ' +
-      PRICES.tank +
-      ' L　·　' +
-      (unlimited() ? '自由观光 · 费用全免' : '余额 ¥' + trip.amount + '　·　¥' + PRICES.litre + ' / L'));
-  txt();
-  el('fuelTitle').textContent = gas ? '东山给油所' : '道路救援';
-  el('fuelReceipt').innerHTML = '';
-  el('fuelChoices').innerHTML = gas
-    ? `<button data-f="5">5 L</button><button data-f="10">10 L</button><button data-f="20">20 L</button><button data-f="9999">加满</button><input id="yen" type="number" min="1" step="1" placeholder="输入日元金额" style="width:152px"><button data-f="yen" class="prim">按金额加油</button><button data-f="photos">📷 看加油站照片</button>`
-    : '<button class="prim" data-f="rescue">送油 ' +
-      PRICES.rescueLitres +
-      ' L · ¥' +
-      PRICES.rescue +
-      '</button>';
-  el('fuelChoices').onclick = (e) => {
-    let f = e.target.dataset.f;
-    if (!f) return;
-    clearFuelPhotoTimer();
-    if (f === 'done') return el('fuelBox').close();
-    if (f === 'again') return fuelPanel();
-    if (f === 'photos') {
-      el('fuelBox').close();
-      if (typeof openSpotPhotos === 'function') openSpotPhotos('gas');
-      return;
-    }
-    if (f === 'rescue') {
-      if (roadsideRescue()) {
-        el('fuelBox').close();
-        flash('送油完成 · 挂 P 后按 I 启动');
-      }
-      return;
-    }
-    let receipt = refuel(
-      state,
-      f === 'yen' ? Number(el('yen').value) : Number(f),
-      f === 'yen' ? 'yen' : 'litres',
-    );
-    if (receipt) {
-      // 成交后主动选择继续才接受下一笔；等待期间先展示明确提示，再自动进入加油站艺术画廊。
-      el('fuelChoices').innerHTML =
-        '<button data-f="photos" class="prim">立即欣赏 →</button><button data-f="done">跳过，直接回驾驶</button><button data-f="again">继续加油</button>';
-      if (trip.fuel >= PRICES.tank - 1e-6 || trip.ended)
-        el('fuelChoices').children[2].hidden = true;
-    }
-    txt();
-    el('fuelReceipt').innerHTML = receipt
-      ? '<div class="fuel-art-notice"><strong>⛽ 加油中，可浏览相册</strong><span>已加 ' +
-        receipt.qty.toFixed(2) +
-        ' L · 支付 ¥' +
-        receipt.yen +
-        ' · 3 秒后自动进入画廊（随时可点右上角「✕ 回到车上」或下方「跳过」）</span></div>'
-      : '请检查金额、余额及油箱剩余容量';
-    if (typeof saveTrip === 'function') saveTrip();
-    if (receipt && !trip.ended && typeof openSpotPhotos === 'function') {
-      flash('⛽ 加油中，可浏览相册', 3.2);
-      fuelPhotoTimer = setTimeout(() => {
-        fuelPhotoTimer = 0;
-        if (!el('fuelBox').open) return;
-        el('fuelBox').close();
-        flash('已加 ' + receipt.qty.toFixed(2) + ' L · 看完按 I 点火，P 切前进挡', 3.4);
-        openSpotPhotos('gas');
-      }, 2800);
-    }
-  };
-  if (!el('fuelBox').open) subDialog(el('fuelBox'));
+  if(trip.ended)return;
+  if(!inBay(state,spotBy('gas'))){
+    if(!trip.fuel)return flash('燃油已耗尽');
+    const q=r104FuelPath(state);return flash('东山给油所 '+Math.ceil(q.distance)+' m · 请驶入黄色车位',3);
+  }
+  if(!r104CanRefuel(state))return flash('停稳挂 P 挡，再按 I 熄火');
+  if(r104Pump)return;
+  r104FuelChoices();
+  const node=el('fuelBox');
+  if(!node.open){
+    // Deliberately NON-modal: the game, including police and ordinary
+    // traffic, advances while this compact pump console is displayed.
+    keys={};if(typeof releaseDriveKeys==='function')releaseDriveKeys();
+    if(typeof resetPhoneInput==='function')resetPhoneInput();
+    node.show();
+  }
 }
-el('fuelBack').onclick = () => {
-  clearFuelPhotoTimer();
-  el('fuelBox').close();
+el('fuelChoices').onclick=e=>{
+  const f=e.target.closest('[data-f]')?.dataset.f;
+  if(!f)return;
+  if(f==='photos'){
+    if(r104InspectionActive())return flash('请先完成交通检查');
+    r104CancelRefuel();return openSpotPhotos('gas');
+  }
+  if(f==='cancel'){
+    const a=r104CancelRefuel(false);
+    return r104FuelChoices(a?'已结束加油 · '+a.delivered.toFixed(2)+' L · 实付 ¥'+a.paid:'已结束加油');
+  }
+  const a=refuel(state,f==='yen'?Number(el('yen').value):Number(f),f==='yen'?'yen':'litres');
+  if(!a){el('fuelReceipt').textContent='请检查余额、金额或车辆停稳状态';return;}
+  el('fuelChoices').innerHTML='<button type="button" data-f="cancel" class="prim">停止加油，保留已加油量</button>';
+  a.paintAt=-Infinity;r104PaintPump(a);
 };
+el('fuelBack').onclick = () => {
+  const a=r104CancelRefuel();
+  if(a&&a.delivered>0)flash('已加 '+a.delivered.toFixed(2)+' L · 支付 ¥'+a.paid,3);
+};
+el('fuelBox').addEventListener('cancel',e=>{e.preventDefault();r104CancelRefuel();});
+el('fuelBox').addEventListener('close',()=>{if(r104Pump)r104CancelRefuel(false);});
+addEventListener('keydown',e=>{
+  if(el('fuelBox').open&&e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();r104CancelRefuel();}
+},true);
 function paintTravelDash(p) {
   if (trip.mode === 'demo') return;
   let q = dashScreen.getContext('2d'),
@@ -303,7 +307,7 @@ function paintTravelDash(p) {
       17,
       300,
     );
-    n.fillText('油 ' + Math.ceil(f * 100) + '%', 229, 300);
+    n.fillText('油 ' + (trip.fuel<=0?0:max(1,Math.floor(f*100+1e-9))) + '%', 229, 300);
     n.fillText('游览 ' + activeVisitCount() + ' / ' + sights.length, 437, 300);
     n.restore();
     navSurface.map.needsUpdate = true;

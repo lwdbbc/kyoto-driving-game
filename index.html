@@ -138,7 +138,7 @@
       <div class="ib-track"><div class="ib-fill" id="impoundBanFill"></div></div>
     </div>
     <div id="r47Contest" hidden aria-hidden="true"><div class="r53-heat"><div id="r53HeatPips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><b id="r53HeatLabel"></b></div><b id="r47ContestLabel"></b><span id="r47ContestDetail"></span><div class="r47-meter"><i id="r47ContestFill"></i></div><button type="button" hidden disabled id="r47ContestAction"></button></div>
-    <div id="impoundModal" hidden role="dialog" aria-label="交通检查 · 行程结算">
+    <div id="impoundModal" hidden role="dialog" aria-label="本局行程结算">
       <div class="im-card">
         <div class="im-lightbar" aria-hidden="true"><span></span><span></span></div>
         <div class="im-head">
@@ -205,7 +205,8 @@
         <div class="im-grid" id="impoundGrid"></div>
         <div class="im-actions">
           <button type="button" id="impoundReportBtn">查看记录</button>
-          <button type="button" id="impoundRestartBtn" class="prim">重新出发</button>
+          <button type="button" id="impoundMenuBtn">返回菜单</button>
+          <button type="button" id="impoundRestartBtn" class="prim">再来一局</button>
         </div>
       </div>
     </div>
@@ -318,7 +319,7 @@
       </label>
       <div id="menuExtra"></div>
       <div class="actions">
-        <button id="resume">继续驾驶</button><button id="reset">重新出发</button
+        <button id="resume">继续驾驶</button><button id="endRunMenu" type="button" hidden>结束本局</button><button id="reset">重新出发</button
         ><button id="watch">示范驾驶</button>
       </div>
     </dialog>
@@ -480,7 +481,7 @@
         "./r37-b-junction.js", "./r37-b-shops.js", "./r39-sport.js", "./r40-police-visual.js",
         "./r41-road-feedback.js", "./r48-grip.js", "./r50-camera.js", "./r62-incident.js",
         "./drive.js", "./getout.js"
-        ], version='20270102r103', boot=window.kyotoBoot, cursor=0, prefetched=new Set(), links=new Map();
+        ], version='20270102r104', boot=window.kyotoBoot, cursor=0, prefetched=new Set(), links=new Map();
         boot.scriptLoads={total:assets.length,loaded:0,retries:0,failed:0};
         function url(file,retry){return file+'?v='+version+(retry?'&bootretry=1':'');}
         function prefetch(){

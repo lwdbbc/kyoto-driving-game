@@ -2996,7 +2996,7 @@ const r35Enforcement=(()=>{
  function album(){mergeAlbum(trip?.r35Album);return history;}
  function archiveRestart(t){
   mergeAlbum(t.r35Album);
-  if(t.flags?.impounded){mergeAlbum({photos:t.photos,checkins:t.r17Checkins,visited:t.visited});
+  if(t.ended||t.flags?.impounded){mergeAlbum({photos:t.photos,checkins:t.r17Checkins,visited:t.visited});
    if(typeof storage==='function')storage('r35/history',structuredClone(history)).catch(()=>{});
   }
   return structuredClone(history);

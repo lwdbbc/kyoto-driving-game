@@ -58,7 +58,7 @@ const DIFFICULTIES = [
     locked: false,
     assistDefault: true,
     summary: '¥10,000 初始旅费，体验完整交规、停车计费、违规追逐检查与沿途赏景。',
-    meta: '资金 ¥10,000 · 正常交规 · 随时切换辅助',
+    meta: '资金 ¥10,000 · 满油 52 L · 随时切换辅助',
   },
   {
     id: 'challenge',
@@ -67,7 +67,7 @@ const DIFFICULTIES = [
     locked: false,
     assistDefault: false,
     summary: '¥5,000 紧凑旅费，默认手动转向，更考验控车与路线规划。',
-    meta: '资金 ¥5,000 · 默认手动 · 精打细算',
+    meta: '资金 ¥5,000 · 油量 60% · 默认手动',
   },
   {
     id: 'master',

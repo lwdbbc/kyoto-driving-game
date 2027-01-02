@@ -2673,3 +2673,5 @@ html.force-landscape #meter #r105FuelBanner{left:50%;transform:translateX(-50%);
 #r106RoomStatus{font-size:15px;margin:3px 0}
 #r106RoomDetail{margin-bottom:7px}
 body:has(#fuelBox[open]) #r106HideoutPanel{left:8px;top:34%;bottom:auto;transform:none;width:min(260px,39%);box-sizing:border-box}
+/* Keep the actual roadblock visible in the guarded entrance shot. */
+#r106HideoutPanel[data-phase=watched]{left:8px;top:31%;bottom:auto;transform:none;width:min(252px,38%);box-sizing:border-box}
